@@ -280,7 +280,11 @@ pub fn descends_from(pid: u32, root: u32, parent_of: &dyn Fn(u32) -> Option<u32>
 /// The window an own app's launch caused: new (absent before), top-level and framed, and owned by
 /// the started executable (`exe`) or, when the started program only hands over to another
 /// process (`in_tree`: the window's process descends from the launched one), by that process.
-/// A window of the started executable wins over one found through the process tree. Windows of
+/// A window of the started executable wins over one found through the process tree. Launchers that
+/// start the real program as a child and exit (the Android emulator starts a qemu process that
+/// opens a Qt window) are covered while the child still names the launched pid as its parent; a
+/// window that opens later than the wait, or one owned by a process whose parent left the table,
+/// is not found and the user is told. Windows of
 /// any other program (the user's own) are never taken, whatever their class or title.
 pub fn pick_custom_window(before: &[isize], after: &[TopWindow], exe: &str, in_tree: &mut dyn FnMut(u32) -> bool) -> Option<isize> {
     let fresh: Vec<&TopWindow> = after.iter().filter(|w| !before.contains(&w.hwnd) && is_own_candidate(w)).collect();

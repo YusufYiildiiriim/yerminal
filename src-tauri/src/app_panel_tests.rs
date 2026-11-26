@@ -1052,3 +1052,16 @@ fn a_dialog_style_main_window_with_a_caption_is_an_own_app_window() {
     popup_without_caption.style = WS_POPUP | WS_THICKFRAME;
     assert_eq!(pick_custom_window(&[], &[popup_without_caption], OWN_EXE, &mut nobody), None);
 }
+
+/// A launcher (the Android emulator) starts the real program as its child and may exit: the
+/// child's recorded parent is still the launched pid, so its window is found while the launcher's
+/// own table entry is gone. A grandchild whose middle process left the table is not found (known limit).
+#[test]
+fn a_child_of_an_exited_launcher_is_still_in_the_tree() {
+    let launcher = 10;
+    let qemu = 40;
+    let table = |pid: u32| if pid == qemu { Some(launcher) } else { None };
+    assert!(descends_from(qemu, launcher, &table));
+    let grandchild = |pid: u32| if pid == 50 { Some(41) } else { None };
+    assert!(!descends_from(50, launcher, &grandchild));
+}
