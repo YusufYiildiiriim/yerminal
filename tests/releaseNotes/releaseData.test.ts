@@ -12,7 +12,7 @@ describe("release notes data", () => {
     expect(current?.issues.find((issue) => issue.number === 59)?.title).toBe("Editor tabs of a removed workspace folder stay open");
   });
 
-  it("lists 0.1.4 as an unreleased version with no date, holding issues 62, 63, 64, 65, 66, 67 and 68", () => {
+  it("lists 0.1.4 as an unreleased version with no date, holding issues 62, 63, 64, 65, 66, 67, 68 and 69", () => {
     const upcoming = RELEASES.releases.find((release) => release.version === "0.1.4");
     expect(upcoming?.date).toBeNull();
     expect(upcoming?.issues).toEqual([
@@ -23,6 +23,7 @@ describe("release notes data", () => {
       { number: 66, title: "App panel: merge the dock title row and the tab strip into one row" },
       { number: 67, title: "App panel: stray vertical line and empty gap around the active tab in the one-row dock" },
       { number: 68, title: "App panel: launch arguments for user-defined apps (e.g. Android emulator -avd)" },
+      { number: 69, title: "App panel: Android emulator window overlaps the dock tab row" },
     ]);
   });
 
