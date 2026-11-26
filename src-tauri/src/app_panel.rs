@@ -134,8 +134,24 @@ pub fn caption_height(scale: f64) -> i32 {
 /// (`Chrome_RenderWidgetHostHWND`) starts, relative to the top of the outer window rectangle;
 /// without a plausible measurement the scaled caption height is used.
 pub fn top_band(content_offset: Option<i32>, top_inset: i32, scale: f64) -> i32 {
-    match content_offset.map(|offset| offset - top_inset) {
-        Some(band) if band > 0 => band,
+    top_band_known(content_offset, top_inset, scale, None)
+}
+
+/// The band a live page widget shows, when it is plausible (below the frame).
+pub fn measured_band(content_offset: Option<i32>, top_inset: i32) -> Option<i32> {
+    content_offset.map(|offset| offset - top_inset).filter(|band| *band > 0)
+}
+
+/// Like `top_band`, but Chromium removes the page widget a few seconds after the page loads, and
+/// the caption height differs between profiles and browser versions (31 px on a fresh profile,
+/// 34 px measured on a signed-in one, both at 100%). So the last band measured on this window
+/// (`known`: band and the scale it was measured at) is used before the generic caption height.
+pub fn top_band_known(content_offset: Option<i32>, top_inset: i32, scale: f64, known: Option<(i32, f64)>) -> i32 {
+    if let Some(band) = measured_band(content_offset, top_inset) {
+        return band;
+    }
+    match known {
+        Some((band, at)) if band > 0 && at > 0.0 => (band as f64 * scale / at).round() as i32,
         _ => caption_height(scale),
     }
 }
@@ -1261,9 +1277,22 @@ mod imp {
     fn measure_frame(hwnd: isize, scale: f64, custom: bool) -> (Insets, i32) {
         let insets = measure(hwnd).unwrap_or_default();
         let offset = content_offset(hwnd);
-        let band = if custom { own_band(offset, insets.top) } else { top_band(offset, insets.top, scale) };
-        (insets, band)
+        if custom {
+            return (insets, own_band(offset, insets.top));
+        }
+        let mut bands = BANDS.lock().unwrap_or_else(|p| p.into_inner());
+        bands.retain(|b| window_exists(b.0));
+        let known = bands.iter().find(|b| b.0 == hwnd).map(|b| (b.1, b.2));
+        if let Some(band) = measured_band(offset, insets.top) {
+            bands.retain(|b| b.0 != hwnd);
+            bands.push((hwnd, band, scale));
+        }
+        (insets, top_band_known(offset, insets.top, scale, known))
     }
+
+    /// Last band measured on each hosted browser window while its page widget existed:
+    /// (window, band, scale it was measured at).
+    static BANDS: Mutex<Vec<(isize, i32, f64)>> = Mutex::new(Vec::new());
 
     /// Leaves the maximised state without activating the window (`SW_RESTORE` would take the
     /// focus away from whatever the user is typing into). The restored size is set at the same time.
