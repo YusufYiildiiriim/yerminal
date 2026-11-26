@@ -1314,3 +1314,37 @@ fn side_toolbars_hidden_once_stay_remembered_until_released() {
     remember_tools(&mut known, &[11, 16]);
     assert_eq!(known, vec![11, 16]);
 }
+
+// The page widget (Chrome_RenderWidgetHostHWND) that tells where the page starts is removed by
+// Chromium a few seconds after the page loads. Measured on a signed-in profile at 100%: the band
+// was 34 px while the widget existed, and the 31 px fallback then left a strip of the caption (#71).
+
+#[test]
+fn a_measured_band_is_kept_only_when_it_is_plausible() {
+    assert_eq!(measured_band(Some(34), 0), Some(34));
+    assert_eq!(measured_band(Some(36), 2), Some(34));
+    assert_eq!(measured_band(None, 0), None);
+    assert_eq!(measured_band(Some(0), 2), None);
+}
+
+#[test]
+fn the_remembered_band_is_used_once_the_page_widget_is_gone() {
+    assert_eq!(top_band_known(None, 0, 1.0, Some((34, 1.0))), 34);
+}
+
+#[test]
+fn a_live_measurement_wins_over_the_remembered_band() {
+    // An infobar appeared: the live widget offset is the truth.
+    assert_eq!(top_band_known(Some(70), 0, 1.0, Some((34, 1.0))), 70);
+}
+
+#[test]
+fn a_remembered_band_follows_a_scale_change() {
+    assert_eq!(top_band_known(None, 0, 1.5, Some((34, 1.0))), 51);
+}
+
+#[test]
+fn without_any_measurement_the_scaled_caption_is_still_the_fallback() {
+    assert_eq!(top_band_known(None, 0, 1.0, None), 31);
+    assert_eq!(top_band_known(Some(0), 0, 1.5, None), 47);
+}
