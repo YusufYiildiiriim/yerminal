@@ -1065,3 +1065,205 @@ fn a_child_of_an_exited_launcher_is_still_in_the_tree() {
     let grandchild = |pid: u32| if pid == 50 { Some(41) } else { None };
     assert!(!descends_from(50, launcher, &grandchild));
 }
+
+// ---------------------------------------------------------------------------
+// Fit mode: a window that keeps its own aspect ratio (an Android emulator) is fitted into the
+// dock box instead of being forced to fill it
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_portrait_phone_is_fitted_by_height_and_centred_horizontally() {
+    // Measured: the emulator client area is 411x914 (0.4497); in a 900x600 box it ends up 270 wide.
+    let content = rect(700, 250, 900, 600);
+    assert_eq!(fit_within(content, 411.0 / 914.0), rect(1015, 250, 270, 600));
+}
+
+#[test]
+fn a_landscape_tablet_is_fitted_by_width_and_centred_vertically() {
+    assert_eq!(fit_within(rect(0, 0, 400, 600), 1.6), rect(0, 175, 400, 250));
+}
+
+#[test]
+fn a_square_window_in_a_wide_box_is_centred_with_equal_sides() {
+    assert_eq!(fit_within(rect(10, 20, 500, 300), 1.0), rect(110, 20, 300, 300));
+}
+
+#[test]
+fn a_box_with_the_same_ratio_is_filled_exactly() {
+    assert_eq!(fit_within(rect(5, 6, 800, 400), 2.0), rect(5, 6, 800, 400));
+}
+
+#[test]
+fn a_very_narrow_dock_shrinks_the_window_to_the_width_and_keeps_the_ratio() {
+    // Never wider than the box: the height follows the width, centred vertically.
+    let fitted = fit_within(rect(100, 0, 50, 800), 0.45);
+    assert_eq!((fitted.x, fitted.width, fitted.height), (100, 50, 111));
+    assert_eq!(fitted.y, (800 - 111) / 2);
+}
+
+#[test]
+fn a_very_wide_dock_leaves_equal_gaps_on_both_sides() {
+    let fitted = fit_within(rect(0, 0, 3000, 400), 0.45);
+    assert_eq!((fitted.x, fitted.y, fitted.width, fitted.height), (1410, 0, 180, 400));
+}
+
+#[test]
+fn a_missing_or_invalid_ratio_fills_the_box() {
+    let content = rect(1, 2, 300, 400);
+    for aspect in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e-12, 1e12] {
+        assert_eq!(fit_within(content, aspect), content, "aspect {aspect}");
+    }
+}
+
+#[test]
+fn an_empty_box_stays_empty() {
+    assert_eq!(fit_within(rect(4, 5, 0, 0), 0.5), rect(4, 5, 0, 0));
+    assert_eq!(fit_within(rect(4, 5, 0, 300), 0.5), rect(4, 5, 0, 300));
+    assert_eq!(fit_within(rect(4, 5, 300, 0), 0.5), rect(4, 5, 300, 0));
+}
+
+#[test]
+fn fitting_rounds_to_whole_pixels_and_never_leaves_the_box() {
+    for aspect in [0.3, 0.4497, 0.5625, 0.75, 1.0, 1.333, 1.7777, 2.1, 3.0] {
+        for (w, h) in [(37, 91), (455, 767), (575, 1306), (900, 600), (1, 1), (2, 900), (900, 2)] {
+            let content = rect(13, 29, w, h);
+            let r = fit_within(content, aspect);
+            assert!(r.width >= 1 && r.height >= 1, "{aspect} {w}x{h}: {r:?}");
+            assert!(r.x >= content.x && r.y >= content.y, "{aspect} {w}x{h}: {r:?}");
+            assert!(r.x + r.width <= content.x + w && r.y + r.height <= content.y + h, "{aspect} {w}x{h}: {r:?}");
+            // One dimension is the whole box, the other is within a pixel of the exact value.
+            assert!(r.width == w || r.height == h, "{aspect} {w}x{h}: {r:?}");
+            let by_width = (r.height as f64 - r.width as f64 / aspect).abs();
+            let by_height = (r.width as f64 - r.height as f64 * aspect).abs();
+            // A 1 px dimension cannot keep any ratio; everything else stays within a pixel.
+            if r.width > 1 && r.height > 1 {
+                assert!(by_width <= 1.0 || by_height <= 1.0, "{aspect} {w}x{h}: {r:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_live_ratio_comes_from_the_visible_size() {
+    assert_eq!(aspect_of(411, 914), Some(411.0 / 914.0));
+    assert_eq!(aspect_of(0, 914), None);
+    assert_eq!(aspect_of(411, 0), None);
+    assert_eq!(aspect_of(-3, 10), None);
+}
+
+fn live_at(outer: PhysicalRect, clip: PhysicalRect) -> Live {
+    Live { outer, clip: Some(clip), zoomed: false }
+}
+
+#[test]
+fn a_window_that_shrinks_itself_after_the_placement_is_fitted_once() {
+    // The emulator keeps the height and gives back width to keep its ratio (916 -> 286 wide).
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(692, 219, 916, 639), rect(8, 31, 900, 600));
+    let shrunk = live_at(rect(692, 219, 286, 639), clip);
+    let plan = plan_follow(&settled(screen, outer, clip), &seen(screen, shrunk));
+    assert_eq!(plan.place, Some(screen));
+    assert!(plan.fit);
+}
+
+#[test]
+fn a_window_that_is_only_moved_or_loses_its_clip_is_not_taken_for_a_locked_ratio() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(2, -80, 316, 508), rect(8, 102, 300, 400));
+    let moved = live_at(rect(500, 300, 316, 508), clip);
+    let plan = plan_follow(&settled(screen, outer, clip), &seen(screen, moved));
+    assert_eq!((plan.place, plan.fit), (Some(screen), false));
+    let lost = Live { outer, clip: None, zoomed: false };
+    let plan = plan_follow(&settled(screen, outer, clip), &seen(screen, lost));
+    assert_eq!((plan.place, plan.fit), (Some(screen), false));
+}
+
+#[test]
+fn a_window_that_grows_or_is_maximised_is_not_taken_for_a_locked_ratio() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(2, -80, 316, 508), rect(8, 102, 300, 400));
+    let grown = live_at(rect(2, -80, 1936, 1096), clip);
+    assert!(!plan_follow(&settled(screen, outer, clip), &seen(screen, grown)).fit);
+    let maximised = Live { outer: rect(2, -80, 100, 100), clip: Some(clip), zoomed: true };
+    assert!(!plan_follow(&settled(screen, outer, clip), &seen(screen, maximised)).fit);
+}
+
+#[test]
+fn fit_mode_stays_on_for_every_later_placement_of_the_same_window() {
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(1007, 219, 286, 639), rect(8, 31, 270, 600));
+    let applied = Applied { fit: true, ..settled(screen, outer, clip) };
+    // The dock changed.
+    let wider = rect(700, 250, 1000, 600);
+    let plan = plan_follow(&applied, &seen(wider, live_at(outer, clip)));
+    assert_eq!((plan.place, plan.fit), (Some(wider), true));
+    // The window was moved behind our back.
+    let moved = live_at(rect(0, 0, 286, 639), clip);
+    let plan = plan_follow(&applied, &seen(screen, moved));
+    assert_eq!((plan.place, plan.fit), (Some(screen), true));
+    // Even a real size change keeps fit mode: it never flips back to filling.
+    let plan = plan_follow(&applied, &seen(screen, live_at(rect(1007, 219, 400, 639), clip)));
+    assert_eq!((plan.place, plan.fit), (Some(screen), true));
+}
+
+#[test]
+fn fit_mode_ignores_a_pixel_or_two_of_rounding_so_it_never_repairs_in_a_loop() {
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(1007, 219, 286, 639), rect(8, 31, 270, 600));
+    let applied = Applied { fit: true, ..settled(screen, outer, clip) };
+    for (dw, dh) in [(1, 0), (-1, 0), (0, 1), (2, -2), (-2, 2)] {
+        let live = live_at(rect(1007, 219, 286 + dw, 639 + dh), clip);
+        assert_eq!(plan_follow(&applied, &seen(screen, live)), Plan::default(), "{dw},{dh}");
+    }
+    // Three pixels is a real change.
+    let live = live_at(rect(1007, 219, 289, 639), clip);
+    assert_eq!(plan_follow(&applied, &seen(screen, live)).place, Some(screen));
+}
+
+#[test]
+fn fill_mode_has_no_slack_so_a_one_pixel_change_is_still_repaired() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(2, -80, 316, 508), rect(8, 102, 300, 400));
+    let live = live_at(rect(2, -80, 317, 508), clip);
+    assert_eq!(plan_follow(&settled(screen, outer, clip), &seen(screen, live)).place, Some(screen));
+}
+
+#[test]
+fn fit_mode_belongs_to_one_window_and_resets_when_another_window_takes_over() {
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(1007, 219, 286, 639), rect(8, 31, 270, 600));
+    let applied = Applied { fit: true, ..settled(screen, outer, clip) };
+    let other = Wanted { hwnd: Some(8), ..seen(screen, live_at(outer, clip)) };
+    let plan = plan_follow(&applied, &other);
+    assert_eq!((plan.place, plan.fit), (Some(screen), false));
+}
+
+#[test]
+fn a_settled_fitted_window_costs_nothing_and_a_hide_show_cycle_keeps_the_mode() {
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(1007, 219, 286, 639), rect(8, 31, 270, 600));
+    let applied = Applied { fit: true, ..settled(screen, outer, clip) };
+    assert_eq!(plan_follow(&applied, &seen(screen, live_at(outer, clip))), Plan::default());
+    // Hidden by a dialog: the mode is kept, and showing it again places it in fit mode.
+    let hidden = Applied { visible: false, rect: None, placed: None, ..applied };
+    let plan = plan_follow(&hidden, &seen(screen, live_at(outer, clip)));
+    assert_eq!((plan.place, plan.show, plan.fit), (Some(screen), true, true));
+}
+
+#[test]
+fn a_window_that_fights_the_placement_is_repaired_at_most_once_in_fit_mode() {
+    // Whole sequence: fill placement, the window shrinks itself, one fit placement, then calm.
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(692, 219, 916, 639), rect(8, 31, 900, 600));
+    let mut applied = settled(screen, outer, clip);
+    let shrunk = live_at(rect(692, 219, 286, 639), clip);
+    let plan = plan_follow(&applied, &seen(screen, shrunk));
+    assert!(plan.fit && plan.place.is_some());
+    // The fit placement asked for the ratio-correct size; the window now matches what was read back.
+    let (fit_outer, fit_clip) = (rect(1007, 219, 286, 639), rect(8, 31, 270, 600));
+    applied = Applied { fit: plan.fit, placed: Some(placed(fit_outer, fit_clip)), ..applied };
+    for _ in 0..5 {
+        assert_eq!(plan_follow(&applied, &seen(screen, live_at(fit_outer, fit_clip))), Plan::default());
+    }
+}
+
+#[test]
+fn only_shrinking_in_place_counts_as_resisting_the_placement() {
+    let asked = rect(692, 219, 916, 639);
+    assert!(resisted(asked, rect(692, 219, 286, 639)));
+    assert!(resisted(asked, rect(692, 219, 916, 400)));
+    assert!(!resisted(asked, asked));
+    assert!(!resisted(asked, rect(692, 219, 1000, 639)));
+    assert!(!resisted(asked, rect(692, 219, 286, 900)));
+}
