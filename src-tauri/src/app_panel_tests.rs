@@ -302,7 +302,7 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> PhysicalRect {
 }
 
 fn wanted(hwnd: Option<isize>, shown: bool, minimized: bool, screen: Option<PhysicalRect>) -> Wanted {
-    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None }
+    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false }
 }
 
 #[test]
@@ -1266,4 +1266,51 @@ fn only_shrinking_in_place_counts_as_resisting_the_placement() {
     assert!(!resisted(asked, asked));
     assert!(!resisted(asked, rect(692, 219, 1000, 639)));
     assert!(!resisted(asked, rect(692, 219, 286, 900)));
+}
+
+// An emulator keeps its ratio, and its side toolbar is a separate tool window owned by it (#70).
+
+#[test]
+fn a_window_fitted_before_is_fitted_again_when_its_tab_comes_back() {
+    // Another tab (window 8) was active; window 7 was fitted earlier, so it must not be stretched
+    // over the whole box first (the emulator would answer by resizing itself all over again).
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(1007, 219, 286, 639), rect(8, 31, 270, 600));
+    let applied = Applied { hwnd: Some(8), ..settled(screen, outer, clip) };
+    let back = Wanted { fitted: true, ..seen(screen, live_at(outer, clip)) };
+    let plan = plan_follow(&applied, &back);
+    assert_eq!((plan.place, plan.show, plan.hide_others, plan.fit), (Some(screen), true, true, true));
+}
+
+#[test]
+fn a_window_never_fitted_still_fills_the_dock_when_its_tab_comes_back() {
+    let (screen, outer, clip) = (rect(700, 250, 900, 600), rect(692, 219, 916, 639), rect(8, 31, 900, 600));
+    let applied = Applied { hwnd: Some(8), ..settled(screen, outer, clip) };
+    let plan = plan_follow(&applied, &seen(screen, live_at(outer, clip)));
+    assert_eq!((plan.place, plan.fit), (Some(screen), false));
+}
+
+fn owned(hwnd: isize, owner: isize, visible: bool, ex_style: u32) -> OwnedWindow {
+    OwnedWindow { hwnd, owner, visible, ex_style }
+}
+
+#[test]
+fn the_side_toolbar_of_a_hosted_window_is_found_by_its_owner_and_tool_style() {
+    let list = [
+        owned(11, 7, true, 0x80),  // the emulator side toolbar: an owned tool window
+        owned(12, 7, true, 0x100), // an owned window that is not a tool window (a dialog)
+        owned(13, 9, true, 0x80),  // a tool window of another program
+        owned(14, 7, false, 0x80), // hidden by its own program: never shown by us later
+        owned(15, 0, true, 0x80),  // a tool window without an owner
+    ];
+    assert_eq!(side_tools(7, &list), vec![11]);
+    assert!(side_tools(0, &list).is_empty());
+}
+
+#[test]
+fn side_toolbars_hidden_once_stay_remembered_until_released() {
+    // A hidden toolbar is invisible on the next look, so it is kept from the earlier one.
+    let mut known = vec![11];
+    remember_tools(&mut known, &[]);
+    remember_tools(&mut known, &[11, 16]);
+    assert_eq!(known, vec![11, 16]);
 }
