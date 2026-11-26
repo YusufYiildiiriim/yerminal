@@ -315,6 +315,46 @@ pub fn to_screen(dock: PhysicalRect, client_origin: (i32, i32)) -> PhysicalRect 
     PhysicalRect { x: dock.x + client_origin.0, y: dock.y + client_origin.1, ..dock }
 }
 
+/// Width and height of a window's visible area as a ratio; None when either is not positive.
+pub fn aspect_of(width: i32, height: i32) -> Option<f64> {
+    (width > 0 && height > 0).then(|| width as f64 / height as f64)
+}
+
+/// Ratios outside this range are measurement errors, not windows.
+const ASPECT_LIMITS: std::ops::RangeInclusive<f64> = 1e-6..=1e6;
+
+/// The largest rectangle with the given width/height ratio that fits inside `content`, centred
+/// in it (an odd leftover pixel goes to the right and bottom). A window that keeps its own aspect
+/// ratio (an Android emulator) is placed there instead of being forced to fill the whole box, which
+/// it would answer by resizing itself. A missing or absurd ratio, or an empty box, returns the box.
+pub fn fit_within(content: PhysicalRect, aspect: f64) -> PhysicalRect {
+    if content.width <= 0 || content.height <= 0 || !aspect.is_finite() || !ASPECT_LIMITS.contains(&aspect) {
+        return content;
+    }
+    let by_height = (content.height as f64 * aspect).round() as i32;
+    let (width, height) = if by_height <= content.width {
+        (by_height.max(1), content.height)
+    } else {
+        (content.width, ((content.width as f64 / aspect).round() as i32).clamp(1, content.height))
+    };
+    PhysicalRect {
+        x: content.x + (content.width - width) / 2,
+        y: content.y + (content.height - height) / 2,
+        width,
+        height,
+    }
+}
+
+/// True when a window answered a placement by getting smaller (it was asked for `asked`, it now
+/// has `live`): a window that keeps its own ratio gives back the dimension that does not fit.
+/// Growing is something else (a minimum size, the page resizing itself); fitting would not help.
+pub fn resisted(asked: PhysicalRect, live: PhysicalRect) -> bool {
+    live.width <= asked.width && live.height <= asked.height && (live.width < asked.width || live.height < asked.height)
+}
+
+/// Pixels of difference in a fitted window's size that are rounding by the window itself, not a change.
+const FIT_SLACK: i32 = 2;
+
 /// What the follow loop wants right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wanted {
@@ -361,6 +401,8 @@ pub struct Applied {
     pub suspended: bool,
     /// How the window looked right after the last placement.
     pub placed: Option<Placed>,
+    /// The window keeps its own aspect ratio: it is fitted into the dock box, not stretched over it.
+    pub fit: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -373,6 +415,8 @@ pub struct Plan {
     pub suspend: bool,
     /// Forget where the window was placed, so the placement is redone when it comes back.
     pub forget_placement: bool,
+    /// How `place` is done: fitted at the window's own ratio instead of filling the box.
+    pub fit: bool,
 }
 
 /// Tolerance for Chromium's invisible frame bands and rounding.
@@ -411,20 +455,43 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
     }
     // The window (or its clip) changed behind our back: Chromium resets the region on its own
     // resize handling and a maximised window ignores moves. A cached box must not hide that.
+    // A fitted window rounds its size by a pixel or two on its own; that is not a change.
+    let same_size = |a: PhysicalRect, b: PhysicalRect| {
+        if applied.fit {
+            (a.width - b.width).abs() <= FIT_SLACK && (a.height - b.height).abs() <= FIT_SLACK
+        } else {
+            a.width == b.width && a.height == b.height
+        }
+    };
     let drifted = !switched
         && applied.visible
         && !applied.suspended
         && match (applied.placed, wanted.live) {
-            (Some(placed), Some(live)) => live.zoomed || live.outer != placed.outer || live.clip != Some(placed.clip),
+            (Some(placed), Some(live)) => {
+                live.zoomed
+                    || live.outer.x != placed.outer.x
+                    || live.outer.y != placed.outer.y
+                    || !same_size(live.outer, placed.outer)
+                    || live.clip != Some(placed.clip)
+            }
             _ => false,
         };
+    // A window that answers a placement by shrinking itself keeps its own aspect ratio: fit it
+    // once. Fit mode then stays for this window, so there is no flip back and no repair loop.
+    let resists = drifted
+        && match (applied.placed, wanted.live) {
+            (Some(placed), Some(live)) => !live.zoomed && resisted(placed.outer, live.outer),
+            _ => false,
+        };
+    let place = if switched || drifted || applied.rect != wanted.screen { wanted.screen } else { None };
     Plan {
         hide_others: switched,
         hide: false,
         suspend: false,
         forget_placement: false,
-        place: if switched || drifted || applied.rect != wanted.screen { wanted.screen } else { None },
+        place,
         show: switched || !applied.visible,
+        fit: place.is_some() && !switched && (applied.fit || resists),
     }
 }
 
@@ -647,7 +714,7 @@ static PANEL: Mutex<Panel> = Mutex::new(Panel {
     dock: None,
     main: 0,
     scale: 1.0,
-    applied: Applied { hwnd: None, visible: false, rect: None, suspended: false, placed: None },
+    applied: Applied { hwnd: None, visible: false, rect: None, suspended: false, placed: None, fit: false },
     following: false,
     rescue_dir: None,
     place_seq: 0,
@@ -686,7 +753,7 @@ struct Driver {
 
 #[cfg_attr(not(windows), allow(dead_code))]
 static DRIVER: Mutex<Driver> = Mutex::new(Driver {
-    applied: Applied { hwnd: None, visible: false, rect: None, suspended: false, placed: None },
+    applied: Applied { hwnd: None, visible: false, rect: None, suspended: false, placed: None, fit: false },
     band: 0,
     placed_at: None,
     rescue_last: None,
@@ -1135,6 +1202,13 @@ mod imp {
         Some(c.top - w.top)
     }
 
+    /// Width and height of the client area (device pixels).
+    fn client_size(hwnd: isize) -> Option<(i32, i32)> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
+        let mut c = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        (unsafe { GetClientRect(hwnd_of(hwnd), &mut c) } != 0).then_some((c.right, c.bottom))
+    }
+
     /// Insets and the live height of the band above the page.
     /// `custom`: one of the user's own apps, whose frame type is detected from the live window
     /// (client rectangle, and the page widget when it is Chromium based); a browser `--app`
@@ -1167,7 +1241,7 @@ mod imp {
     /// Places the hosted window so that its page area covers `dock` exactly. The insets and the
     /// band above the page are read from the live window; if resizing changed them (an infobar
     /// can wrap at another width), the window is placed once more. Returns the band used.
-    pub(super) fn place_window(hwnd: isize, dock: PhysicalRect, scale: f64, custom: bool) -> (i32, Option<Placed>) {
+    pub(super) fn place_window(hwnd: isize, dock: PhysicalRect, scale: f64, custom: bool, fit: bool) -> (i32, Option<Placed>) {
         let h = hwnd_of(hwnd);
         flatten(hwnd);
         // A maximised window ignores MoveWindow (it snaps back to the monitor): leave that state first.
@@ -1175,12 +1249,16 @@ mod imp {
             restore_without_focus(hwnd, dock);
         }
         let mut frame = measure_frame(hwnd, scale, custom);
-        let mut placed = hosted_frame(dock, frame.0, frame.1);
+        // Fit mode: the ratio is the live one of the visible area, read once before the window is
+        // moved (the window itself decides it; nothing is remembered per model).
+        let aspect = if fit { client_size(hwnd).and_then(|(w, h)| aspect_of(w, h - frame.1)) } else { None };
+        let target = aspect.map_or(dock, |a| fit_within(dock, a));
+        let mut placed = hosted_frame(target, frame.0, frame.1);
         unsafe { MoveWindow(h, placed.0.x, placed.0.y, placed.0.width, placed.0.height, TRUE) };
         let after = measure_frame(hwnd, scale, custom);
         if after != frame {
             frame = after;
-            placed = hosted_frame(dock, frame.0, frame.1);
+            placed = hosted_frame(target, frame.0, frame.1);
             unsafe { MoveWindow(h, placed.0.x, placed.0.y, placed.0.width, placed.0.height, TRUE) };
         }
         let v = placed.1;
@@ -1252,11 +1330,14 @@ mod imp {
                 let custom = i.entries.iter().any(|e| e.hwnd == hwnd && e.custom);
                 if measure_frame(hwnd, i.scale, custom).1 != d.band {
                     plan.place = d.applied.rect;
+                    plan.fit = d.applied.fit;
                 }
             }
         }
         let scale = i.scale;
         let custom = i.entries.iter().any(|e| Some(e.hwnd) == active && e.custom);
+        // Fit mode belongs to one window and survives hiding and full screen.
+        let kept_fit = d.applied.fit && d.applied.hwnd == active;
         if plan.hide {
             for entry in &i.entries {
                 unsafe { ShowWindow(hwnd_of(entry.hwnd), SW_HIDE) };
@@ -1271,7 +1352,7 @@ mod imp {
         }
         let mut placed = d.applied.placed;
         if let (Some(hwnd), Some(rect)) = (active, plan.place) {
-            let (band, after) = place_window(hwnd, rect, scale, custom);
+            let (band, after) = place_window(hwnd, rect, scale, custom, plan.fit);
             d.band = band;
             d.placed_at = Some(Instant::now());
             placed = after;
@@ -1304,10 +1385,10 @@ mod imp {
         d.applied = if plan.forget_placement {
             Applied { rect: None, placed: None, ..d.applied }
         } else if plan.hide {
-            Applied { hwnd: active, visible: false, rect: None, suspended: false, placed: None }
+            Applied { hwnd: active, visible: false, rect: None, suspended: false, placed: None, fit: kept_fit }
         } else if wanted.fullscreen && visible {
             // The next placement happens when the window is back to normal size.
-            Applied { hwnd: active, visible, rect: None, suspended: true, placed: None }
+            Applied { hwnd: active, visible, rect: None, suspended: true, placed: None, fit: kept_fit }
         } else {
             Applied {
                 hwnd: active,
@@ -1315,6 +1396,7 @@ mod imp {
                 rect: if plan.place.is_some() { plan.place } else { d.applied.rect },
                 suspended: false,
                 placed,
+                fit: if plan.place.is_some() { plan.fit } else { kept_fit },
             }
         };
         sync_rescue(i, d);

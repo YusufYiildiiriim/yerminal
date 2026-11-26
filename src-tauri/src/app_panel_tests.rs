@@ -977,7 +977,7 @@ fn own_app_measurement_on_a_classic_window() {
     let saved = imp::capture(hwnd);
     println!("saved outer: {saved:?}");
     let dock = rect(900, 150, 640, 520);
-    let (band, placed) = imp::place_window(hwnd, dock, 1.0, true);
+    let (band, placed) = imp::place_window(hwnd, dock, 1.0, true, false);
     let live = imp::live_state(hwnd).unwrap();
     let (mut client, mut origin) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
     unsafe {
@@ -1024,7 +1024,7 @@ fn own_app_measurement_on_a_classic_window() {
     assert!(unsafe { IsWindowVisible(hwnd as _) } != 0);
 
     // Place again and release the normal way (what closing the dock tab or exiting yerminal does).
-    imp::place_window(hwnd, dock, 1.0, true);
+    imp::place_window(hwnd, dock, 1.0, true, false);
     imp::release(&Entry { id: "custom-test".to_owned(), hwnd, saved, custom: true });
     let released = imp::live_state(hwnd).unwrap();
     println!("after release: outer={:?} clip={:?}", released.outer, released.clip);
