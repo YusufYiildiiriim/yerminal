@@ -12,7 +12,9 @@
         { "number": 66, "title": "App panel: merge the dock title row and the tab strip into one row" },
         { "number": 67, "title": "App panel: stray vertical line and empty gap around the active tab in the one-row dock" },
         { "number": 68, "title": "App panel: launch arguments for user-defined apps (e.g. Android emulator -avd)" },
-        { "number": 69, "title": "App panel: Android emulator window overlaps the dock tab row" }
+        { "number": 69, "title": "App panel: Android emulator window overlaps the dock tab row" },
+        { "number": 70, "title": "App panel: emulator title bar still covers the tab row and its side toolbar overflows the dock" },
+        { "number": 71, "title": "App panel: hosted YouTube and YouTube Music windows still show a distorted top area" }
       ]
     },
     {
