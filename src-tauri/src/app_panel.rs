@@ -370,6 +370,9 @@ pub struct Wanted {
     pub app_minimized: bool,
     /// The hosted window as it is right now (None when it could not be read).
     pub live: Option<Live>,
+    /// This window was found to keep its own aspect ratio earlier (fit mode is remembered per
+    /// window, so coming back to its tab does not stretch it over the box first).
+    pub fitted: bool,
 }
 
 /// What a hosted window looks like right now.
@@ -491,7 +494,42 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         forget_placement: false,
         place,
         show: switched || !applied.visible,
-        fit: place.is_some() && !switched && (applied.fit || resists),
+        fit: place.is_some() && ((!switched && applied.fit) || resists || wanted.fitted),
+    }
+}
+
+/// A window owned by another one, as seen by the enumeration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnedWindow {
+    pub hwnd: isize,
+    /// The owner window (0 for none).
+    pub owner: isize,
+    pub visible: bool,
+    pub ex_style: u32,
+}
+
+/// Side toolbars of a hosted window: visible tool windows it owns (the Android emulator keeps its
+/// controls in one, docked to the right of its main window). Such a window is not clipped with its
+/// owner and would float outside the dock, so it is hidden while its owner is hosted and shown again
+/// on release. Owned windows that are not tool windows (dialogs) are left alone, and a toolbar the
+/// program hid itself is not ours to show later.
+pub fn side_tools(owner: isize, windows: &[OwnedWindow]) -> Vec<isize> {
+    if owner == 0 {
+        return Vec::new();
+    }
+    windows
+        .iter()
+        .filter(|w| w.owner == owner && w.visible && w.ex_style & WS_EX_TOOLWINDOW != 0)
+        .map(|w| w.hwnd)
+        .collect()
+}
+
+/// Adds newly found toolbars to the ones already hidden (those are invisible on a later look).
+pub fn remember_tools(known: &mut Vec<isize>, found: &[isize]) {
+    for hwnd in found {
+        if !known.contains(hwnd) {
+            known.push(*hwnd);
+        }
     }
 }
 
@@ -749,6 +787,10 @@ struct Driver {
     rescue_last: Option<RescueFile>,
     /// The watchdog process was started.
     watchdog: bool,
+    /// Windows found to keep their own aspect ratio: fitted again whenever their tab comes back.
+    fitted: Vec<isize>,
+    /// Pass counter; side toolbars of own apps are looked for again every so many passes.
+    ticks: u32,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -758,6 +800,8 @@ static DRIVER: Mutex<Driver> = Mutex::new(Driver {
     placed_at: None,
     rescue_last: None,
     watchdog: false,
+    fitted: Vec::new(),
+    ticks: 0,
 });
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -1117,6 +1161,7 @@ mod imp {
             MoveWindow(h, g.x, g.y, g.width, g.height, TRUE);
             ShowWindow(h, SW_SHOWNOACTIVATE);
         }
+        restore_side_tools(entry.hwnd);
     }
 
     /// Outer rectangle, clip box and maximised state of the window right now.
@@ -1312,6 +1357,7 @@ mod imp {
             app_minimized: active.is_some_and(|hwnd| unsafe { IsIconic(hwnd_of(hwnd)) } != 0),
             fullscreen: active.is_some_and(|hwnd| window_is_fullscreen(hwnd, screen, live.is_some_and(|l| l.zoomed))),
             live,
+            fitted: active.is_some_and(|hwnd| d.fitted.contains(&hwnd)),
         };
         let mut plan = plan_follow(&d.applied, &wanted);
         // A repair that only came from drift is rate limited: a window that keeps changing itself
@@ -1399,7 +1445,81 @@ mod imp {
                 fit: if plan.place.is_some() { plan.fit } else { kept_fit },
             }
         };
+        d.fitted.retain(|h| i.entries.iter().any(|e| e.hwnd == *h));
+        if let (true, Some(hwnd)) = (d.applied.fit, d.applied.hwnd) {
+            if !d.fitted.contains(&hwnd) {
+                d.fitted.push(hwnd);
+            }
+        }
+        let owners: Vec<isize> = i.entries.iter().filter(|e| e.custom).map(|e| e.hwnd).collect();
+        if !owners.is_empty() {
+            d.ticks = d.ticks.wrapping_add(1);
+            hide_side_tools(&owners, plan.place.is_some() || plan.show || d.ticks % TOOL_LOOK_EVERY == 0);
+        }
         sync_rescue(i, d);
+    }
+
+    /// Side toolbars are looked for at every placement and about once a second (25 passes of 40 ms):
+    /// a program can create its toolbar after its main window.
+    const TOOL_LOOK_EVERY: u32 = 25;
+
+    /// Side toolbars hidden while their owner is hosted: (owner, toolbar, outer rectangle when hidden).
+    static TOOLS: Mutex<Vec<(isize, isize, PhysicalRect)>> = Mutex::new(Vec::new());
+
+    unsafe extern "system" fn collect_owned(hwnd: HWND, lparam: LPARAM) -> i32 {
+        let found = &mut *(lparam as *mut Vec<OwnedWindow>);
+        found.push(OwnedWindow {
+            hwnd: hwnd as isize,
+            owner: GetWindow(hwnd, GW_OWNER) as isize,
+            visible: IsWindowVisible(hwnd) != 0,
+            ex_style: GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32,
+        });
+        TRUE
+    }
+
+    fn owned_windows() -> Vec<OwnedWindow> {
+        let mut found: Vec<OwnedWindow> = Vec::new();
+        unsafe { EnumWindows(Some(collect_owned), &mut found as *mut Vec<OwnedWindow> as LPARAM) };
+        found
+    }
+
+    /// Hides the side toolbars of hosted own apps (see `side_tools`): new ones are looked for when
+    /// `discover` is set, known ones are hidden again whenever their program shows them.
+    fn hide_side_tools(owners: &[isize], discover: bool) {
+        let all = if discover { owned_windows() } else { Vec::new() };
+        let mut tools = TOOLS.lock().unwrap_or_else(|p| p.into_inner());
+        tools.retain(|t| window_exists(t.1));
+        if discover {
+            for &owner in owners {
+                let mut known: Vec<isize> = tools.iter().filter(|t| t.0 == owner).map(|t| t.1).collect();
+                let before = known.len();
+                remember_tools(&mut known, &side_tools(owner, &all));
+                for &tool in &known[before..] {
+                    if let Some(live) = live_state(tool) {
+                        tools.push((owner, tool, live.outer));
+                    }
+                }
+            }
+        }
+        let hide: Vec<isize> = tools.iter().filter(|t| owners.contains(&t.0)).map(|t| t.1).collect();
+        drop(tools);
+        for tool in hide {
+            if unsafe { IsWindowVisible(hwnd_of(tool)) } != 0 {
+                unsafe { ShowWindow(hwnd_of(tool), SW_HIDE) };
+            }
+        }
+    }
+
+    /// Shows the side toolbars of `owner` again (its program docks them back to its window). The
+    /// wait for the list is bounded: this also runs from the panic hook.
+    fn restore_side_tools(owner: isize) {
+        let Some(mut tools) = try_lock_for(&TOOLS, Duration::from_millis(200)) else { return };
+        let mine: Vec<isize> = tools.iter().filter(|t| t.0 == owner).map(|t| t.1).collect();
+        tools.retain(|t| t.0 != owner);
+        drop(tools);
+        for tool in mine.into_iter().filter(|t| window_exists(*t)) {
+            unsafe { ShowWindow(hwnd_of(tool), SW_SHOWNOACTIVATE) };
+        }
     }
 
     /// True when the window's owner does not process messages: a call into it would block.
@@ -1424,7 +1544,8 @@ mod imp {
             return;
         }
         let backdrops = BACKDROPS.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        let windows = i
+        let tools = TOOLS.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let mut windows: Vec<RescueWindow> = i
             .entries
             .iter()
             .map(|e| {
@@ -1443,6 +1564,22 @@ mod imp {
                 }
             })
             .collect();
+        // Hidden side toolbars come after their owners, so a rescue shows them once the owner is back.
+        windows.extend(tools.iter().filter(|t| i.entries.iter().any(|e| e.hwnd == t.0)).map(|&(_, tool, r)| {
+            let mut pid = 0u32;
+            unsafe { GetWindowThreadProcessId(hwnd_of(tool), &mut pid) };
+            RescueWindow {
+                hwnd: tool,
+                pid,
+                class: class_name(hwnd_of(tool)),
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                backdrop: None,
+                hidden: true,
+            }
+        }));
         let file = RescueFile { owner_pid: std::process::id(), owner_started: app_panel_rescue::own_start_time(), windows };
         if d.rescue_last.as_ref() == Some(&file) {
             return;
