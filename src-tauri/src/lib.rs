@@ -427,7 +427,7 @@ pub fn run() {
             app_panel_apps::app_panel_apps_list,
             app_panel_apps::app_panel_app_pick,
             app_panel_apps::app_panel_app_register,
-            app_panel_apps::app_panel_app_rename,
+            app_panel_apps::app_panel_app_update,
             app_panel_apps::app_panel_app_remove,
             app_panel::app_panel_place,
             app_panel::app_panel_close,

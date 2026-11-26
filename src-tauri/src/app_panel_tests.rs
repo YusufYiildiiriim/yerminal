@@ -966,7 +966,7 @@ fn own_app_measurement_on_a_classic_window() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible, PostMessageW, WM_CLOSE};
     let exe = PathBuf::from(r"C:\Windows\System32\charmap.exe");
     let started = std::time::Instant::now();
-    let hwnd = imp::obtain_own_window(&exe).expect("window found");
+    let hwnd = imp::obtain_own_window(&exe, &[]).expect("window found");
     println!("window found in {:?}: hwnd={hwnd}", started.elapsed());
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd as _, &mut pid) };

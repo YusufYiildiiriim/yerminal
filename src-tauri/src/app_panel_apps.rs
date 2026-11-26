@@ -1,11 +1,13 @@
 //! Apps of the right dock: the ready-made catalog (browser `--app` windows) and the user's own
 //! apps (any local `.exe`, added once with a name).
 //!
-//! Safety: the page never supplies an executable path or an argument. A custom app is added by
+//! Safety: the page never supplies an executable path; it types the arguments only when it saves
+//! or edits an app, and they are checked here (length, no control characters). A custom app is added by
 //! a native file picker that this side opens; the chosen path is checked here and kept here
 //! (`Pending`), and the page only sends the display name afterwards. `app_panel_open` takes a
 //! registered id and nothing else: a ready-made id launches its fixed url in the user's browser,
-//! a custom id launches the stored path without any argument. The registry is a small JSON file
+//! a custom id launches the stored path with its stored arguments (plain text, split here by the
+//! Windows quoting rules, handed over as an argument list, never through a shell). The registry is a small JSON file
 //! in the app data folder; entries that do not pass the path check are ignored when loaded, so a
 //! hand-edited file cannot point the launcher at a relative, network or device path.
 
@@ -15,6 +17,7 @@ use std::sync::Mutex;
 
 pub const STORE_FILE: &str = "app-panel-apps.json";
 pub const MAX_NAME_LEN: usize = 60;
+pub const MAX_ARGS_LEN: usize = 1024;
 const CUSTOM_KIND: &str = "custom";
 const CUSTOM_PREFIX: &str = "custom-";
 
@@ -38,21 +41,27 @@ pub fn builtin(id: &str) -> Option<&'static BuiltinApp> {
     BUILTIN_APPS.iter().find(|app| app.id == id)
 }
 
-/// A user app: a local executable started as it is, with no argument.
+/// A user app: a local executable started with the stored arguments (plain text, may be empty).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomApp {
     pub id: String,
     pub name: String,
     pub exe_path: String,
     pub kind: String,
+    /// Older store files have no such field: they start without arguments.
+    #[serde(default)]
+    pub args: String,
 }
 
-/// What the page sees of an app: id, display name and kind (never the path).
+/// What the page sees of an app: id, display name, kind, the arguments (text the page itself
+/// typed) and the executable's file name. Never the path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AppInfo {
     pub id: String,
     pub name: String,
     pub kind: &'static str,
+    pub args: String,
+    pub exe_name: String,
 }
 
 /// What a registered id launches.
@@ -63,8 +72,14 @@ pub enum Launch {
 }
 
 pub fn list_all(custom: &[CustomApp]) -> Vec<AppInfo> {
-    let ready = BUILTIN_APPS.iter().map(|a| AppInfo { id: a.id.to_owned(), name: a.name.to_owned(), kind: "builtin" });
-    let own = custom.iter().map(|a| AppInfo { id: a.id.clone(), name: a.name.clone(), kind: CUSTOM_KIND });
+    let ready = BUILTIN_APPS.iter().map(|a| AppInfo { id: a.id.to_owned(), name: a.name.to_owned(), kind: "builtin", args: String::new(), exe_name: String::new() });
+    let own = custom.iter().map(|a| AppInfo {
+        id: a.id.clone(),
+        name: a.name.clone(),
+        kind: CUSTOM_KIND,
+        args: a.args.clone(),
+        exe_name: Path::new(&a.exe_path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+    });
     ready.chain(own).collect()
 }
 
@@ -146,6 +161,82 @@ pub fn clean_name(raw: &str) -> Result<String, String> {
     Ok(name.to_owned())
 }
 
+/// Arguments are plain text typed by the user: trimmed, at most `MAX_ARGS_LEN` characters, and
+/// free of line breaks, NUL and any other control character (a tab included: words are split by spaces).
+pub fn clean_args(raw: &str) -> Result<String, String> {
+    let args = raw.trim();
+    if args.chars().any(char::is_control) {
+        return Err("The arguments contain characters that are not allowed".to_owned());
+    }
+    if args.chars().count() > MAX_ARGS_LEN {
+        return Err(format!("The arguments are longer than {MAX_ARGS_LEN} characters"));
+    }
+    Ok(args.to_owned())
+}
+
+/// Splits the argument text into an argument list by the Windows command line rules
+/// (`CommandLineToArgvW`): spaces and tabs separate words outside double quotes; a quote toggles
+/// grouping and is dropped; `2n` backslashes before a quote give `n` backslashes (the quote then
+/// toggles), `2n+1` give `n` backslashes and a literal quote; backslashes elsewhere are literal;
+/// two quotes inside a quoted part make one literal quote. No shell is involved: `&`, `|`, `;`,
+/// `$env:X`, `%X%` and backticks are ordinary characters.
+pub fn split_args(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut quoted = false;
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                let mut slashes = 0;
+                while i < chars.len() && chars[i] == '\\' {
+                    slashes += 1;
+                    i += 1;
+                }
+                started = true;
+                if i < chars.len() && chars[i] == '"' {
+                    word.extend(std::iter::repeat_n('\\', slashes / 2));
+                    if slashes % 2 == 1 {
+                        word.push('"');
+                        i += 1;
+                    }
+                    // an even count leaves the quote to the next round, where it toggles
+                } else {
+                    word.extend(std::iter::repeat_n('\\', slashes));
+                }
+            }
+            '"' => {
+                started = true;
+                if quoted && chars.get(i + 1) == Some(&'"') {
+                    word.push('"');
+                    i += 2;
+                } else {
+                    quoted = !quoted;
+                    i += 1;
+                }
+            }
+            c if (c == ' ' || c == '\t') && !quoted => {
+                if started {
+                    out.push(std::mem::take(&mut word));
+                    started = false;
+                }
+                i += 1;
+            }
+            c => {
+                started = true;
+                word.push(c);
+                i += 1;
+            }
+        }
+    }
+    if started {
+        out.push(word);
+    }
+    out
+}
+
 fn same_exe(a: &str, b: &str) -> bool {
     crate::app_panel::same_path(a, b)
 }
@@ -166,21 +257,26 @@ fn new_id(existing: &[CustomApp], seed: u128) -> String {
     }
 }
 
-pub fn add(list: &mut Vec<CustomApp>, name: &str, exe_path: &str, seed: u128) -> Result<CustomApp, String> {
+pub fn add(list: &mut Vec<CustomApp>, name: &str, exe_path: &str, args: &str, seed: u128) -> Result<CustomApp, String> {
     let name = clean_name(name)?;
+    let args = clean_args(args)?;
     check_exe_syntax(exe_path)?;
     if list.iter().any(|a| same_exe(&a.exe_path, exe_path)) {
         return Err("That app is already in the list".to_owned());
     }
-    let app = CustomApp { id: new_id(list, seed), name, exe_path: exe_path.to_owned(), kind: CUSTOM_KIND.to_owned() };
+    let app = CustomApp { id: new_id(list, seed), name, exe_path: exe_path.to_owned(), kind: CUSTOM_KIND.to_owned(), args };
     list.push(app.clone());
     Ok(app)
 }
 
-pub fn rename(list: &mut [CustomApp], id: &str, name: &str) -> Result<(), String> {
+/// Changes the name and the arguments of a saved app. The executable path is never touched: to
+/// point an entry at another file, remove it and add it again through the file picker.
+pub fn update(list: &mut [CustomApp], id: &str, name: &str, args: &str) -> Result<(), String> {
     let name = clean_name(name)?;
+    let args = clean_args(args)?;
     let app = list.iter_mut().find(|a| a.id == id).ok_or("Unknown app")?;
     app.name = name;
+    app.args = args;
     Ok(())
 }
 
@@ -225,6 +321,8 @@ fn sanitize(apps: Vec<CustomApp>) -> Vec<CustomApp> {
             && !kept.iter().any(|k| k.id == app.id || same_exe(&k.exe_path, &app.exe_path));
         if fine {
             app.name = name;
+            // Unusable arguments (hand-edited file) are dropped; the entry itself stays.
+            app.args = clean_args(&app.args).unwrap_or_default();
             kept.push(app);
         }
     }
@@ -334,15 +432,18 @@ pub fn app_panel_app_pick(app: tauri::AppHandle) -> Result<Option<PickedApp>, St
 /// Saves the pending pick under the given name (empty: the file name). Needs a pick first; the
 /// page cannot name a path.
 #[tauri::command(async)]
-pub fn app_panel_app_register(app: tauri::AppHandle, name: String) -> Result<Vec<AppInfo>, String> {
+pub fn app_panel_app_register(app: tauri::AppHandle, name: String, args: Option<String>) -> Result<Vec<AppInfo>, String> {
     let path = PENDING.lock().unwrap_or_else(|p| p.into_inner()).take().ok_or("Choose an app first")?;
     let name = if name.trim().is_empty() { default_name(&path) } else { name };
-    mutate(&app, |list| add(list, &name, &path, seed()).map(|_| ()))
+    let args = args.unwrap_or_default();
+    mutate(&app, |list| add(list, &name, &path, &args, seed()).map(|_| ()))
 }
 
+/// Name and arguments of a saved app; the path stays as picked.
 #[tauri::command(async)]
-pub fn app_panel_app_rename(app: tauri::AppHandle, id: String, name: String) -> Result<Vec<AppInfo>, String> {
-    mutate(&app, |list| rename(list, &id, &name))
+pub fn app_panel_app_update(app: tauri::AppHandle, id: String, name: String, args: Option<String>) -> Result<Vec<AppInfo>, String> {
+    let args = args.unwrap_or_default();
+    mutate(&app, |list| update(list, &id, &name, &args))
 }
 
 /// Removes the entry from the list only; an open window of that app is left alone.
@@ -416,8 +517,8 @@ mod tests {
     #[test]
     fn ids_are_generated_here_and_never_collide() {
         let mut list = Vec::new();
-        let a = add(&mut list, "A", CHARMAP, 7).unwrap();
-        let b = add(&mut list, "B", r"C:\Tools\b.exe", 7).unwrap();
+        let a = add(&mut list, "A", CHARMAP, "", 7).unwrap();
+        let b = add(&mut list, "B", r"C:\Tools\b.exe", "", 7).unwrap();
         assert!(a.id.starts_with("custom-"));
         assert_ne!(a.id, b.id);
         assert_eq!(a.kind, "custom");
@@ -427,22 +528,118 @@ mod tests {
     #[test]
     fn the_same_exe_is_not_listed_twice() {
         let mut list = Vec::new();
-        add(&mut list, "A", CHARMAP, 1).unwrap();
-        assert!(add(&mut list, "B", &CHARMAP.to_lowercase().replace('\\', "/"), 2).is_err());
+        add(&mut list, "A", CHARMAP, "", 1).unwrap();
+        assert!(add(&mut list, "B", &CHARMAP.to_lowercase().replace('\\', "/"), "", 2).is_err());
         assert_eq!(list.len(), 1);
     }
 
     #[test]
-    fn rename_and_remove_work_on_custom_apps_only() {
+    fn update_and_remove_work_on_custom_apps_only() {
         let mut list = Vec::new();
-        let app = add(&mut list, "A", CHARMAP, 1).unwrap();
-        rename(&mut list, &app.id, " Map ").unwrap();
-        assert_eq!(list[0].name, "Map");
-        assert!(rename(&mut list, &app.id, "").is_err());
-        assert!(rename(&mut list, "youtube", "Y").is_err());
+        let app = add(&mut list, "A", CHARMAP, "", 1).unwrap();
+        update(&mut list, &app.id, " Map ", " -x  y ").unwrap();
+        assert_eq!((list[0].name.as_str(), list[0].args.as_str()), ("Map", "-x  y"));
+        assert!(update(&mut list, &app.id, "", "").is_err());
+        assert!(update(&mut list, &app.id, "Map", "a\nb").is_err());
+        assert_eq!(list[0].args, "-x  y", "a refused update changes nothing");
+        assert!(update(&mut list, "youtube", "Y", "").is_err());
         assert!(remove(&mut list, "youtube").is_err());
         assert_eq!(remove(&mut list, &app.id).unwrap().exe_path, CHARMAP);
         assert!(list.is_empty());
+    }
+
+    #[test]
+    fn arguments_split_on_spaces_and_tabs() {
+        assert_eq!(split_args("-avd Medium_Phone"), ["-avd", "Medium_Phone"]);
+        assert_eq!(split_args("  a   b\tc  "), ["a", "b", "c"]);
+        assert!(split_args("").is_empty());
+        assert!(split_args("   ").is_empty());
+    }
+
+    #[test]
+    fn double_quotes_group_words_and_vanish() {
+        assert_eq!(split_args(r#"-name "My Phone" x"#), ["-name", "My Phone", "x"]);
+        assert_eq!(split_args(r#"a"b c"d"#), ["ab cd"]);
+        assert_eq!(split_args(r#""""#), [""]);
+        assert_eq!(split_args(r#"--path="C:\Program Files\x""#), [r"--path=C:\Program Files\x"]);
+        // An unterminated quote runs to the end, as Windows does.
+        assert_eq!(split_args(r#"a "b c"#), ["a", "b c"]);
+    }
+
+    #[test]
+    fn backslashes_only_count_before_a_quote() {
+        assert_eq!(split_args(r"C:\dir\file a\b"), [r"C:\dir\file", r"a\b"]);
+        // 2n backslashes + quote: n backslashes, the quote toggles grouping.
+        assert_eq!(split_args(r#"a\\"b c" d"#), [r"a\b c", "d"]);
+        // 2n+1 backslashes + quote: n backslashes and a literal quote.
+        assert_eq!(split_args(r#"\"x"#), [r#""x"#]);
+        assert_eq!(split_args(r#"a\\\"b"#), [r#"a\"b"#]);
+        // A closing quote right after a path with a trailing doubled backslash.
+        assert_eq!(split_args(r#""C:\dir\\" y"#), [r"C:\dir\", "y"]);
+        // Inside a quoted part, two quotes make one literal quote.
+        assert_eq!(split_args(r#""a ""b"" c""#), [r#"a "b" c"#]);
+    }
+
+    #[test]
+    fn shell_syntax_is_plain_text() {
+        assert_eq!(split_args("a & b | c ; $env:X > out"), ["a", "&", "b", "|", "c", ";", "$env:X", ">", "out"]);
+        assert_eq!(split_args(r"%LOCALAPPDATA%\x `echo` $(y)"), [r"%LOCALAPPDATA%\x", "`echo`", "$(y)"]);
+    }
+
+    #[test]
+    fn arguments_are_trimmed_short_and_printable() {
+        assert_eq!(clean_args("  -avd Medium_Phone ").unwrap(), "-avd Medium_Phone");
+        assert_eq!(clean_args("").unwrap(), "");
+        assert_eq!(clean_args("   ").unwrap(), "");
+        for bad in ["a\nb", "a\rb", "a\0b", "a\x07b", "a\tb", "a\u{85}b"] {
+            assert!(clean_args(bad).is_err(), "should refuse {bad:?}");
+        }
+        assert!(clean_args(&"x".repeat(MAX_ARGS_LEN)).is_ok());
+        assert!(clean_args(&"x".repeat(MAX_ARGS_LEN + 1)).is_err());
+        assert!(clean_args(&"\u{e9}".repeat(MAX_ARGS_LEN)).is_ok(), "the limit counts characters");
+    }
+
+    #[test]
+    fn an_app_keeps_its_arguments_and_the_page_sees_them_but_no_path() {
+        let mut list = Vec::new();
+        let app = add(&mut list, "Phone", CHARMAP, " -avd Medium_Phone ", 1).unwrap();
+        assert_eq!(app.args, "-avd Medium_Phone");
+        assert!(add(&mut list, "B", r"C:\Tools\b.exe", "bad\narg", 2).is_err());
+        assert_eq!(list.len(), 1);
+        let info = list_all(&list).pop().unwrap();
+        assert_eq!((info.args.as_str(), info.exe_name.as_str()), ("-avd Medium_Phone", "charmap.exe"));
+        assert!(!serde_json::to_string(&info).unwrap().contains("System32"));
+    }
+
+    #[test]
+    fn old_store_entries_without_arguments_load_with_empty_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        std::fs::write(
+            &path,
+            r#"{"version":1,"apps":[{"id":"custom-1","name":"Ok","exe_path":"C:\\Windows\\System32\\charmap.exe","kind":"custom"}]}"#,
+        )
+        .unwrap();
+        let list = load(&path);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].args, "");
+    }
+
+    #[test]
+    fn bad_or_overlong_stored_arguments_are_dropped_but_the_entry_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        let long = "x".repeat(MAX_ARGS_LEN + 1);
+        let body = format!(
+            r#"{{"version":1,"apps":[
+              {{"id":"custom-1","name":"Good","exe_path":"C:\\Tools\\a.exe","kind":"custom","args":"-avd X"}},
+              {{"id":"custom-2","name":"Ctl","exe_path":"C:\\Tools\\b.exe","kind":"custom","args":"a\nb"}},
+              {{"id":"custom-3","name":"Long","exe_path":"C:\\Tools\\c.exe","kind":"custom","args":"{long}"}}
+            ]}}"#
+        );
+        std::fs::write(&path, body).unwrap();
+        let list = load(&path);
+        assert_eq!(list.iter().map(|a| a.args.as_str()).collect::<Vec<_>>(), ["-avd X", "", ""]);
     }
 
     #[test]
@@ -456,7 +653,7 @@ mod tests {
     #[test]
     fn listing_puts_ready_made_apps_first_then_the_saved_ones() {
         let mut list = Vec::new();
-        add(&mut list, "Postman", CHARMAP, 1).unwrap();
+        add(&mut list, "Postman", CHARMAP, "", 1).unwrap();
         let infos = list_all(&list);
         assert_eq!(infos.len(), 4);
         assert_eq!((infos[0].id.as_str(), infos[0].kind), ("youtube-music", "builtin"));
@@ -466,7 +663,7 @@ mod tests {
     #[test]
     fn resolve_knows_registered_ids_only() {
         let mut list = Vec::new();
-        let app = add(&mut list, "A", CHARMAP, 1).unwrap();
+        let app = add(&mut list, "A", CHARMAP, "", 1).unwrap();
         assert!(matches!(resolve("x", &list), Ok(Launch::Browser(a)) if a.id == "x"));
         assert!(matches!(resolve(&app.id, &list), Ok(Launch::Custom(a)) if a.exe_path == CHARMAP));
         assert!(resolve("C:/Windows/System32/cmd.exe", &list).is_err());
@@ -479,7 +676,7 @@ mod tests {
         let path = dir.path().join(STORE_FILE);
         assert!(load(&path).is_empty());
         let mut list = Vec::new();
-        add(&mut list, "A", CHARMAP, 1).unwrap();
+        add(&mut list, "A", CHARMAP, "", 1).unwrap();
         save(&path, &list).unwrap();
         assert_eq!(load(&path), list);
         assert!(!dir.path().join("app-panel-apps.json.tmp").exists());

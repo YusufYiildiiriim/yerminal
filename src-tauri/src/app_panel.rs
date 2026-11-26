@@ -1460,14 +1460,16 @@ mod imp {
         }
     }
 
-    /// Starts one of the user's own apps (the stored path, no argument, its own folder as the
+    /// Starts one of the user's own apps (the stored path and its stored arguments as an argument
+    /// list, never through a shell; its own folder as the
     /// working directory, no inherited streams) and waits for the window it opens: owned by the
     /// started exe or by a process below it. If none appears the user is told; the process that
     /// was started is never killed from here.
-    pub(super) fn obtain_own_window(exe: &Path) -> Result<isize, String> {
+    pub(super) fn obtain_own_window(exe: &Path, args: &[String]) -> Result<isize, String> {
         use std::process::Stdio;
         let before: Vec<isize> = top_windows().iter().map(|w| w.hwnd).collect();
         let mut command = Command::new(exe);
+        command.args(args);
         command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if let Some(dir) = exe.parent() {
             command.current_dir(dir);
@@ -1504,7 +1506,8 @@ mod imp {
             Launch::Custom(own) => {
                 // The stored path is checked again: the file may have gone or been replaced since it was saved.
                 let exe = app_panel_apps::revalidate(&own.exe_path)?;
-                open_with(app, id, true, rect, || obtain_own_window(&exe))
+                let args = app_panel_apps::split_args(&own.args);
+                open_with(app, id, true, rect, || obtain_own_window(&exe, &args))
             }
         }
     }
