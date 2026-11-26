@@ -264,10 +264,10 @@ describe("AppPanelDock", () => {
       { id: "youtube", name: "YouTube", kind: "builtin" },
       { id: "x", name: "X", kind: "builtin" },
     ];
-    const POSTMAN = { id: "custom-1", name: "Postman", kind: "custom" };
+    const POSTMAN = { id: "custom-1", name: "Postman", kind: "custom", args: "", exe_name: "Postman.exe" };
     const calls = (name: string) => tauri.invoke.mock.calls.filter(([command]) => command === name);
 
-    /** Backend double: a list that add/rename/remove change, and a picker with a fixed answer. */
+    /** Backend double: a list that add/update/remove change, and a picker with a fixed answer. */
     function backend(initial: unknown[] = [], extra: Record<string, unknown> = {}) {
       let own = [...initial];
       tauri.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
@@ -280,8 +280,8 @@ describe("AppPanelDock", () => {
           case "app_panel_state": return empty;
           case "app_panel_apps_list": return [...READY, ...own];
           case "app_panel_app_pick": return { default_name: "charmap" };
-          case "app_panel_app_register": own = [...own, { id: "custom-9", name: String(args?.name), kind: "custom" }]; return [...READY, ...own];
-          case "app_panel_app_rename": own = own.map((app) => ((app as { id: string }).id === args?.id ? { ...(app as object), name: String(args?.name) } : app)); return [...READY, ...own];
+          case "app_panel_app_register": own = [...own, { id: "custom-9", name: String(args?.name), kind: "custom", args: String(args?.args ?? ""), exe_name: "charmap.exe" }]; return [...READY, ...own];
+          case "app_panel_app_update": own = own.map((app) => ((app as { id: string }).id === args?.id ? { ...(app as object), name: String(args?.name), args: String(args?.args ?? "") } : app)); return [...READY, ...own];
           case "app_panel_app_remove": own = own.filter((app) => (app as { id: string }).id !== args?.id); return [...READY, ...own];
           default: return undefined;
         }
@@ -299,7 +299,7 @@ describe("AppPanelDock", () => {
       await screen.findByRole("button", { name: "Open Postman" });
       const menu = await openMenu();
       const items = within(menu).getAllByRole("menuitem").map((item) => item.getAttribute("aria-label") ?? item.textContent);
-      expect(items).toEqual(["YouTube Music", "YouTube", "X", "Postman", "Rename Postman", "Remove Postman", "Add app…"]);
+      expect(items).toEqual(["YouTube Music", "YouTube", "X", "Postman", "Edit Postman", "Remove Postman", "Add app…"]);
       expect(within(menu).getAllByRole("separator").length).toBeGreaterThanOrEqual(1);
       expect(within(menu).getAllByRole("menuitem").at(-1)?.textContent).toBe("Add app…");
     });
@@ -337,12 +337,32 @@ describe("AppPanelDock", () => {
       fireEvent.change(input, { target: { value: "Character Map" } });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-      await waitFor(() => expect(calls("app_panel_app_register")).toEqual([["app_panel_app_register", { name: "Character Map" }]]));
+      await waitFor(() => expect(calls("app_panel_app_register")).toEqual([["app_panel_app_register", { name: "Character Map", args: "" }]]));
       expect(await screen.findByRole("button", { name: "Open Character Map" })).toBeTruthy();
       expect(screen.queryByRole("textbox", { name: "App name" })).toBeNull();
-      // No call ever carries a path or an argument.
+      // No call ever carries a path.
       for (const [, args] of tauri.invoke.mock.calls) {
-        expect(JSON.stringify(args ?? {})).not.toMatch(/path|exe|args|\.exe/i);
+        expect(JSON.stringify(args ?? {})).not.toMatch(/path|exe|\.exe/i);
+      }
+    });
+
+    it("adds an app with optional launch arguments, sent as plain text", async () => {
+      backend();
+      setup();
+      const menu = await openMenu();
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Add app…" }));
+
+      const args = await screen.findByRole("textbox", { name: "App arguments" });
+      expect((args as HTMLInputElement).value).toBe("");
+      expect((args as HTMLInputElement).placeholder).toBe("-avd Medium_Phone");
+      expect(screen.getByText("Passed to the app as plain text, no shell")).toBeTruthy();
+      expect(screen.getByText("Arguments (optional)")).toBeTruthy();
+      fireEvent.change(args, { target: { value: "-avd Medium_Phone" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(calls("app_panel_app_register")).toEqual([["app_panel_app_register", { name: "charmap", args: "-avd Medium_Phone" }]]));
+      for (const [, sent] of tauri.invoke.mock.calls) {
+        expect(JSON.stringify(sent ?? {})).not.toMatch(/path|exe|\.exe/i);
       }
     });
 
@@ -391,18 +411,38 @@ describe("AppPanelDock", () => {
       expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("renames a saved app and the open tab follows", async () => {
+    it("edits name and arguments of a saved app; the file is shown read-only and the open tab follows", async () => {
       backend([POSTMAN], { app_panel_state: { apps: ["custom-1"], active: "custom-1" } });
       setup();
       await screen.findByRole("tab", { name: "Postman" });
       const menu = await openMenu();
-      fireEvent.click(within(menu).getByRole("menuitem", { name: "Rename Postman" }));
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit Postman" }));
       const input = await screen.findByRole("textbox", { name: "App name" });
       expect((input as HTMLInputElement).value).toBe("Postman");
+      expect(screen.getByText("Postman.exe")).toBeTruthy();
+      // Only the name and the arguments can be typed: the executable is not a field.
+      expect(screen.getAllByRole("textbox")).toHaveLength(2);
       fireEvent.change(input, { target: { value: "Postman Agent" } });
+      fireEvent.change(screen.getByRole("textbox", { name: "App arguments" }), { target: { value: "--flag \"a b\"" } });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
-      await waitFor(() => expect(calls("app_panel_app_rename")).toEqual([["app_panel_app_rename", { id: "custom-1", name: "Postman Agent" }]]));
+      await waitFor(() => expect(calls("app_panel_app_update")).toEqual([["app_panel_app_update", { id: "custom-1", name: "Postman Agent", args: "--flag \"a b\"" }]]));
       expect(await screen.findByRole("tab", { name: "Postman Agent" })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "Add app" }));
+      fireEvent.click(within(screen.getByRole("menu", { name: "Apps" })).getByRole("menuitem", { name: "Edit Postman Agent" }));
+      expect((await screen.findByRole("textbox", { name: "App arguments" }) as HTMLInputElement).value).toBe("--flag \"a b\"");
+    });
+
+    it("shows a refused edit in the message area and keeps the form open", async () => {
+      backend([POSTMAN], { app_panel_app_update: new Error("The arguments are longer than 1024 characters") });
+      setup();
+      await screen.findByRole("button", { name: "Open Postman" });
+      const menu = await openMenu();
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit Postman" }));
+      await screen.findByRole("textbox", { name: "App name" });
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect((await screen.findByRole("status")).textContent).toContain("longer than 1024");
+      expect(screen.getByRole("textbox", { name: "App name" })).toBeTruthy();
     });
 
     it("removes a saved app only after a confirmation, and never closes its window", async () => {

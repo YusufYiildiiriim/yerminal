@@ -1,8 +1,13 @@
-/** An app of the right dock as the backend reports it. The page never sees a path or a url. */
+/**
+ * An app of the right dock as the backend reports it. The page never sees a path or a url; a saved
+ * app also reports its launch arguments (text this page typed) and its executable's file name.
+ */
 export interface AppInfo {
   id: string;
   name: string;
   kind: "builtin" | "custom";
+  args?: string;
+  exe_name?: string;
 }
 
 /** Shown until (or when) the backend list is not there; the real catalog and its urls live in the backend. */

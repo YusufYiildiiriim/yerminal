@@ -28,8 +28,11 @@ const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: 
 /** Longest name the backend accepts. */
 const MAX_APP_NAME = 60;
 
-/** What the name form is doing: naming a file the backend just picked, or renaming a saved app. */
-type Editor = { mode: "add" } | { mode: "rename"; id: string };
+/** Longest argument text the backend accepts (characters). */
+const MAX_APP_ARGS = 1024;
+
+/** What the form is doing: naming a file the backend just picked, or editing a saved app (the file stays read-only). */
+type Editor = { mode: "add" } | { mode: "edit"; id: string; exeName: string };
 
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
 
@@ -49,6 +52,7 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
   const seenNames = useRef(new Map<string, string>());
   const [editor, setEditor] = useState<Editor | null>(null);
   const [draft, setDraft] = useState("");
+  const [draftArgs, setDraftArgs] = useState("");
   const [confirming, setConfirming] = useState<AppInfo | null>(null);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState<AppInfo | null>(null);
@@ -218,6 +222,7 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
       const picked = await invoke<{ default_name: string } | null>("app_panel_app_pick");
       if (picked) {
         setDraft(picked.default_name ?? "");
+        setDraftArgs("");
         setEditor({ mode: "add" });
       }
     } catch (error) {
@@ -227,12 +232,13 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
     }
   };
 
-  const startRename = (app: AppInfo) => {
+  const startEdit = (app: AppInfo) => {
     setMenuOpen(false);
     setMessage("");
     setConfirming(null);
     setDraft(app.name);
-    setEditor({ mode: "rename", id: app.id });
+    setDraftArgs(app.args ?? "");
+    setEditor({ mode: "edit", id: app.id, exeName: app.exe_name ?? "" });
   };
 
   const startRemove = (app: AppInfo) => {
@@ -246,10 +252,12 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
     event.preventDefault();
     const name = draft.trim();
     if (!editor || !name) return;
+    // The arguments travel as plain text; the backend checks and splits them. No path is ever sent.
+    const args = draftArgs.trim();
     try {
       applyList(editor.mode === "add"
-        ? await invoke("app_panel_app_register", { name })
-        : await invoke("app_panel_app_rename", { id: editor.id, name }));
+        ? await invoke("app_panel_app_register", { name, args })
+        : await invoke("app_panel_app_update", { id: editor.id, name, args }));
       setEditor(null);
     } catch (error) {
       setMessage(String(error));
@@ -357,7 +365,7 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
               {own.map((app) => (
                 <div key={app.id} className="app-panel-menu-row" role="none">
                   <button className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onClick={() => launch(app)}>{app.name}</button>
-                  <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Rename ${app.name}`} title="Rename" onClick={() => startRename(app)}>
+                  <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
                     <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
                   </button>
                   <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Remove ${app.name}`} title="Remove" onClick={() => startRemove(app)}>
@@ -380,17 +388,38 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
           onSubmit={(event) => void submitName(event)}
           onKeyDown={(event) => { if (event.key === "Escape") setEditor(null); }}
         >
-          <input
-            className="app-panel-name-input"
-            type="text"
-            aria-label="App name"
-            value={draft}
-            maxLength={MAX_APP_NAME}
-            autoFocus
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button className="app-panel-name-button" type="submit" disabled={draft.trim() === ""}>Save</button>
-          <button className="app-panel-name-button" type="button" onClick={() => setEditor(null)}>Cancel</button>
+          {editor.mode === "edit" && editor.exeName && <p className="app-panel-name-file" title="The program cannot be changed here; remove the app and add it again to use another file">{editor.exeName}</p>}
+          <div className="app-panel-name-field">
+            <span className="app-panel-name-label" aria-hidden="true">Name</span>
+            <input
+              className="app-panel-name-input"
+              type="text"
+              aria-label="App name"
+              value={draft}
+              maxLength={MAX_APP_NAME}
+              autoFocus
+              onChange={(event) => setDraft(event.target.value)}
+            />
+          </div>
+          <div className="app-panel-name-field">
+            <span className="app-panel-name-label">Arguments (optional)</span>
+            <input
+              className="app-panel-name-input"
+              type="text"
+              aria-label="App arguments"
+              placeholder="-avd Medium_Phone"
+              value={draftArgs}
+              maxLength={MAX_APP_ARGS}
+              spellCheck={false}
+              autoComplete="off"
+              onChange={(event) => setDraftArgs(event.target.value)}
+            />
+            <span className="app-panel-name-help">Passed to the app as plain text, no shell</span>
+          </div>
+          <div className="app-panel-name-actions">
+            <button className="app-panel-name-button" type="submit" disabled={draft.trim() === ""}>Save</button>
+            <button className="app-panel-name-button" type="button" onClick={() => setEditor(null)}>Cancel</button>
+          </div>
         </form>
       )}
       {confirming && (
