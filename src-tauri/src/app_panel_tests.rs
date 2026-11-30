@@ -303,7 +303,7 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> PhysicalRect {
 }
 
 fn wanted(hwnd: Option<isize>, shown: bool, minimized: bool, screen: Option<PhysicalRect>) -> Wanted {
-    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false }
+    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false, restore: false }
 }
 
 #[test]
@@ -1388,4 +1388,55 @@ fn the_hosting_follows_the_app_kind_and_its_window_mode() {
     assert_eq!(Hosting::of(true, WindowMode::Crop), Hosting::Own);
     assert_eq!(Hosting::of(false, WindowMode::Caption), Hosting::Caption);
     assert_eq!(Hosting::of(false, WindowMode::Crop), Hosting::Crop);
+}
+
+// The caption's minimize button (#72): the window is left minimised (not fought back), and a click
+// on its tab, or switching to it, restores it without focus and places it on the dock again.
+
+#[test]
+fn a_click_on_the_tab_of_a_minimised_window_restores_and_places_it() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(2, -80, 316, 508), rect(8, 102, 300, 400));
+    let gone = Live { outer: rect(-32000, -32000, 160, 28), clip: Some(clip), zoomed: false };
+    let after_minimise = Applied { rect: None, placed: None, ..settled(screen, outer, clip) };
+    let wanted = Wanted { app_minimized: true, restore: true, ..seen(screen, gone) };
+    let plan = plan_follow(&after_minimise, &wanted);
+    assert!(plan.restore);
+    assert_eq!((plan.place, plan.show, plan.hide), (Some(screen), true, false));
+}
+
+#[test]
+fn switching_to_the_tab_of_a_minimised_window_restores_it() {
+    let screen = rect(10, 20, 300, 400);
+    let gone = Live { outer: rect(-32000, -32000, 160, 28), clip: None, zoomed: false };
+    let other_tab = Applied { hwnd: Some(8), visible: true, rect: Some(screen), ..Applied::default() };
+    let wanted = Wanted { app_minimized: true, ..seen(screen, gone) };
+    let plan = plan_follow(&other_tab, &wanted);
+    assert!(plan.restore);
+    assert!(plan.hide_others);
+    assert_eq!((plan.place, plan.show), (Some(screen), true));
+}
+
+#[test]
+fn a_minimised_window_is_not_restored_without_a_request() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(2, -80, 316, 508), rect(8, 102, 300, 400));
+    let gone = Live { outer: rect(-32000, -32000, 160, 28), clip: Some(clip), zoomed: false };
+    let after_minimise = Applied { rect: None, placed: None, ..settled(screen, outer, clip) };
+    let plan = plan_follow(&after_minimise, &Wanted { app_minimized: true, ..seen(screen, gone) });
+    assert!(!plan.restore);
+    assert_eq!((plan.place, plan.show), (None, false));
+}
+
+#[test]
+fn a_restore_request_on_a_normal_window_changes_nothing() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(2, -80, 316, 508), rect(8, 102, 300, 400));
+    let live = Live { outer, clip: Some(clip), zoomed: false };
+    let wanted = Wanted { restore: true, ..seen(screen, live) };
+    assert_eq!(plan_follow(&settled(screen, outer, clip), &wanted), Plan::default());
+}
+
+#[test]
+fn a_restore_request_is_taken_once() {
+    let mut requested = true;
+    assert!(take_restore(&mut requested));
+    assert!(!take_restore(&mut requested));
 }
