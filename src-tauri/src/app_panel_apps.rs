@@ -12,6 +12,7 @@
 //! hand-edited file cannot point the launcher at a relative, network or device path.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -318,6 +319,86 @@ impl Pending {
 struct StoreFile {
     version: u32,
     apps: Vec<CustomApp>,
+    /// Older store files have no window preferences: every app starts locked.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    windows: BTreeMap<String, WindowPref>,
+}
+
+/// Where a hosted window sits on the dock: locked (fills the dock box, the default) or free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DockMode {
+    Locked,
+    Free,
+}
+
+/// A free window's outer rectangle in device pixels, relative to the top left corner of the dock
+/// box. Pixels, not fractions of the dock: the size the user chose must not change when the dock is
+/// resized; it is only clamped into a smaller dock when placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreeRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Largest coordinate or size a stored rectangle may have (anything above is a hand-edited file).
+const MAX_FREE_COORD: i32 = 32_768;
+
+impl FreeRect {
+    fn plausible(&self) -> bool {
+        let size = 1..=MAX_FREE_COORD;
+        let place = -MAX_FREE_COORD..=MAX_FREE_COORD;
+        size.contains(&self.width) && size.contains(&self.height) && place.contains(&self.x) && place.contains(&self.y)
+    }
+}
+
+/// The stored window preference of one app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowPref {
+    pub mode: DockMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rect: Option<FreeRect>,
+}
+
+/// Window preferences by app id (a ready-made id or a saved app id). Absence means locked.
+pub type WindowPrefs = BTreeMap<String, WindowPref>;
+
+/// Everything the store file holds.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Store {
+    pub apps: Vec<CustomApp>,
+    pub windows: WindowPrefs,
+}
+
+/// The free rectangle of an app, when it is stored as free (otherwise it opens locked).
+pub fn free_rect(windows: &WindowPrefs, id: &str) -> Option<FreeRect> {
+    windows.get(id).filter(|p| p.mode == DockMode::Free).and_then(|p| p.rect)
+}
+
+/// Stores an app as free at `rect`, or as locked (`None`: the entry is dropped).
+pub fn set_free_rect(windows: &mut WindowPrefs, id: &str, rect: Option<FreeRect>) {
+    match rect {
+        Some(rect) => {
+            windows.insert(id.to_owned(), WindowPref { mode: DockMode::Free, rect: Some(rect) });
+        }
+        None => {
+            windows.remove(id);
+        }
+    }
+}
+
+/// Keeps the preferences of registered ids only (a ready-made id or a kept saved app), free with a
+/// plausible rectangle; anything else is what this code would not have written.
+fn sanitize_windows(windows: WindowPrefs, apps: &[CustomApp]) -> WindowPrefs {
+    windows
+        .into_iter()
+        .filter(|(id, pref)| {
+            let known = builtin(id).is_some() || apps.iter().any(|a| a.id == *id);
+            known && pref.mode == DockMode::Free && pref.rect.is_some_and(|r| r.plausible())
+        })
+        .collect()
 }
 
 /// Entries that are not what this code would have written are dropped: wrong kind or id shape,
@@ -343,23 +424,39 @@ fn sanitize(apps: Vec<CustomApp>) -> Vec<CustomApp> {
 /// Missing file: empty. Broken file: empty, and the file is kept aside as `.corrupt` so the next
 /// save does not destroy it silently.
 pub fn load(path: &Path) -> Vec<CustomApp> {
-    let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
+    load_store(path).apps
+}
+
+/// The whole store: saved apps and window preferences (see `load` for missing and broken files).
+pub fn load_store(path: &Path) -> Store {
+    let Ok(bytes) = std::fs::read(path) else { return Store::default() };
     match serde_json::from_slice::<StoreFile>(&bytes) {
-        Ok(file) => sanitize(file.apps),
+        Ok(file) => {
+            let apps = sanitize(file.apps);
+            let windows = sanitize_windows(file.windows, &apps);
+            Store { apps, windows }
+        }
         Err(_) => {
             let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
-            Vec::new()
+            Store::default()
         }
     }
 }
 
-/// Through a temporary file and a rename, so a reader never sees half a file.
+/// Saves the app list; the window preferences already in the file are kept.
 pub fn save(path: &Path, apps: &[CustomApp]) -> std::io::Result<()> {
+    let windows = load_store(path).windows;
+    save_store(path, &Store { apps: apps.to_vec(), windows })
+}
+
+/// Through a temporary file and a rename, so a reader never sees half a file. Preferences of apps
+/// that are no longer in the list are dropped.
+pub fn save_store(path: &Path, store: &Store) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("json.tmp");
-    let file = StoreFile { version: 1, apps: apps.to_vec() };
+    let file = StoreFile { version: 1, apps: store.apps.clone(), windows: sanitize_windows(store.windows.clone(), &store.apps) };
     std::fs::write(&tmp, serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
@@ -391,10 +488,33 @@ fn seed() -> u128 {
 fn mutate(app: &tauri::AppHandle, change: impl FnOnce(&mut Vec<CustomApp>) -> Result<(), String>) -> Result<Vec<AppInfo>, String> {
     let path = store_path(app)?;
     let _one_at_a_time = STORE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let mut list = load(&path);
-    change(&mut list)?;
-    save(&path, &list).map_err(|e| format!("Cannot save the app list: {e}"))?;
-    Ok(list_all(&list))
+    let mut store = load_store(&path);
+    change(&mut store.apps)?;
+    save_store(&path, &store).map_err(|e| format!("Cannot save the app list: {e}"))?;
+    Ok(list_all(&store.apps))
+}
+
+/// The stored free rectangle of an app (None: it opens locked).
+pub fn stored_free_rect(app: &tauri::AppHandle, id: &str) -> Option<FreeRect> {
+    let path = store_path(app).ok()?;
+    let _one_at_a_time = STORE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    free_rect(&load_store(&path).windows, id)
+}
+
+/// Stores the window mode of apps: free at a rectangle, or locked (`None`). Written only when
+/// something changed.
+pub fn store_free_rects(app: &tauri::AppHandle, changes: &[(String, Option<FreeRect>)]) -> Result<(), String> {
+    let path = store_path(app)?;
+    let _one_at_a_time = STORE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut store = load_store(&path);
+    let before = store.windows.clone();
+    for (id, rect) in changes {
+        set_free_rect(&mut store.windows, id, *rect);
+    }
+    if store.windows == before {
+        return Ok(());
+    }
+    save_store(&path, &store).map_err(|e| format!("Cannot save the window mode: {e}"))
 }
 
 #[cfg(windows)]
