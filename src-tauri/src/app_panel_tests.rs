@@ -1496,3 +1496,29 @@ fn the_window_border_is_switched_off_while_hosted() {
 fn a_released_or_rescued_window_gets_the_default_border_back() {
     assert_eq!(app_panel_rescue::BORDER_DEFAULT, 0xFFFF_FFFF);
 }
+
+// Review of #72: a window yerminal hid itself (Win+D / Win+M minimised it together with the main
+// window) comes back with the main window; only a minimise while it was shown is respected.
+
+#[test]
+fn a_minimised_window_that_yerminal_had_hidden_comes_back_when_shown_again() {
+    let screen = rect(10, 20, 300, 400);
+    let gone = Live { outer: rect(-32000, -32000, 160, 28), clip: None, zoomed: false };
+    let hidden = Applied { hwnd: Some(7), visible: false, rect: None, ..Applied::default() };
+    let plan = plan_follow(&hidden, &Wanted { app_minimized: true, ..seen(screen, gone) });
+    assert!(plan.restore);
+    assert_eq!((plan.place, plan.show, plan.hide_others), (Some(screen), true, false));
+}
+
+#[test]
+fn a_restore_request_survives_a_pass_that_was_skipped() {
+    // A pass skipped because a hosted window does not answer puts the taken request back.
+    let mut pending = false;
+    requeue_restore(&mut pending, true);
+    assert!(pending);
+    requeue_restore(&mut pending, false);
+    assert!(pending, "nothing taken, nothing lost");
+    let mut idle = false;
+    requeue_restore(&mut idle, false);
+    assert!(!idle);
+}
