@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { READY_MADE_APPS, nameOf, splitApps, type AppInfo } from "./apps";
 import { isDockRectUsable, toDeviceRect, toDockRect, type DockRect } from "./dockRect";
 import { clampDockWidth, readDockPrefs, writeDockPrefs } from "./dockPrefs";
@@ -14,6 +15,8 @@ interface PanelState {
 }
 
 const EMPTY_STATE: PanelState = { apps: [], active: null };
+/** Sent by the backend when a hosted window went away on its own (see `STATE_EVENT`). */
+const STATE_EVENT = "app-panel-state";
 const KEY_STEP = 16;
 /** Dialogs open and close in bursts; this keeps the overlay check off the hot path of terminal output. */
 const OVERLAY_CHECK_DELAY_MS = 50;
@@ -75,6 +78,17 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
       .then((next) => { if (!cancelled && next) setState(next); })
       .catch(() => undefined);
     return () => { cancelled = true; };
+  }, []);
+
+  // A hosted window closed from its own caption (or whose program ended) loses its tab.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    listen<PanelState>(STATE_EVENT, (event) => { if (!cancelled && event.payload) setState(event.payload); })
+      .then((unlisten) => { if (cancelled) unlisten(); else stop = unlisten; })
+      .catch(() => undefined);
+    return () => { cancelled = true; stop?.(); };
   }, []);
 
   const applyList = useCallback((list: unknown) => {

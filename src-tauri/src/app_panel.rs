@@ -710,6 +710,10 @@ impl Entry {
     }
 }
 
+/// Event the follow loop sends with the new `PanelState` when a hosted window went away on its
+/// own (closed from its caption, or its process ended), so the page drops that tab.
+pub const STATE_EVENT: &str = "app-panel-state";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PanelState {
     pub apps: Vec<String>,
@@ -776,16 +780,18 @@ impl Registry {
     }
 
     /// Drops entries whose window no longer exists.
-    pub fn prune(&mut self, alive: impl Fn(isize) -> bool) {
+    /// Drops the entries whose window is gone and returns their ids.
+    pub fn prune(&mut self, alive: impl Fn(isize) -> bool) -> Vec<String> {
         let gone: Vec<String> = self
             .entries
             .iter()
             .filter(|e| !alive(e.hwnd))
             .map(|e| e.id.clone())
             .collect();
-        for id in gone {
-            self.remove(&id);
+        for id in &gone {
+            self.remove(id);
         }
+        gone
     }
 
     pub fn state(&self) -> PanelState {
@@ -1728,22 +1734,28 @@ mod imp {
 
     /// Starts the follow loop (once). Light polling: a few window queries every 40 ms, no
     /// placement unless something moved; it stops when the last hosted window is gone.
-    fn ensure_follower(panel: &mut Panel) {
+    fn ensure_follower(panel: &mut Panel, app: &AppHandle) {
+        use tauri::Emitter;
         if panel.following {
             return;
         }
         panel.following = true;
-        std::thread::spawn(|| loop {
+        let app = app.clone();
+        std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_millis(FOLLOW_INTERVAL_MS));
-            let finished = {
+            let (finished, changed) = {
                 let mut panel = lock_panel();
-                panel.registry.prune(window_exists);
+                let gone = panel.registry.prune(window_exists);
+                let changed = (!gone.is_empty()).then(|| panel.registry.state());
                 let done = panel.registry.entries().is_empty() || !window_exists(panel.main);
                 if done {
                     panel.following = false;
                 }
-                done
+                (done, changed)
             };
+            if let Some(state) = changed {
+                let _ = app.emit(STATE_EVENT, state);
+            }
             if finished {
                 run_pass(|i, d| {
                     d.applied = Applied::default();
@@ -1866,7 +1878,7 @@ mod imp {
             if !panel.registry.add(Entry { id: id.to_owned(), hwnd, saved, custom, mode }) {
                 return Err("This app is already open".to_owned());
             }
-            ensure_follower(&mut panel);
+            ensure_follower(&mut panel, app);
         }
         apply_now();
         Ok(lock_panel().registry.state())
