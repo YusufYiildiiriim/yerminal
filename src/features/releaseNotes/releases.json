@@ -1,0 +1,36 @@
+{
+  "repository": "https://github.com/YusufYiildiiriim/yerminal",
+  "releases": [
+    {
+      "version": "0.2.0",
+      "date": null,
+      "issues": [
+        { "number": 62, "title": "Custom title bar with bolder brand mark and name" },
+        { "number": 63, "title": "Version notes page listing closed issues per release" },
+        { "number": 64, "title": "Title bar logo renders broken and bar is too tall" },
+        { "number": 65, "title": "App panel: host an external app window in a right dock" },
+        { "number": 66, "title": "App panel: merge the dock title row and the tab strip into one row" },
+        { "number": 67, "title": "App panel: stray vertical line and empty gap around the active tab in the one-row dock" },
+        { "number": 68, "title": "App panel: launch arguments for user-defined apps (e.g. Android emulator -avd)" },
+        { "number": 69, "title": "App panel: Android emulator window overlaps the dock tab row" },
+        { "number": 70, "title": "App panel: emulator title bar still covers the tab row and its side toolbar overflows the dock" },
+        { "number": 71, "title": "App panel: hosted YouTube and YouTube Music windows still show a distorted top area" },
+        { "number": 72, "title": "App panel: browser caption visible after exiting fullscreen" },
+        { "number": 73, "title": "App panel: window border drawn outside the dock when a hosted app is wider than its minimum" },
+        { "number": 74, "title": "App panel: lock-to-dock and free window mode per app" }
+      ]
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-11-24",
+      "issues": [
+        { "number": 55, "title": "Terminal open asks no folder or group by default when the setting was never saved" },
+        { "number": 56, "title": "Right-click in terminal pastes clipboard when there is no selection, doubling input in agent TUIs" },
+        { "number": 58, "title": "Git Changes: UI freezes when a workspace has many repositories" },
+        { "number": 59, "title": "Editor tabs of a removed workspace folder stay open" },
+        { "number": 60, "title": "Git Changes: Publish Branch without a remote (create GitHub repo or use a URL)" },
+        { "number": 61, "title": "Publish Branch dialog is transparent: theme tokens are not in its portal target" }
+      ]
+    }
+  ]
+}

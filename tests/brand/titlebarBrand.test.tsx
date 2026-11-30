@@ -29,15 +29,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("titlebar brand", () => {
-  it("shows the geometric mark instead of the letter y", () => {
+describe("app top bar", () => {
+  it("shows the brand mark and name in the title bar next to the location text", () => {
     localStorage.clear();
     render(<App />);
     const titlebar = document.querySelector(".titlebar") as HTMLElement;
-    const logo = titlebar.querySelector(".brand-logo") as HTMLElement;
-    expect(logo.querySelector("svg")).not.toBeNull();
-    expect(logo.querySelectorAll("path")).toHaveLength(3);
-    expect(logo.textContent).toBe("");
-    expect(within(titlebar).getByText("yerminal", { selector: ".brand-name" })).toBeInTheDocument();
+    const brand = titlebar.querySelector(".brand") as HTMLElement;
+    expect(brand.querySelector("svg")).not.toBeNull();
+    expect(within(brand).getByText("yerminal")).toHaveClass("brand-name");
+    expect(titlebar.querySelector(".titlebar-breadcrumb")).not.toBeNull();
+    expect(within(titlebar).getByRole("button", { name: "Close window" })).toBeInTheDocument();
   });
 });
