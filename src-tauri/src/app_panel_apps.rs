@@ -721,6 +721,92 @@ mod tests {
         assert_eq!(list.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Ok"]);
     }
 
+    // #74: the window mode and the free rectangle live in the same store file, per app id.
+
+    const FREE: FreeRect = FreeRect { x: 20, y: 30, width: 300, height: 400 };
+
+    #[test]
+    fn a_free_window_preference_round_trips_with_the_app_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        let mut store = Store::default();
+        let app = add(&mut store.apps, "Phone", CHARMAP, "", 1).unwrap();
+        set_free_rect(&mut store.windows, "x", Some(FREE));
+        set_free_rect(&mut store.windows, &app.id, Some(FreeRect { x: 0, y: 0, width: 411, height: 914 }));
+        save_store(&path, &store).unwrap();
+        let back = load_store(&path);
+        assert_eq!(back, store);
+        assert_eq!(free_rect(&back.windows, "x"), Some(FREE));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["windows"]["x"], serde_json::json!({ "mode": "free", "rect": { "x": 20, "y": 30, "width": 300, "height": 400 } }));
+    }
+
+    #[test]
+    fn an_app_without_a_stored_preference_starts_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        std::fs::write(&path, r#"{"version":1,"apps":[]}"#).unwrap();
+        let store = load_store(&path);
+        assert!(store.windows.is_empty());
+        assert_eq!(free_rect(&store.windows, "x"), None);
+        assert_eq!(free_rect(&load_store(&dir.path().join("missing.json")).windows, "x"), None);
+    }
+
+    #[test]
+    fn locking_an_app_again_drops_its_preference() {
+        let mut windows = Default::default();
+        set_free_rect(&mut windows, "x", Some(FREE));
+        set_free_rect(&mut windows, "x", None);
+        assert!(windows.is_empty());
+    }
+
+    #[test]
+    fn saving_the_app_list_keeps_the_window_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        let mut store = Store::default();
+        set_free_rect(&mut store.windows, "youtube", Some(FREE));
+        save_store(&path, &store).unwrap();
+        let mut list = load(&path);
+        add(&mut list, "A", CHARMAP, "", 1).unwrap();
+        save(&path, &list).unwrap();
+        let back = load_store(&path);
+        assert_eq!(back.apps, list);
+        assert_eq!(free_rect(&back.windows, "youtube"), Some(FREE));
+    }
+
+    #[test]
+    fn stored_preferences_for_unknown_apps_or_with_bad_rectangles_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        std::fs::write(
+            &path,
+            r#"{"version":1,"apps":[{"id":"custom-1","name":"Ok","exe_path":"C:\\Windows\\System32\\charmap.exe","kind":"custom"}],
+              "windows":{
+                "x":{"mode":"free","rect":{"x":20,"y":30,"width":300,"height":400}},
+                "custom-1":{"mode":"free","rect":{"x":0,"y":0,"width":411,"height":914}},
+                "custom-9":{"mode":"free","rect":{"x":0,"y":0,"width":10,"height":10}},
+                "C:/Windows/System32/cmd.exe":{"mode":"free","rect":{"x":0,"y":0,"width":10,"height":10}},
+                "youtube":{"mode":"free","rect":{"x":0,"y":0,"width":0,"height":10}},
+                "youtube-music":{"mode":"free","rect":{"x":0,"y":0,"width":99999,"height":10}}
+              }}"#,
+        )
+        .unwrap();
+        let store = load_store(&path);
+        assert_eq!(store.windows.keys().map(String::as_str).collect::<Vec<_>>(), ["custom-1", "x"]);
+    }
+
+    #[test]
+    fn a_locked_or_rectangle_less_entry_counts_as_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(STORE_FILE);
+        std::fs::write(&path, r#"{"version":1,"apps":[],"windows":{"x":{"mode":"locked"},"youtube":{"mode":"free"}}}"#).unwrap();
+        let store = load_store(&path);
+        assert_eq!(free_rect(&store.windows, "x"), None);
+        assert_eq!(free_rect(&store.windows, "youtube"), None);
+    }
+
     #[test]
     fn a_picked_path_is_held_once_and_consumed_by_register() {
         let mut pending = Pending::default();

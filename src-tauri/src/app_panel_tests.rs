@@ -27,6 +27,7 @@ fn entry(id: &str, hwnd: isize) -> Entry {
         saved: Saved { x: 10, y: 20, width: 800, height: 600 },
         custom: false,
         mode: app_panel_apps::WindowMode::default(),
+        free: None,
     }
 }
 
@@ -244,7 +245,7 @@ fn registry_activates_the_newest_entry_and_lists_ids() {
     reg.add(entry("x", 2));
     assert_eq!(
         reg.state(),
-        PanelState { apps: vec!["music".into(), "x".into()], active: Some("x".into()) }
+        PanelState { apps: vec!["music".into(), "x".into()], active: Some("x".into()), free: vec![] }
     );
     assert!(reg.activate("music"));
     assert_eq!(reg.active_id(), Some("music"));
@@ -264,7 +265,7 @@ fn closing_the_active_entry_activates_a_neighbour() {
     reg.remove("a");
     assert_eq!(reg.active_id(), Some("c"));
     reg.remove("c");
-    assert_eq!(reg.state(), PanelState { apps: vec![], active: None });
+    assert_eq!(reg.state(), PanelState { apps: vec![], active: None, free: vec![] });
 }
 
 #[test]
@@ -293,7 +294,7 @@ fn prune_drops_entries_whose_window_is_gone() {
     reg.add(entry("a", 1));
     reg.add(entry("b", 2));
     reg.prune(|hwnd| hwnd == 1);
-    assert_eq!(reg.state(), PanelState { apps: vec!["a".into()], active: Some("a".into()) });
+    assert_eq!(reg.state(), PanelState { apps: vec!["a".into()], active: Some("a".into()), free: vec![] });
 }
 
 // Follow mode: the window stays top-level, so the dock box (client relative) is moved to screen
@@ -303,7 +304,7 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> PhysicalRect {
 }
 
 fn wanted(hwnd: Option<isize>, shown: bool, minimized: bool, screen: Option<PhysicalRect>) -> Wanted {
-    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false, restore: false }
+    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false, restore: false, free: None, moving: false }
 }
 
 #[test]
@@ -769,7 +770,7 @@ fn registry_refuses_an_id_that_is_already_hosted() {
     let mut reg = Registry::default();
     assert!(reg.add(entry("music", 1)));
     assert!(!reg.add(entry("music", 2)));
-    assert_eq!(reg.state(), PanelState { apps: vec!["music".into()], active: Some("music".into()) });
+    assert_eq!(reg.state(), PanelState { apps: vec!["music".into()], active: Some("music".into()), free: vec![] });
     assert_eq!(reg.hwnds(), vec![1]);
 }
 
@@ -1026,7 +1027,7 @@ fn own_app_measurement_on_a_classic_window() {
 
     // Place again and release the normal way (what closing the dock tab or exiting yerminal does).
     imp::place_window(hwnd, dock, 1.0, Hosting::Own, false);
-    imp::release(&Entry { id: "custom-test".to_owned(), hwnd, saved, custom: true, mode: app_panel_apps::WindowMode::default() });
+    imp::release(&Entry { id: "custom-test".to_owned(), hwnd, saved, custom: true, mode: app_panel_apps::WindowMode::default(), free: None });
     let released = imp::live_state(hwnd).unwrap();
     println!("after release: outer={:?} clip={:?}", released.outer, released.clip);
     assert!(released.clip.is_none());
@@ -1450,7 +1451,7 @@ fn pruning_reports_the_tabs_whose_window_went_away() {
     assert!(reg.add(entry("music", 1)));
     assert!(reg.add(entry("x", 2)));
     assert_eq!(reg.prune(|hwnd| hwnd != 2), vec!["x".to_owned()]);
-    assert_eq!(reg.state(), PanelState { apps: vec!["music".to_owned()], active: Some("music".to_owned()) });
+    assert_eq!(reg.state(), PanelState { apps: vec!["music".to_owned()], active: Some("music".to_owned()), free: vec![] });
     assert!(reg.prune(|_| true).is_empty());
 }
 
@@ -1521,4 +1522,245 @@ fn a_restore_request_survives_a_pass_that_was_skipped() {
     let mut idle = false;
     requeue_restore(&mut idle, false);
     assert!(!idle);
+}
+
+// #74: free window mode. A free window keeps the rectangle the user gave it (outer rectangle,
+// relative to the dock box), is only kept inside the dock box, and follows the dock when yerminal
+// moves. Its clip region is its own rectangle intersected with the dock box.
+
+const DOCK: PhysicalRect = PhysicalRect { x: 1000, y: 100, width: 400, height: 700 };
+const FREE: PhysicalRect = PhysicalRect { x: 20, y: 30, width: 300, height: 400 };
+
+fn free_wanted(screen: PhysicalRect, rel: PhysicalRect, live: Option<Live>) -> Wanted {
+    Wanted { free: Some(rel), live, ..wanted(Some(7), true, false, Some(screen)) }
+}
+
+fn free_settled(screen: PhysicalRect, outer: PhysicalRect) -> Applied {
+    Applied { hwnd: Some(7), visible: true, rect: Some(screen), placed: Some(placed(outer, free_clip(outer, screen))), ..Applied::default() }
+}
+
+fn live_free(outer: PhysicalRect, screen: PhysicalRect) -> Live {
+    Live { outer, clip: Some(free_clip(outer, screen)), zoomed: false }
+}
+
+#[test]
+fn a_free_rectangle_inside_the_dock_is_kept_as_it_is() {
+    assert_eq!(clamp_free(FREE, 400, 700), FREE);
+    assert_eq!(clamp_free(rect(0, 0, 400, 700), 400, 700), rect(0, 0, 400, 700));
+}
+
+#[test]
+fn a_free_rectangle_dragged_out_is_pushed_back_inside_the_dock() {
+    assert_eq!(clamp_free(rect(300, 30, 300, 400), 400, 700), rect(100, 30, 300, 400));
+    assert_eq!(clamp_free(rect(-50, -9, 300, 400), 400, 700), rect(0, 0, 300, 400));
+    assert_eq!(clamp_free(rect(20, 650, 300, 400), 400, 700), rect(20, 300, 300, 400));
+}
+
+#[test]
+fn a_free_rectangle_larger_than_the_dock_shrinks_to_it() {
+    assert_eq!(clamp_free(rect(20, 30, 500, 900), 400, 700), rect(0, 0, 400, 700));
+    assert_eq!(clamp_free(rect(20, 30, 300, 400), 250, 700), rect(0, 30, 250, 400));
+}
+
+#[test]
+fn the_free_clip_is_the_window_rectangle_inside_the_dock_box() {
+    // Inside: the whole window shows.
+    assert_eq!(free_clip(rect(1020, 130, 300, 400), DOCK), rect(0, 0, 300, 400));
+    // Partly out to the left and the top: only the part over the dock box shows.
+    assert_eq!(free_clip(rect(950, 80, 300, 400), DOCK), rect(50, 20, 250, 380));
+    // Partly out to the right and the bottom.
+    assert_eq!(free_clip(rect(1300, 600, 300, 400), DOCK), rect(0, 0, 100, 200));
+    // Entirely outside: nothing shows.
+    let none = free_clip(rect(0, 0, 100, 100), DOCK);
+    assert_eq!((none.width, none.height), (0, 0));
+}
+
+#[test]
+fn switching_to_free_keeps_the_current_rectangle_clamped_to_the_dock() {
+    // A locked window overshoots the dock by its invisible frame and caption band.
+    assert_eq!(start_free_rect(Some(rect(992, 69, 416, 738)), DOCK), rect(0, 0, 400, 700));
+    // A window already inside the dock keeps its place and size.
+    assert_eq!(start_free_rect(Some(rect(1020, 130, 300, 400)), DOCK), FREE);
+    // Nothing placed yet: the whole dock box.
+    assert_eq!(start_free_rect(None, DOCK), rect(0, 0, 400, 700));
+}
+
+#[test]
+fn a_free_window_is_placed_at_its_own_rectangle_on_the_first_tick() {
+    let plan = plan_follow(&Applied::default(), &free_wanted(DOCK, FREE, None));
+    assert_eq!(plan.place, Some(DOCK));
+    assert_eq!(plan.free, Some(rect(1020, 130, 300, 400)));
+    assert!(plan.show && plan.hide_others);
+    assert!(!plan.fit);
+    assert_eq!(plan.remember, None);
+}
+
+#[test]
+fn a_free_window_keeps_its_offset_when_yerminal_moves() {
+    let outer = rect(1020, 130, 300, 400);
+    let moved = rect(1050, 110, 400, 700);
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(moved, FREE, Some(live_free(outer, DOCK))));
+    assert_eq!(plan.place, Some(moved));
+    assert_eq!(plan.free, Some(rect(1070, 140, 300, 400)));
+    assert_eq!(plan.remember, None, "the rectangle the user chose does not change");
+    assert!(!plan.show);
+}
+
+#[test]
+fn a_shrinking_dock_clamps_the_free_window_without_forgetting_its_rectangle() {
+    let outer = rect(1020, 130, 300, 400);
+    let narrow = rect(1150, 100, 250, 700);
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(narrow, FREE, Some(live_free(outer, DOCK))));
+    assert_eq!(plan.free, Some(rect(1150, 130, 250, 400)));
+    assert_eq!(plan.remember, None);
+}
+
+#[test]
+fn a_settled_free_window_costs_nothing() {
+    let outer = rect(1020, 130, 300, 400);
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(live_free(outer, DOCK))));
+    assert_eq!(plan, Plan::default());
+}
+
+#[test]
+fn a_free_window_resized_by_the_user_is_not_snapped_back_and_its_new_size_is_remembered() {
+    let outer = rect(1020, 130, 300, 400);
+    let wider = rect(1020, 130, 350, 420);
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(live_free(wider, DOCK))));
+    assert_eq!(plan.free, Some(wider), "placed where the user left it (the clip follows)");
+    assert_eq!(plan.remember, Some(rect(20, 30, 350, 420)));
+    assert!(!plan.fit);
+}
+
+#[test]
+fn a_free_window_dragged_out_of_the_dock_is_put_back_inside_once_the_drag_ends() {
+    let outer = rect(1020, 130, 300, 400);
+    let out = rect(1300, 130, 300, 400);
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(live_free(out, DOCK))));
+    assert_eq!(plan.free, Some(rect(1100, 130, 300, 400)));
+    assert_eq!(plan.remember, Some(rect(100, 30, 300, 400)));
+}
+
+#[test]
+fn while_the_user_drags_only_the_clip_follows_the_window() {
+    let outer = rect(1020, 130, 300, 400);
+    let out = rect(1300, 130, 300, 400);
+    // The region is still the old one: re-clip at the live rectangle, never move it under the mouse.
+    let stale = Live { outer: out, clip: Some(free_clip(outer, DOCK)), zoomed: false };
+    let dragging = Wanted { moving: true, ..free_wanted(DOCK, FREE, Some(stale)) };
+    let plan = plan_follow(&free_settled(DOCK, outer), &dragging);
+    assert_eq!(plan.free, Some(out));
+    assert_eq!(plan.remember, None);
+    // The region already matches: nothing to do until the drag ends.
+    let clipped = Wanted { moving: true, ..free_wanted(DOCK, FREE, Some(live_free(out, DOCK))) };
+    assert_eq!(plan_follow(&free_settled(DOCK, outer), &clipped), Plan::default());
+}
+
+#[test]
+fn a_drag_that_ended_after_live_re_clips_is_still_remembered() {
+    // During the drag the window was re-clipped where it was, so what was read back is the live
+    // rectangle; the change against the stored rectangle still counts once the drag ends.
+    let dropped = rect(1050, 200, 300, 400);
+    let plan = plan_follow(&free_settled(DOCK, dropped), &free_wanted(DOCK, FREE, Some(live_free(dropped, DOCK))));
+    assert_eq!(plan.remember, Some(rect(50, 100, 300, 400)));
+}
+
+#[test]
+fn a_free_window_that_refuses_to_shrink_is_not_placed_again_and_again() {
+    // The dock is narrower than the window's minimum width: the window answered 400 with 500.
+    let stored = rect(0, 30, 400, 400);
+    let refused = rect(1000, 130, 500, 400);
+    let plan = plan_follow(&free_settled(DOCK, refused), &free_wanted(DOCK, stored, Some(live_free(refused, DOCK))));
+    assert_eq!(plan, Plan::default());
+}
+
+#[test]
+fn a_maximised_free_window_goes_back_to_its_rectangle() {
+    let outer = rect(1020, 130, 300, 400);
+    let maximised = Live { outer: rect(-8, -8, 1936, 1096), clip: None, zoomed: true };
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(maximised)));
+    assert_eq!(plan.free, Some(outer));
+    assert_eq!(plan.remember, None);
+}
+
+#[test]
+fn a_free_window_still_suspends_for_full_screen_and_hides_with_the_tab() {
+    let outer = rect(1020, 130, 300, 400);
+    let full = Wanted { fullscreen: true, ..free_wanted(DOCK, FREE, Some(Live { outer: MONITOR, clip: None, zoomed: false })) };
+    let plan = plan_follow(&free_settled(DOCK, outer), &full);
+    assert!(plan.suspend);
+    assert_eq!((plan.place, plan.free), (None, None));
+    let hidden = Wanted { shown: false, ..free_wanted(DOCK, FREE, Some(live_free(outer, DOCK))) };
+    assert!(plan_follow(&free_settled(DOCK, outer), &hidden).hide);
+}
+
+#[test]
+fn a_minimised_free_window_comes_back_at_its_own_rectangle() {
+    let outer = rect(1020, 130, 300, 400);
+    let gone = Live { outer: rect(-32000, -32000, 160, 28), clip: None, zoomed: false };
+    let after_minimise = Applied { rect: None, placed: None, ..free_settled(DOCK, outer) };
+    let wanted = Wanted { app_minimized: true, restore: true, ..free_wanted(DOCK, FREE, Some(gone)) };
+    let plan = plan_follow(&after_minimise, &wanted);
+    assert!(plan.restore);
+    assert_eq!((plan.place, plan.free), (Some(DOCK), Some(outer)));
+}
+
+#[test]
+fn free_mode_never_fits_and_locked_mode_never_gets_a_free_target() {
+    let outer = rect(1020, 130, 300, 400);
+    let fitted = Applied { fit: true, rect: None, ..free_settled(DOCK, outer) };
+    let free = Wanted { fitted: true, ..free_wanted(DOCK, FREE, Some(live_free(outer, DOCK))) };
+    assert!(!plan_follow(&fitted, &free).fit);
+    let locked = plan_follow(&Applied::default(), &wanted(Some(7), true, false, Some(DOCK)));
+    assert_eq!((locked.place, locked.free), (Some(DOCK), None));
+}
+
+#[test]
+fn a_mode_change_places_the_window_again_in_either_direction() {
+    let outer = rect(1020, 130, 300, 400);
+    // Free -> Locked: the window was settled as a free window; it fills the dock again.
+    let applied = forget_for_replace(free_settled(DOCK, outer), true);
+    let live = live_free(outer, DOCK);
+    let plan = plan_follow(&applied, &Wanted { live: Some(live), ..wanted(Some(7), true, false, Some(DOCK)) });
+    assert_eq!((plan.place, plan.free), (Some(DOCK), None));
+    // Locked -> Free: placed at the starting free rectangle.
+    let locked_outer = rect(992, 69, 416, 738);
+    let locked = forget_for_replace(settled(DOCK, locked_outer, rect(8, 31, 400, 700)), true);
+    let start = start_free_rect(Some(locked_outer), DOCK);
+    let plan = plan_follow(&locked, &free_wanted(DOCK, start, Some(live_free(locked_outer, DOCK))));
+    assert_eq!(plan.free, Some(DOCK));
+    // No request: nothing is forgotten.
+    assert_eq!(forget_for_replace(free_settled(DOCK, outer), false), free_settled(DOCK, outer));
+}
+
+#[test]
+fn the_registry_knows_which_tabs_are_free() {
+    let mut reg = Registry::default();
+    assert!(reg.add(entry("x", 1)));
+    assert!(reg.add(Entry { free: Some(FREE), ..entry("music", 2) }));
+    assert_eq!(reg.state().free, vec!["music".to_owned()]);
+    assert!(reg.set_free("x", Some(rect(0, 0, 10, 10))));
+    assert!(!reg.set_free("missing", None));
+    assert_eq!(reg.state().free, vec!["x".to_owned(), "music".to_owned()]);
+    assert!(reg.set_free("x", None));
+    assert_eq!(reg.state().free, vec!["music".to_owned()]);
+}
+
+#[test]
+fn only_a_free_tab_takes_a_rectangle_remembered_by_the_follow_loop() {
+    let mut reg = Registry::default();
+    assert!(reg.add(entry("x", 1)));
+    assert!(reg.add(Entry { free: Some(FREE), ..entry("music", 2) }));
+    // A pass that ran while the tab was still free must not turn a locked tab free again.
+    assert_eq!(reg.remember_free(1, rect(5, 5, 50, 50)), None);
+    assert_eq!(reg.entries()[0].free, None);
+    assert_eq!(reg.remember_free(2, rect(5, 5, 50, 50)), Some("music".to_owned()));
+    assert_eq!(reg.entries()[1].free, Some(rect(5, 5, 50, 50)));
+}
+
+#[test]
+fn stored_and_hosted_free_rectangles_convert_both_ways() {
+    let stored = app_panel_apps::FreeRect { x: 20, y: 30, width: 300, height: 400 };
+    assert_eq!(PhysicalRect::from(stored), FREE);
+    assert_eq!(app_panel_apps::FreeRect::from(FREE), stored);
 }
