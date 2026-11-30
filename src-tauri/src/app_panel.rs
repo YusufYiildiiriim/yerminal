@@ -353,6 +353,13 @@ fn title_matches_hint(title: &str, hint: &str) -> bool {
         || title.ends_with(&format!(" / {hint}"))
 }
 
+/// The Windows 11 window border is drawn around the whole window rectangle and ignores the clip
+/// region, so it is switched off while a window is hosted. `current` is the live
+/// DWMWA_BORDER_COLOR (None when it cannot be read); returns the value to set, if any.
+pub fn border_change(current: Option<u32>) -> Option<u32> {
+    (current != Some(app_panel_rescue::BORDER_NONE)).then_some(app_panel_rescue::BORDER_NONE)
+}
+
 // ---------------------------------------------------------------------------
 // Styles and geometry that make a window embeddable and restorable
 // ---------------------------------------------------------------------------
@@ -1091,14 +1098,21 @@ mod imp {
     }
 
     const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMWA_BORDER_COLOR: u32 = 34;
 
     /// Backdrop values of windows we switched off, restored on release.
     static BACKDROPS: Mutex<Vec<(isize, i32)>> = Mutex::new(Vec::new());
 
-    /// Switches the system backdrop off (remembering the original), re-checked on every
-    /// placement because the browser may set it again.
+    /// Switches the system backdrop and the window border off (remembering the original
+    /// backdrop), re-checked on every placement because the program may set them again.
     fn flatten(hwnd: isize) {
         let h = hwnd_of(hwnd);
+        let mut border = 0i32;
+        let read = unsafe { DwmGetWindowAttribute(h, DWMWA_BORDER_COLOR, &mut border, 4) } == 0;
+        if let Some(value) = border_change(read.then_some(border as u32)) {
+            let value = value as i32;
+            unsafe { DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &value, 4) };
+        }
         let mut current = -1i32;
         let hr = unsafe { DwmGetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, &mut current, 4) };
         if hr != 0 {
@@ -1246,6 +1260,8 @@ mod imp {
         unsafe {
             SetWindowRgn(h, std::ptr::null_mut(), TRUE);
             restore_backdrop(entry.hwnd);
+            let border = app_panel_rescue::BORDER_DEFAULT as i32;
+            DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border, 4);
             MoveWindow(h, g.x, g.y, g.width, g.height, TRUE);
             ShowWindow(h, SW_SHOWNOACTIVATE);
         }

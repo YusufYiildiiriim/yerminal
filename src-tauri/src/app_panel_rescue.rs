@@ -84,6 +84,10 @@ pub fn is_orphan(owner_alive: bool) -> bool {
     !owner_alive
 }
 
+/// DWMWA_BORDER_COLOR values: no border at all (while hosted), and the system default.
+pub const BORDER_NONE: u32 = 0xFFFF_FFFE;
+pub const BORDER_DEFAULT: u32 = 0xFFFF_FFFF;
+
 /// Gives back every window of a state file, then deletes the file.
 pub fn rescue_file(path: &Path) {
     if let Some(file) = read_file(path) {
@@ -141,6 +145,7 @@ mod platform {
     }
 
     const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMWA_BORDER_COLOR: u32 = 34;
 
     pub fn wait_for_process(pid: u32) {
         unsafe {
@@ -197,6 +202,8 @@ mod platform {
             if let Some(value) = record.backdrop {
                 DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, &value, 4);
             }
+            let border = BORDER_DEFAULT as i32;
+            DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, &border, 4);
             SetWindowPos(h, std::ptr::null_mut(), record.x, record.y, record.width, record.height, SWP_NOZORDER | SWP_NOACTIVATE);
             ShowWindow(h, SW_SHOWNOACTIVATE);
         }
