@@ -12,6 +12,8 @@ import { parseSnapshot, type SnapshotImage } from "./snapshotImage";
 interface PanelState {
   apps: string[];
   active: string | null;
+  /** Tabs whose window is free (moved and resized by the user inside the dock); the others are locked to it. */
+  free?: string[];
 }
 
 const EMPTY_STATE: PanelState = { apps: [], active: null };
@@ -297,6 +299,12 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
     if (rect) void run("app_panel_activate", { id, rect });
   };
 
+  /** Switches the active tab between filling the dock and a free window kept inside it; the backend remembers it per app. */
+  const toggleMode = (id: string, free: boolean) => {
+    const rect = currentRect();
+    if (rect) void run("app_panel_set_mode", { id, free: !free, rect });
+  };
+
   const closeApp = (id: string) => {
     const rect = currentRect();
     if (rect) void run("app_panel_close", { id, rect });
@@ -332,6 +340,8 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   const { ready, own } = splitApps(apps);
+  const activeFree = state.active !== null && (state.free ?? []).includes(state.active);
+  const modeLabel = activeFree ? "Free window" : "Lock to dock";
 
   if (!open) return null;
 
@@ -366,6 +376,20 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
           })}
           {opening && <span className="app-panel-opening">Opening {opening.name}…</span>}
         </div>
+        {state.active !== null && (
+          <button
+            className="app-panel-icon-button app-panel-mode"
+            type="button"
+            aria-label={modeLabel}
+            title={modeLabel}
+            aria-pressed={activeFree}
+            onClick={() => toggleMode(state.active as string, activeFree)}
+          >
+            {activeFree
+              ? <svg {...iconProps}><rect x="7" y="7" width="10" height="10" rx="1.5" strokeDasharray="2.5 2" /><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
+              : <svg {...iconProps}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
+          </button>
+        )}
         <div className="app-panel-add" ref={menuRef}>
           <button className="app-panel-icon-button" type="button" aria-label="Add app" title="Add app" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
             <svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>
