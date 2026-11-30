@@ -1458,3 +1458,22 @@ fn pruning_reports_the_tabs_whose_window_went_away() {
 fn the_page_hears_about_pruned_tabs_on_one_event_name() {
     assert_eq!(STATE_EVENT, "app-panel-state");
 }
+
+// The caption's maximize button (#72): a maximised hosted window is put back on the dock box
+// (placement restores it without focus first), while a real full screen still only suspends.
+
+#[test]
+fn a_window_maximised_from_its_caption_goes_back_on_the_box_and_full_screen_still_suspends() {
+    let (screen, outer, clip) = (rect(10, 20, 300, 400), rect(3, 20, 314, 407), rect(7, 0, 300, 400));
+    let maximised = Live { outer: rect(-8, -8, 1936, 1096), clip: None, zoomed: true };
+    assert!(!is_fullscreen(maximised.outer, MONITOR, Some(screen), true));
+    let plan = plan_follow(&settled(screen, outer, clip), &seen(screen, maximised));
+    assert_eq!(plan.place, Some(screen));
+    assert!(!plan.suspend);
+    // A page that goes full screen covers the monitor without the maximised state.
+    assert!(is_fullscreen(MONITOR, MONITOR, Some(screen), false));
+    let full = Wanted { fullscreen: true, ..seen(screen, Live { outer: MONITOR, clip: None, zoomed: false }) };
+    let plan = plan_follow(&settled(screen, outer, clip), &full);
+    assert!(plan.suspend);
+    assert_eq!(plan.place, None);
+}
