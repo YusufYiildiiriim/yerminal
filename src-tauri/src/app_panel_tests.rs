@@ -1477,3 +1477,22 @@ fn a_window_maximised_from_its_caption_goes_back_on_the_box_and_full_screen_stil
     assert!(plan.suspend);
     assert_eq!(plan.place, None);
 }
+
+// #73: Windows 11 draws its window border around the whole window rectangle, outside the clip
+// region (a window kept wider than the dock by its minimum size showed an outline past the dock).
+// The border is switched off while hosted and set back to the system default when given back.
+
+#[test]
+fn the_window_border_is_switched_off_while_hosted() {
+    assert_eq!(app_panel_rescue::BORDER_NONE, 0xFFFF_FFFE);
+    assert_eq!(border_change(Some(app_panel_rescue::BORDER_DEFAULT)), Some(app_panel_rescue::BORDER_NONE));
+    assert_eq!(border_change(Some(0x0020_2020)), Some(app_panel_rescue::BORDER_NONE));
+    assert_eq!(border_change(Some(app_panel_rescue::BORDER_NONE)), None);
+    // Unreadable (older Windows): set it anyway, the call is harmless there.
+    assert_eq!(border_change(None), Some(app_panel_rescue::BORDER_NONE));
+}
+
+#[test]
+fn a_released_or_rescued_window_gets_the_default_border_back() {
+    assert_eq!(app_panel_rescue::BORDER_DEFAULT, 0xFFFF_FFFF);
+}
