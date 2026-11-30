@@ -70,6 +70,18 @@ pub struct TopWindow {
     pub ex_style: u32,
 }
 
+impl From<app_panel_apps::FreeRect> for PhysicalRect {
+    fn from(r: app_panel_apps::FreeRect) -> Self {
+        PhysicalRect { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+}
+
+impl From<PhysicalRect> for app_panel_apps::FreeRect {
+    fn from(r: PhysicalRect) -> Self {
+        app_panel_apps::FreeRect { x: r.x, y: r.y, width: r.width, height: r.height }
+    }
+}
+
 /// The page sends the dock box in device pixels (CSS pixels times window.devicePixelRatio,
 /// which includes the webview zoom); only rounding is left to do.
 pub fn round_rect(rect: DockRect) -> PhysicalRect {
@@ -429,6 +441,14 @@ pub struct Wanted {
     pub fitted: bool,
     /// The user asked for this tab again (clicked it): a minimised window comes back.
     pub restore: bool,
+    /// Free mode: the window's outer rectangle relative to the dock box, as the user left it.
+    /// None: locked mode (the window fills the dock box).
+    pub free: Option<PhysicalRect>,
+    /// The user is moving or resizing the window right now (its modal size/move loop runs).
+    pub moving: bool,
+    /// The user's move or resize of this window ended since the last pass: only then is its new
+    /// rectangle the user's choice (a size the window picked itself is never stored).
+    pub drag_ended: bool,
 }
 
 /// What a hosted window looks like right now.
@@ -478,6 +498,107 @@ pub struct Plan {
     pub fit: bool,
     /// Bring a minimised window back (without focus) before it is placed.
     pub restore: bool,
+    /// Free mode: `place` puts the window's outer rectangle here (screen pixels) instead of
+    /// filling the dock box, and clips it to the dock box.
+    pub free: Option<PhysicalRect>,
+    /// Free mode: the user moved or resized the window; this is its new rectangle relative to the
+    /// dock box, to be remembered.
+    pub remember: Option<PhysicalRect>,
+    /// Free mode during a drag: only the clip region is set again; the window is never moved.
+    pub clip_only: bool,
+}
+
+/// Where `place_free` moves a free window: to `target` when it is not there, never during a drag
+/// (`clip_only`), whatever the window looks like when it is read again.
+pub fn free_move(clip_only: bool, live: Option<PhysicalRect>, target: PhysicalRect) -> Option<PhysicalRect> {
+    (!clip_only && live != Some(target)).then_some(target)
+}
+
+/// A free window's rectangle relative to the dock box, kept inside a dock box of `width` x
+/// `height`: shrunk to the box when larger, then moved in until no edge sticks out.
+pub fn clamp_free(rel: PhysicalRect, width: i32, height: i32) -> PhysicalRect {
+    let w = rel.width.min(width).max(1);
+    let h = rel.height.min(height).max(1);
+    PhysicalRect { x: rel.x.clamp(0, (width - w).max(0)), y: rel.y.clamp(0, (height - h).max(0)), width: w, height: h }
+}
+
+/// Clip box of a free window: its own rectangle intersected with the dock box, relative to the
+/// window (empty when they do not overlap). Both in screen pixels.
+pub fn free_clip(outer: PhysicalRect, dock: PhysicalRect) -> PhysicalRect {
+    let left = outer.x.max(dock.x);
+    let top = outer.y.max(dock.y);
+    let right = (outer.x + outer.width).min(dock.x + dock.width);
+    let bottom = (outer.y + outer.height).min(dock.y + dock.height);
+    if right <= left || bottom <= top {
+        return PhysicalRect { x: 0, y: 0, width: 0, height: 0 };
+    }
+    PhysicalRect { x: left - outer.x, y: top - outer.y, width: right - left, height: bottom - top }
+}
+
+/// First rectangle of a window switched to free mode: where it is now (`outer`, screen pixels),
+/// clamped to the dock box; the whole dock box when it was not placed yet.
+pub fn start_free_rect(outer: Option<PhysicalRect>, screen: PhysicalRect) -> PhysicalRect {
+    let rel = outer.map_or(PhysicalRect { x: 0, y: 0, ..screen }, |o| PhysicalRect { x: o.x - screen.x, y: o.y - screen.y, ..o });
+    clamp_free(rel, screen.width, screen.height)
+}
+
+/// A mode change asks for one new placement: forgetting the box the window was placed on makes
+/// the next pass place it again (fill in locked mode, its own rectangle in free mode).
+pub fn forget_for_replace(applied: Applied, replace: bool) -> Applied {
+    if replace {
+        Applied { rect: None, ..applied }
+    } else {
+        applied
+    }
+}
+
+/// Screen rectangle of a free window: its rectangle relative to the dock, clamped into the dock.
+fn free_target(rel: PhysicalRect, screen: PhysicalRect) -> (PhysicalRect, PhysicalRect) {
+    let kept = clamp_free(rel, screen.width, screen.height);
+    (kept, PhysicalRect { x: screen.x + kept.x, y: screen.y + kept.y, ..kept })
+}
+
+/// The follow plan of a free window that is shown, not minimised and not full screen. Placement
+/// happens on a new or changed dock box (the stored rectangle, clamped into it, so the offset
+/// to the dock is kept), and when the user moved or resized the window: it stays where the user
+/// left it, only pushed back inside the dock box, and that rectangle is remembered. While the user
+/// drags, only the clip region follows the window. A window that stays where it was placed
+/// costs nothing, even when it refused the size it was asked for.
+fn plan_free(applied: &Applied, wanted: &Wanted, screen: PhysicalRect, rel: PhysicalRect, switched: bool) -> Plan {
+    let base = Plan { hide_others: switched, show: switched || !applied.visible, ..Plan::default() };
+    // A drag in progress is never answered by a move, not even when the dock moved: the window is
+    // only clipped where it is right now.
+    if wanted.moving && !switched && applied.visible && !applied.suspended {
+        let Some(live) = wanted.live else { return base };
+        let clipped = live.clip == Some(free_clip(live.outer, screen)) && applied.rect == Some(screen);
+        return if clipped { base } else { Plan { place: Some(screen), free: Some(live.outer), clip_only: true, ..base } };
+    }
+    let fresh = switched || !applied.visible || applied.suspended || applied.rect != Some(screen);
+    if fresh {
+        return Plan { place: Some(screen), free: Some(free_target(rel, screen).1), ..base };
+    }
+    // Nothing to compare with (the window could not be read): leave it as it is.
+    let (Some(placed), Some(live)) = (applied.placed, wanted.live) else { return base };
+    if live.zoomed {
+        return Plan { place: Some(screen), free: Some(free_target(rel, screen).1), ..base };
+    }
+    let settled = live.outer == placed.outer && live.clip == Some(placed.clip);
+    if wanted.drag_ended {
+        // The user left the window here: it stays, pushed back inside the dock, and is remembered.
+        let live_rel = PhysicalRect { x: live.outer.x - screen.x, y: live.outer.y - screen.y, ..live.outer };
+        let (kept, outer) = free_target(live_rel, screen);
+        let remember = (kept != free_target(rel, screen).0).then_some(kept);
+        if remember.is_none() && settled {
+            return base;
+        }
+        return Plan { place: Some(screen), free: Some(outer), remember, ..base };
+    }
+    // The window changed on its own (a minimum size, a DPI change): asked once more for the
+    // user's rectangle, never stored. What it answers is read back, so this does not loop.
+    if settled {
+        return base;
+    }
+    Plan { place: Some(screen), free: Some(free_target(rel, screen).1), ..base }
 }
 
 /// Tolerance for Chromium's invisible frame bands and rounding.
@@ -513,12 +634,15 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         }
         // Its tab was clicked or switched to, or yerminal had hidden it (Win+D / Win+M minimised
         // it with the main window): no blank tab, the window comes back onto the box.
+        // A free window comes back at its own rectangle.
+        let free = wanted.free.zip(wanted.screen).map(|(rel, screen)| free_target(rel, screen).1);
         return Plan {
             hide_others: switched,
             place: wanted.screen,
             show: true,
             restore: true,
-            fit: (!switched && applied.fit) || wanted.fitted,
+            fit: free.is_none() && ((!switched && applied.fit) || wanted.fitted),
+            free,
             ..Plan::default()
         };
     }
@@ -526,6 +650,9 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         // Leave the window exactly as the page made it; clear our clip once.
         let already = applied.suspended && !switched;
         return Plan { hide_others: switched, show: switched || !applied.visible, suspend: !already, ..Plan::default() };
+    }
+    if let (Some(rel), Some(screen)) = (wanted.free, wanted.screen) {
+        return plan_free(applied, wanted, screen, rel, switched);
     }
     // The window (or its clip) changed behind our back: Chromium resets the region on its own
     // resize handling and a maximised window ignores moves. A cached box must not hide that.
@@ -567,6 +694,9 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         show: switched || !applied.visible,
         fit: place.is_some() && ((!switched && applied.fit) || resists || wanted.fitted),
         restore: false,
+        free: None,
+        remember: None,
+        clip_only: false,
     }
 }
 
@@ -715,6 +845,8 @@ pub struct Entry {
     pub custom: bool,
     /// How a browser app window shows its top (ignored for own apps).
     pub mode: app_panel_apps::WindowMode,
+    /// Free mode: the window's outer rectangle relative to the dock box. None: locked to the dock.
+    pub free: Option<PhysicalRect>,
 }
 
 impl Entry {
@@ -731,6 +863,8 @@ pub const STATE_EVENT: &str = "app-panel-state";
 pub struct PanelState {
     pub apps: Vec<String>,
     pub active: Option<String>,
+    /// Tabs whose window is in free mode (the others are locked to the dock).
+    pub free: Vec<String>,
 }
 
 #[derive(Default)]
@@ -811,7 +945,27 @@ impl Registry {
         PanelState {
             apps: self.entries.iter().map(|e| e.id.clone()).collect(),
             active: self.active.clone(),
+            free: self.entries.iter().filter(|e| e.free.is_some()).map(|e| e.id.clone()).collect(),
         }
+    }
+
+    /// Switches a tab to free mode at `rect` (relative to the dock box) or back to locked (None).
+    pub fn set_free(&mut self, id: &str, rect: Option<PhysicalRect>) -> bool {
+        match self.entries.iter_mut().find(|e| e.id == id) {
+            Some(entry) => {
+                entry.free = rect;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Takes the rectangle the follow loop saw a free window moved to, and returns the tab's id.
+    /// A tab that is locked by now (a mode change raced with the pass) stays locked.
+    pub fn remember_free(&mut self, hwnd: isize, rect: PhysicalRect) -> Option<String> {
+        let entry = self.entries.iter_mut().find(|e| e.hwnd == hwnd && e.free.is_some())?;
+        entry.free = Some(rect);
+        Some(entry.id.clone())
     }
 }
 
@@ -841,6 +995,10 @@ struct Panel {
     place_seq: u64,
     /// A tab was clicked since the last pass (see `take_restore`).
     restore: bool,
+    /// A window mode changed since the last pass: the active window is placed again.
+    replace: bool,
+    /// Tabs whose free rectangle the follow loop changed and that are not stored yet.
+    free_dirty: Vec<String>,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -855,6 +1013,8 @@ static PANEL: Mutex<Panel> = Mutex::new(Panel {
     rescue_dir: None,
     place_seq: 0,
     restore: false,
+    replace: false,
+    free_dirty: Vec::new(),
 });
 
 /// Placement requests run on separate threads and can arrive out of order; only a request newer
@@ -890,6 +1050,10 @@ struct Driver {
     fitted: Vec<isize>,
     /// Pass counter; side toolbars of own apps are looked for again every so many passes.
     ticks: u32,
+    /// Free rectangles the user gave a window during this pass (window, rectangle relative to the dock).
+    remembered: Vec<(isize, PhysicalRect)>,
+    /// The free window whose move/size loop ran on the last pass.
+    dragging: Option<isize>,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -901,6 +1065,8 @@ static DRIVER: Mutex<Driver> = Mutex::new(Driver {
     watchdog: false,
     fitted: Vec::new(),
     ticks: 0,
+    remembered: Vec::new(),
+    dragging: None,
 });
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -920,6 +1086,7 @@ struct Inputs {
     entries: Vec<Entry>,
     rescue_dir: Option<PathBuf>,
     restore: bool,
+    replace: bool,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -939,6 +1106,7 @@ impl Inputs {
             entries: panel.registry.entries().to_vec(),
             rescue_dir: panel.rescue_dir.clone(),
             restore: take_restore(&mut panel.restore),
+            replace: std::mem::take(&mut panel.replace),
         }
     }
 }
@@ -950,7 +1118,15 @@ fn run_pass(exec: impl FnOnce(&Inputs, &mut Driver)) {
     let mut driver = lock_driver();
     let inputs = Inputs::capture(&mut lock_panel());
     exec(&inputs, &mut driver);
-    lock_panel().applied = driver.applied;
+    let mut panel = lock_panel();
+    panel.applied = driver.applied;
+    for (hwnd, rect) in std::mem::take(&mut driver.remembered) {
+        if let Some(id) = panel.registry.remember_free(hwnd, rect) {
+            if !panel.free_dirty.contains(&id) {
+                panel.free_dirty.push(id);
+            }
+        }
+    }
 }
 
 /// The rescue file may be deleted only when the windows were given back and no earlier release was
@@ -1010,6 +1186,13 @@ pub fn app_panel_place(app: tauri::AppHandle, rect: DockRect, seq: u64) -> Resul
 #[tauri::command(async)]
 pub fn app_panel_close(app: tauri::AppHandle, id: String, rect: DockRect) -> Result<PanelState, String> {
     imp::close(&app, &id, rect)
+}
+
+/// Switches a tab between locked (fills the dock box) and free (moved and resized by the user,
+/// kept inside the dock box). The choice is remembered for the app.
+#[tauri::command(async)]
+pub fn app_panel_set_mode(app: tauri::AppHandle, id: String, free: bool, rect: DockRect) -> Result<PanelState, String> {
+    imp::set_mode(&app, &id, free, rect)
 }
 
 /// Hides or shows the hosted window (an HTML dialog or menu must not end up under it).
@@ -1443,6 +1626,43 @@ mod imp {
         (frame.1, placed)
     }
 
+    /// Free mode: puts the window's outer rectangle at `outer` (screen pixels) unless it is already
+    /// there, and clips it to the part that lies over the dock box. Its frame and caption stay
+    /// inside the region, so the user can move and resize it. Returns what was read back.
+    pub(super) fn place_free(hwnd: isize, outer: PhysicalRect, dock: PhysicalRect, clip_only: bool) -> Option<Placed> {
+        let h = hwnd_of(hwnd);
+        flatten(hwnd);
+        // During a drag the window belongs to the mouse: no restore, no move, only the clip.
+        if !clip_only && unsafe { IsZoomed(h) } != 0 {
+            restore_without_focus(hwnd, outer);
+        }
+        if let Some(to) = free_move(clip_only, live_state(hwnd).map(|live| live.outer), outer) {
+            unsafe { MoveWindow(h, to.x, to.y, to.width, to.height, TRUE) };
+        }
+        // The window may have refused the size (a minimum size): clip what it really is.
+        let now = live_state(hwnd).map_or(outer, |live| live.outer);
+        let v = free_clip(now, dock);
+        unsafe {
+            let region = CreateRectRgn(v.x, v.y, v.x + v.width, v.y + v.height);
+            SetWindowRgn(h, region, TRUE);
+        }
+        live_state(hwnd).map(|live| Placed { outer: live.outer, clip: live.clip.unwrap_or(v) })
+    }
+
+    /// True while the window's thread runs a move or size loop (the user drags its caption or an edge).
+    fn in_move_size(hwnd: isize) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, GUITHREADINFO, GUI_INMOVESIZE};
+        unsafe {
+            let thread = GetWindowThreadProcessId(hwnd_of(hwnd), std::ptr::null_mut());
+            if thread == 0 {
+                return false;
+            }
+            let mut info: GUITHREADINFO = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+            GetGUIThreadInfo(thread, &mut info) != 0 && info.flags & GUI_INMOVESIZE != 0
+        }
+    }
+
     fn main_window(app: &AppHandle) -> Result<(isize, f64), String> {
         let window = app
             .get_webview_window("main")
@@ -1471,11 +1691,19 @@ mod imp {
         let active = i.active;
         // A hosted window that does not answer is left alone this pass (a call into it would block).
         if i.entries.iter().any(|e| is_hung(e.hwnd)) {
-            requeue_restore(&mut lock_panel().restore, i.restore);
+            let mut panel = lock_panel();
+            requeue_restore(&mut panel.restore, i.restore);
+            requeue_restore(&mut panel.replace, i.replace);
             return;
         }
         let screen = i.dock.map(|d| to_screen(d, origin));
         let live = active.and_then(live_state);
+        let free = active.and_then(|hwnd| i.entries.iter().find(|e| e.hwnd == hwnd)).and_then(|e| e.free);
+        // A move or resize by the user is seen as the window's move/size loop; it ended when the
+        // loop that ran on the last pass (same window) is gone.
+        let moving = free.is_some() && active.is_some_and(in_move_size);
+        let moving_before = d.dragging.is_some() && d.dragging == active;
+        d.dragging = if moving { active } else { None };
         let wanted = Wanted {
             hwnd: active,
             shown: i.shown,
@@ -1486,18 +1714,22 @@ mod imp {
             live,
             fitted: active.is_some_and(|hwnd| d.fitted.contains(&hwnd)),
             restore: i.restore,
+            free,
+            moving,
+            drag_ended: moving_before && !moving,
         };
-        let mut plan = plan_follow(&d.applied, &wanted);
+        let mut plan = plan_follow(&forget_for_replace(d.applied, i.replace), &wanted);
         // A repair that only came from drift is rate limited: a window that keeps changing itself
-        // right after each placement must not be moved every tick.
-        let repair_only = plan.place.is_some() && d.applied.hwnd == active && d.applied.rect == screen;
+        // right after each placement must not be moved every tick. A free window is never fought
+        // (it is only re-clipped or kept inside the dock), so its clip follows a drag at once.
+        let repair_only = plan.place.is_some() && plan.free.is_none() && d.applied.hwnd == active && d.applied.rect == screen;
         if repair_only && d.placed_at.is_some_and(|at| at.elapsed() < Duration::from_millis(DRIFT_REPAIR_MIN_MS)) {
             plan.place = None;
         }
         // Page content can move inside the window after it was placed (the first draw, an infobar
         // appearing or going away): re-place at the same box when the measured band changed.
-        if let (Some(hwnd), None, false, true, false) =
-            (active, plan.place, plan.hide, d.applied.visible, wanted.fullscreen)
+        if let (Some(hwnd), None, false, true, false, None) =
+            (active, plan.place, plan.hide, d.applied.visible, wanted.fullscreen, free)
         {
             if d.applied.hwnd == active && d.applied.rect.is_some() && !wanted.app_minimized {
                 flatten(hwnd);
@@ -1525,14 +1757,22 @@ mod imp {
             unsafe { SetWindowRgn(hwnd_of(hwnd), std::ptr::null_mut(), TRUE) };
         }
         if let (Some(hwnd), true, Some(rect)) = (active, plan.restore, plan.place) {
-            restore_without_focus(hwnd, rect);
+            restore_without_focus(hwnd, plan.free.unwrap_or(rect));
         }
         let mut placed = d.applied.placed;
         if let (Some(hwnd), Some(rect)) = (active, plan.place) {
-            let (band, after) = place_window(hwnd, rect, scale, hosting, plan.fit);
-            d.band = band;
+            match plan.free {
+                Some(outer) => placed = place_free(hwnd, outer, rect, plan.clip_only),
+                None => {
+                    let (band, after) = place_window(hwnd, rect, scale, hosting, plan.fit);
+                    d.band = band;
+                    placed = after;
+                }
+            }
             d.placed_at = Some(Instant::now());
-            placed = after;
+        }
+        if let (Some(hwnd), Some(rel)) = (active, plan.remember) {
+            d.remembered.push((hwnd, rel));
         }
         if let (Some(hwnd), true) = (active, plan.show) {
             unsafe { ShowWindow(hwnd_of(hwnd), SW_SHOWNOACTIVATE) };
@@ -1787,7 +2027,24 @@ mod imp {
                 return;
             }
             apply_now();
+            store_moved_rects(&app);
         });
+    }
+
+    /// Stores the rectangles free windows were moved to (the follow loop saw the user finish a move
+    /// or resize). Outside both locks: only the bookkeeping is copied under the panel lock.
+    fn store_moved_rects(app: &AppHandle) {
+        let ids = std::mem::take(&mut lock_panel().free_dirty);
+        if !ids.is_empty() {
+            // A preference only: the window keeps working when it cannot be written.
+            let _ = app_panel_apps::store_window_modes(app, &ids, current_mode);
+        }
+    }
+
+    /// The mode of an open tab right now (None: not open). Asked under the store lock, so a write
+    /// always stores the latest mode; the order is always store lock, then panel lock.
+    fn current_mode(id: &str) -> Option<Option<app_panel_apps::FreeRect>> {
+        lock_panel().registry.entries().iter().find(|e| e.id == id).map(|e| e.free.map(Into::into))
     }
 
     /// Launches the app and waits for the window that appears because of it. Windows that existed
@@ -1891,6 +2148,8 @@ mod imp {
             apply_now();
             return Ok(lock_panel().registry.state());
         }
+        // A newly opened app starts locked unless its stored preference says free.
+        let free = app_panel_apps::stored_free_rect(app, id).map(PhysicalRect::from);
         let hwnd = obtain()?;
         let saved = capture(hwnd);
         {
@@ -1898,7 +2157,7 @@ mod imp {
             panel.shown = true;
             remember_rescue_dir(&mut panel, app);
             (panel.main, panel.scale, panel.dock) = (main, scale, Some(round_rect(rect)));
-            if !panel.registry.add(Entry { id: id.to_owned(), hwnd, saved, custom, mode }) {
+            if !panel.registry.add(Entry { id: id.to_owned(), hwnd, saved, custom, mode, free }) {
                 return Err("This app is already open".to_owned());
             }
             ensure_follower(&mut panel, app);
@@ -1917,6 +2176,35 @@ mod imp {
             (panel.main, panel.scale, panel.dock) = (main, scale, Some(round_rect(rect)));
         }
         apply_now();
+        Ok(lock_panel().registry.state())
+    }
+
+    pub fn set_mode(app: &AppHandle, id: &str, free: bool, rect: DockRect) -> Result<PanelState, String> {
+        let (main, scale) = main_window(app)?;
+        let dock = round_rect(rect);
+        let origin = client_origin(main).unwrap_or((0, 0));
+        {
+            let mut panel = lock_panel();
+            (panel.main, panel.scale, panel.dock) = (main, scale, Some(dock));
+            let entry = panel.registry.entries().iter().find(|e| e.id == id).cloned().ok_or("This app is not open")?;
+            let next = match (free, entry.free) {
+                (false, _) => None,
+                (true, Some(kept)) => Some(kept),
+                // Locked -> free: the window keeps the rectangle it has now (clamped into the dock).
+                (true, None) => {
+                    let applied = panel.applied;
+                    let shown = applied.visible && applied.hwnd == Some(entry.hwnd);
+                    let outer = applied.placed.filter(|_| shown).map(|p| p.outer);
+                    Some(start_free_rect(outer, to_screen(dock, origin)))
+                }
+            };
+            panel.registry.set_free(id, next);
+            panel.free_dirty.retain(|d| d != id);
+            panel.replace = true;
+        }
+        apply_now();
+        // A preference only: the mode is applied even when it cannot be stored.
+        let _ = app_panel_apps::store_window_modes(app, &[id.to_owned()], current_mode);
         Ok(lock_panel().registry.state())
     }
 
@@ -2128,11 +2416,15 @@ mod imp {
     }
 
     pub fn close(_app: &AppHandle, _id: &str, _rect: DockRect) -> Result<PanelState, String> {
-        Ok(PanelState { apps: Vec::new(), active: None })
+        Ok(PanelState { apps: Vec::new(), active: None, free: Vec::new() })
     }
 
     pub fn set_visible(_visible: bool) -> Result<(), String> {
         Ok(())
+    }
+
+    pub fn set_mode(_app: &AppHandle, _id: &str, _free: bool, _rect: DockRect) -> Result<PanelState, String> {
+        Err(UNSUPPORTED.to_owned())
     }
 
     pub fn snapshot() -> Result<Vec<u8>, String> {
@@ -2140,7 +2432,7 @@ mod imp {
     }
 
     pub fn state() -> PanelState {
-        PanelState { apps: Vec::new(), active: None }
+        PanelState { apps: Vec::new(), active: None, free: Vec::new() }
     }
 
     pub fn rescue_orphans(_app: &AppHandle) {}

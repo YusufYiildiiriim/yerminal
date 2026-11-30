@@ -24,7 +24,8 @@
 }
 .app-shell[data-theme] .app-panel-icon-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .app-panel-icon-button:hover,
-.app-shell[data-theme] .app-panel-icon-button[aria-expanded="true"] { background: var(--shell-hover, var(--hover)); }
+.app-shell[data-theme] .app-panel-icon-button[aria-expanded="true"],
+.app-shell[data-theme] .app-panel-icon-button[aria-pressed="true"] { background: var(--shell-hover, var(--hover)); }
 .app-shell[data-theme] .app-panel-icon-button:focus-visible,
 .app-shell[data-theme] .app-panel-tab-select:focus-visible,
 .app-shell[data-theme] .app-panel-tab-close:focus-visible,
