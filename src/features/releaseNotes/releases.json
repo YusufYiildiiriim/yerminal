@@ -2,7 +2,7 @@
   "repository": "https://github.com/YusufYiildiiriim/yerminal",
   "releases": [
     {
-      "version": "0.1.4",
+      "version": "0.2.0",
       "date": null,
       "issues": [
         { "number": 62, "title": "Custom title bar with bolder brand mark and name" },
