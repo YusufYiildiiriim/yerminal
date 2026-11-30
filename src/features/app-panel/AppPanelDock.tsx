@@ -341,7 +341,6 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
 
   const { ready, own } = splitApps(apps);
   const activeFree = state.active !== null && (state.free ?? []).includes(state.active);
-  const modeLabel = activeFree ? "Free window" : "Lock to dock";
 
   if (!open) return null;
 
@@ -380,8 +379,8 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
           <button
             className="app-panel-icon-button app-panel-mode"
             type="button"
-            aria-label={modeLabel}
-            title={modeLabel}
+            aria-label="Free window"
+            title={activeFree ? "Free window: on" : "Free window: off"}
             aria-pressed={activeFree}
             onClick={() => toggleMode(state.active as string, activeFree)}
           >

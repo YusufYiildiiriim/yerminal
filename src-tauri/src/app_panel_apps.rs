@@ -501,17 +501,27 @@ pub fn stored_free_rect(app: &tauri::AppHandle, id: &str) -> Option<FreeRect> {
     free_rect(&load_store(&path).windows, id)
 }
 
-/// Stores the window mode of apps: free at a rectangle, or locked (`None`). Written only when
-/// something changed.
-pub fn store_free_rects(app: &tauri::AppHandle, changes: &[(String, Option<FreeRect>)]) -> Result<(), String> {
+/// Sets the stored mode of `ids` to what `current` says right now: `Some(Some(rect))` free,
+/// `Some(None)` locked, `None` (the tab is no longer open) leaves the stored value alone.
+/// Returns whether anything changed. Asking at write time, not taking a value read earlier, means a
+/// write that lost a race against a mode change cannot store the old mode.
+pub fn refresh_window_modes(windows: &mut WindowPrefs, ids: &[String], current: impl Fn(&str) -> Option<Option<FreeRect>>) -> bool {
+    let before = windows.clone();
+    for id in ids {
+        if let Some(rect) = current(id) {
+            set_free_rect(windows, id, rect);
+        }
+    }
+    *windows != before
+}
+
+/// Stores the current window mode of apps (see `refresh_window_modes`); `current` is asked under
+/// the store lock, so the last write always stores the latest mode. Written only when something changed.
+pub fn store_window_modes(app: &tauri::AppHandle, ids: &[String], current: impl Fn(&str) -> Option<Option<FreeRect>>) -> Result<(), String> {
     let path = store_path(app)?;
     let _one_at_a_time = STORE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let mut store = load_store(&path);
-    let before = store.windows.clone();
-    for (id, rect) in changes {
-        set_free_rect(&mut store.windows, id, *rect);
-    }
-    if store.windows == before {
+    if !refresh_window_modes(&mut store.windows, ids, current) {
         return Ok(());
     }
     save_store(&path, &store).map_err(|e| format!("Cannot save the window mode: {e}"))
