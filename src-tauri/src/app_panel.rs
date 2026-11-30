@@ -574,6 +574,11 @@ pub fn take_restore(requested: &mut bool) -> bool {
     std::mem::take(requested)
 }
 
+/// A pass that was skipped (a hosted window does not answer) gives a taken request back.
+pub fn requeue_restore(pending: &mut bool, taken: bool) {
+    *pending |= taken;
+}
+
 /// A window owned by another one, as seen by the enumeration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OwnedWindow {
@@ -1465,6 +1470,7 @@ mod imp {
         let active = i.active;
         // A hosted window that does not answer is left alone this pass (a call into it would block).
         if i.entries.iter().any(|e| is_hung(e.hwnd)) {
+            requeue_restore(&mut lock_panel().restore, i.restore);
             return;
         }
         let screen = i.dock.map(|d| to_screen(d, origin));
