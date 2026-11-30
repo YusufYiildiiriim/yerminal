@@ -304,7 +304,7 @@ fn rect(x: i32, y: i32, width: i32, height: i32) -> PhysicalRect {
 }
 
 fn wanted(hwnd: Option<isize>, shown: bool, minimized: bool, screen: Option<PhysicalRect>) -> Wanted {
-    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false, restore: false, free: None, moving: false }
+    Wanted { hwnd, shown, main_minimized: minimized, screen, fullscreen: false, app_minimized: false, live: None, fitted: false, restore: false, free: None, moving: false, drag_ended: false }
 }
 
 #[test]
@@ -1626,17 +1626,19 @@ fn a_settled_free_window_costs_nothing() {
 fn a_free_window_resized_by_the_user_is_not_snapped_back_and_its_new_size_is_remembered() {
     let outer = rect(1020, 130, 300, 400);
     let wider = rect(1020, 130, 350, 420);
-    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(live_free(wider, DOCK))));
+    let ended = Wanted { drag_ended: true, ..free_wanted(DOCK, FREE, Some(live_free(wider, DOCK))) };
+    let plan = plan_follow(&free_settled(DOCK, outer), &ended);
     assert_eq!(plan.free, Some(wider), "placed where the user left it (the clip follows)");
     assert_eq!(plan.remember, Some(rect(20, 30, 350, 420)));
-    assert!(!plan.fit);
+    assert!(!plan.fit && !plan.clip_only);
 }
 
 #[test]
 fn a_free_window_dragged_out_of_the_dock_is_put_back_inside_once_the_drag_ends() {
     let outer = rect(1020, 130, 300, 400);
     let out = rect(1300, 130, 300, 400);
-    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(live_free(out, DOCK))));
+    let ended = Wanted { drag_ended: true, ..free_wanted(DOCK, FREE, Some(live_free(out, DOCK))) };
+    let plan = plan_follow(&free_settled(DOCK, outer), &ended);
     assert_eq!(plan.free, Some(rect(1100, 130, 300, 400)));
     assert_eq!(plan.remember, Some(rect(100, 30, 300, 400)));
 }
@@ -1649,7 +1651,7 @@ fn while_the_user_drags_only_the_clip_follows_the_window() {
     let stale = Live { outer: out, clip: Some(free_clip(outer, DOCK)), zoomed: false };
     let dragging = Wanted { moving: true, ..free_wanted(DOCK, FREE, Some(stale)) };
     let plan = plan_follow(&free_settled(DOCK, outer), &dragging);
-    assert_eq!(plan.free, Some(out));
+    assert!(plan.clip_only, "a drag is never answered by a move");
     assert_eq!(plan.remember, None);
     // The region already matches: nothing to do until the drag ends.
     let clipped = Wanted { moving: true, ..free_wanted(DOCK, FREE, Some(live_free(out, DOCK))) };
@@ -1657,12 +1659,52 @@ fn while_the_user_drags_only_the_clip_follows_the_window() {
 }
 
 #[test]
+fn a_dock_that_moves_during_a_drag_still_only_re_clips_the_window() {
+    let outer = rect(1020, 130, 300, 400);
+    let moved = rect(1050, 100, 400, 700);
+    let dragging = Wanted { moving: true, ..free_wanted(moved, FREE, Some(live_free(outer, DOCK))) };
+    let plan = plan_follow(&free_settled(DOCK, outer), &dragging);
+    assert_eq!(plan.place, Some(moved));
+    assert!(plan.clip_only);
+    assert_eq!(plan.remember, None);
+}
+
+#[test]
+fn a_clip_only_placement_never_moves_the_window_even_when_it_moved_since_the_plan() {
+    // The plan was made from the rectangle read at the start of the pass; the mouse moved the
+    // window on since then. Re-reading it must not lead to a move back to the stale rectangle.
+    let planned = rect(1300, 130, 300, 400);
+    let now = rect(1320, 140, 300, 400);
+    assert_eq!(free_move(true, Some(now), planned), None);
+    assert_eq!(free_move(true, None, planned), None);
+    // Outside a drag the window is moved when it is not where it must be, and left alone when it is.
+    assert_eq!(free_move(false, Some(now), planned), Some(planned));
+    assert_eq!(free_move(false, Some(planned), planned), None);
+    assert_eq!(free_move(false, None, planned), Some(planned));
+}
+
+#[test]
 fn a_drag_that_ended_after_live_re_clips_is_still_remembered() {
     // During the drag the window was re-clipped where it was, so what was read back is the live
     // rectangle; the change against the stored rectangle still counts once the drag ends.
     let dropped = rect(1050, 200, 300, 400);
-    let plan = plan_follow(&free_settled(DOCK, dropped), &free_wanted(DOCK, FREE, Some(live_free(dropped, DOCK))));
+    let ended = Wanted { drag_ended: true, ..free_wanted(DOCK, FREE, Some(live_free(dropped, DOCK))) };
+    let plan = plan_follow(&free_settled(DOCK, dropped), &ended);
     assert_eq!(plan.remember, Some(rect(50, 100, 300, 400)));
+}
+
+#[test]
+fn a_window_that_changes_its_own_size_without_a_drag_is_never_remembered() {
+    // A minimum size, or a DPI change, resized the window: the user's rectangle stays stored and
+    // the window is asked once more for it.
+    let outer = rect(1020, 130, 300, 400);
+    let grown = rect(1020, 130, 375, 500);
+    let plan = plan_follow(&free_settled(DOCK, outer), &free_wanted(DOCK, FREE, Some(live_free(grown, DOCK))));
+    assert_eq!(plan.remember, None);
+    assert_eq!(plan.free, Some(outer));
+    // It answered with its own size again: what was read back is accepted, no loop and no store.
+    let plan = plan_follow(&free_settled(DOCK, grown), &free_wanted(DOCK, FREE, Some(live_free(grown, DOCK))));
+    assert_eq!(plan, Plan::default());
 }
 
 #[test]

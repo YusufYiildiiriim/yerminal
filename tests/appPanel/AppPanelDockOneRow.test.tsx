@@ -43,7 +43,7 @@ describe("AppPanelDock single row (title, tabs, add, collapse)", () => {
     await screen.findByRole("tab", { name: "X" });
     const header = document.querySelector(".app-panel-header") as HTMLElement;
     const order = [...header.children].map((el) => el.matches("h2") ? "title" : el.matches('[role="tablist"]') ? "tabs" : el.classList.contains("app-panel-add") ? "add" : (el as HTMLElement).getAttribute("aria-label"));
-    expect(order).toEqual(["title", "tabs", "Lock to dock", "add", "Collapse app panel"]);
+    expect(order).toEqual(["title", "tabs", "Free window", "add", "Collapse app panel"]);
   });
 
   it("has no second strip for the tabs", async () => {

@@ -928,6 +928,25 @@ mod tests {
     }
 
     #[test]
+    fn a_write_stores_the_current_mode_so_a_stale_rectangle_never_revives_a_locked_app() {
+        // The follow loop saw "x" moved while it was free; the user locked it before the write.
+        // The write asks for the mode right now (under the store lock), not for the old rectangle.
+        let mut windows = WindowPrefs::new();
+        let ids = ["x".to_owned()];
+        assert!(!refresh_window_modes(&mut windows, &ids, |_| Some(None)));
+        assert_eq!(free_rect(&windows, "x"), None);
+        // Still free: the current rectangle is stored.
+        assert!(refresh_window_modes(&mut windows, &ids, |_| Some(Some(FREE))));
+        assert_eq!(free_rect(&windows, "x"), Some(FREE));
+        // A tab that is no longer open keeps what was stored.
+        assert!(!refresh_window_modes(&mut windows, &ids, |_| None));
+        assert_eq!(free_rect(&windows, "x"), Some(FREE));
+        // Locked now: the entry goes.
+        assert!(refresh_window_modes(&mut windows, &ids, |_| Some(None)));
+        assert!(windows.is_empty());
+    }
+
+    #[test]
     fn a_picked_path_is_held_once_and_consumed_by_register() {
         let mut pending = Pending::default();
         assert!(pending.take().is_none());

@@ -29,7 +29,7 @@ function backend(initial: State, fail?: string) {
   });
 }
 
-describe("AppPanelDock window mode (lock to dock / free window)", () => {
+describe("AppPanelDock window mode (free window on/off)", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = "";
@@ -51,11 +51,13 @@ describe("AppPanelDock window mode (lock to dock / free window)", () => {
     expect(modeButton()).toBeNull();
   });
 
-  it("shows the locked mode of the active tab next to the add button, in the dock button style", async () => {
+  it("shows the locked mode of the active tab as a free window toggle that is off, next to the add button", async () => {
     backend({ apps: ["x"], active: "x", free: [] });
     mount();
-    const button = await screen.findByRole("button", { name: "Lock to dock" });
-    expect(button.getAttribute("title")).toBe("Lock to dock");
+    // One fixed name; the pressed state says whether the window is free, the tooltip says the same.
+    const button = await screen.findByRole("button", { name: "Free window", pressed: false });
+    expect(button.getAttribute("aria-label")).toBe("Free window");
+    expect(button.getAttribute("title")).toBe("Free window: off");
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect(button.classList.contains("app-panel-icon-button")).toBe(true);
     expect(button.querySelector("svg")).toBeTruthy();
@@ -65,36 +67,36 @@ describe("AppPanelDock window mode (lock to dock / free window)", () => {
   it("switches the active tab to a free window and back, sending the dock rect", async () => {
     backend({ apps: ["x"], active: "x", free: [] });
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Lock to dock" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Free window", pressed: false }));
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_mode", { id: "x", free: true, rect: RECT }));
-    const free = await screen.findByRole("button", { name: "Free window" });
-    expect(free.getAttribute("title")).toBe("Free window");
+    const free = await screen.findByRole("button", { name: "Free window", pressed: true });
+    expect(free.getAttribute("title")).toBe("Free window: on");
     expect(free.getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(free);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_mode", { id: "x", free: false, rect: RECT }));
-    expect(await screen.findByRole("button", { name: "Lock to dock" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
   });
 
   it("follows the active tab: each app keeps its own mode", async () => {
     backend({ apps: ["x", "youtube"], active: "youtube", free: ["x"] });
     mount();
-    expect(await screen.findByRole("button", { name: "Lock to dock" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "X" }));
-    expect(await screen.findByRole("button", { name: "Free window" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Free window", pressed: true })).toBeTruthy();
   });
 
   it("treats a state without mode information as locked", async () => {
     backend({ apps: ["x"], active: "x" });
     mount();
-    expect(await screen.findByRole("button", { name: "Lock to dock" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
   });
 
   it("shows a refused mode change in the message area and keeps the mode", async () => {
     backend({ apps: ["x"], active: "x", free: [] }, "This app is not open");
     mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Lock to dock" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Free window", pressed: false }));
     expect((await screen.findByRole("status")).textContent).toContain("This app is not open");
-    expect(screen.getByRole("button", { name: "Lock to dock" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
   });
 });
