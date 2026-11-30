@@ -420,6 +420,8 @@ pub struct Wanted {
     /// This window was found to keep its own aspect ratio earlier (fit mode is remembered per
     /// window, so coming back to its tab does not stretch it over the box first).
     pub fitted: bool,
+    /// The user asked for this tab again (clicked it): a minimised window comes back.
+    pub restore: bool,
 }
 
 /// What a hosted window looks like right now.
@@ -467,6 +469,8 @@ pub struct Plan {
     pub forget_placement: bool,
     /// How `place` is done: fitted at the window's own ratio instead of filling the box.
     pub fit: bool,
+    /// Bring a minimised window back (without focus) before it is placed.
+    pub restore: bool,
 }
 
 /// Tolerance for Chromium's invisible frame bands and rounding.
@@ -494,9 +498,21 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
     if !visible {
         return Plan { hide: applied.visible || switched, ..Plan::default() };
     }
-    if wanted.app_minimized && !switched && applied.visible {
-        // Nothing to repair on a minimised window; it is placed again once it returns.
-        return Plan { forget_placement: true, ..Plan::default() };
+    if wanted.app_minimized {
+        if !switched && !wanted.restore {
+            // The user minimised it (its caption button): nothing to repair, and it is not fought
+            // back. It is placed again once it returns.
+            return Plan { forget_placement: applied.visible, ..Plan::default() };
+        }
+        // Its tab was clicked or switched to: no blank tab, the window comes back onto the box.
+        return Plan {
+            hide_others: switched,
+            place: wanted.screen,
+            show: true,
+            restore: true,
+            fit: (!switched && applied.fit) || wanted.fitted,
+            ..Plan::default()
+        };
     }
     if wanted.fullscreen {
         // Leave the window exactly as the page made it; clear our clip once.
@@ -542,7 +558,13 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         place,
         show: switched || !applied.visible,
         fit: place.is_some() && ((!switched && applied.fit) || resists || wanted.fitted),
+        restore: false,
     }
+}
+
+/// A tab click asks for its window once: the request is taken by the next pass.
+pub fn take_restore(requested: &mut bool) -> bool {
+    std::mem::take(requested)
 }
 
 /// A window owned by another one, as seen by the enumeration.
@@ -798,6 +820,8 @@ struct Panel {
     rescue_dir: Option<PathBuf>,
     /// Number of the newest placement request applied (see `accept_place_seq`).
     place_seq: u64,
+    /// A tab was clicked since the last pass (see `take_restore`).
+    restore: bool,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -811,6 +835,7 @@ static PANEL: Mutex<Panel> = Mutex::new(Panel {
     following: false,
     rescue_dir: None,
     place_seq: 0,
+    restore: false,
 });
 
 /// Placement requests run on separate threads and can arrive out of order; only a request newer
@@ -875,11 +900,12 @@ struct Inputs {
     active: Option<isize>,
     entries: Vec<Entry>,
     rescue_dir: Option<PathBuf>,
+    restore: bool,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
 impl Inputs {
-    fn capture(panel: &Panel) -> Inputs {
+    fn capture(panel: &mut Panel) -> Inputs {
         let active = panel
             .registry
             .active_id()
@@ -893,6 +919,7 @@ impl Inputs {
             active,
             entries: panel.registry.entries().to_vec(),
             rescue_dir: panel.rescue_dir.clone(),
+            restore: take_restore(&mut panel.restore),
         }
     }
 }
@@ -902,7 +929,7 @@ impl Inputs {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn run_pass(exec: impl FnOnce(&Inputs, &mut Driver)) {
     let mut driver = lock_driver();
-    let inputs = Inputs::capture(&lock_panel());
+    let inputs = Inputs::capture(&mut lock_panel());
     exec(&inputs, &mut driver);
     lock_panel().applied = driver.applied;
 }
@@ -1429,6 +1456,7 @@ mod imp {
             fullscreen: active.is_some_and(|hwnd| window_is_fullscreen(hwnd, screen, live.is_some_and(|l| l.zoomed))),
             live,
             fitted: active.is_some_and(|hwnd| d.fitted.contains(&hwnd)),
+            restore: i.restore,
         };
         let mut plan = plan_follow(&d.applied, &wanted);
         // A repair that only came from drift is rate limited: a window that keeps changing itself
@@ -1466,6 +1494,9 @@ mod imp {
         }
         if let (Some(hwnd), true) = (active, plan.suspend) {
             unsafe { SetWindowRgn(hwnd_of(hwnd), std::ptr::null_mut(), TRUE) };
+        }
+        if let (Some(hwnd), true, Some(rect)) = (active, plan.restore, plan.place) {
+            restore_without_focus(hwnd, rect);
         }
         let mut placed = d.applied.placed;
         if let (Some(hwnd), Some(rect)) = (active, plan.place) {
@@ -1847,6 +1878,7 @@ mod imp {
             let mut panel = lock_panel();
             panel.registry.prune(window_exists);
             panel.registry.activate(id);
+            panel.restore = true;
             (panel.main, panel.scale, panel.dock) = (main, scale, Some(round_rect(rect)));
         }
         apply_now();
