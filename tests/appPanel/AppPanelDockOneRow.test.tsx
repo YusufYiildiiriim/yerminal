@@ -37,13 +37,13 @@ describe("AppPanelDock single row (title, tabs, add, collapse)", () => {
 
   const mount = () => render(<AppPanelDock open onClose={() => undefined} />);
 
-  it("has one header row holding the title, the tabs, the add button and the collapse button, in that order", async () => {
+  it("has one header row holding the title, the tabs, the window mode, the add button and the collapse button, in that order", async () => {
     withState({ apps: ["x", "youtube"], active: "x" });
     mount();
     await screen.findByRole("tab", { name: "X" });
     const header = document.querySelector(".app-panel-header") as HTMLElement;
     const order = [...header.children].map((el) => el.matches("h2") ? "title" : el.matches('[role="tablist"]') ? "tabs" : el.classList.contains("app-panel-add") ? "add" : (el as HTMLElement).getAttribute("aria-label"));
-    expect(order).toEqual(["title", "tabs", "add", "Collapse app panel"]);
+    expect(order).toEqual(["title", "tabs", "Lock to dock", "add", "Collapse app panel"]);
   });
 
   it("has no second strip for the tabs", async () => {
