@@ -16,7 +16,8 @@
         { "number": 70, "title": "App panel: emulator title bar still covers the tab row and its side toolbar overflows the dock" },
         { "number": 71, "title": "App panel: hosted YouTube and YouTube Music windows still show a distorted top area" },
         { "number": 72, "title": "App panel: browser caption visible after exiting fullscreen" },
-        { "number": 73, "title": "App panel: window border drawn outside the dock when a hosted app is wider than its minimum" }
+        { "number": 73, "title": "App panel: window border drawn outside the dock when a hosted app is wider than its minimum" },
+        { "number": 74, "title": "App panel: lock-to-dock and free window mode per app" }
       ]
     },
     {

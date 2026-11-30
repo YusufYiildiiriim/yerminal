@@ -12,7 +12,7 @@ describe("release notes data", () => {
     expect(current?.issues.find((issue) => issue.number === 59)?.title).toBe("Editor tabs of a removed workspace folder stay open");
   });
 
-  it("lists 0.1.4 as an unreleased version with no date, holding issues 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72 and 73", () => {
+  it("lists 0.1.4 as an unreleased version with no date, holding issues 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73 and 74", () => {
     const upcoming = RELEASES.releases.find((release) => release.version === "0.1.4");
     expect(upcoming?.date).toBeNull();
     expect(upcoming?.issues).toEqual([
@@ -28,6 +28,7 @@ describe("release notes data", () => {
       { number: 71, title: "App panel: hosted YouTube and YouTube Music windows still show a distorted top area" },
       { number: 72, title: "App panel: browser caption visible after exiting fullscreen" },
       { number: 73, title: "App panel: window border drawn outside the dock when a hosted app is wider than its minimum" },
+      { number: 74, title: "App panel: lock-to-dock and free window mode per app" },
     ]);
   });
 
