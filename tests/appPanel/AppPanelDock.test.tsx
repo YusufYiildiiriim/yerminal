@@ -6,6 +6,13 @@ const tauri = vi.hoisted(() => ({
   isTauri: vi.fn(() => true),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
+const events = vi.hoisted(() => ({ handlers: new Map<string, (event: { payload: unknown }) => void>() }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    events.handlers.set(name, handler);
+    return () => events.handlers.delete(name);
+  }),
+}));
 
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
 
@@ -123,6 +130,18 @@ describe("AppPanelDock", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Close X" }));
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_close", { id: "x", rect: RECT }));
     await waitFor(() => expect(screen.queryByRole("tab", { name: "X" })).toBeNull());
+  });
+
+  it("drops the tab of a window that was closed outside the panel", async () => {
+    tauri.invoke.mockImplementation(async (command: string) =>
+      command === "app_panel_state" ? { apps: ["youtube-music", "x"], active: "x" } : undefined);
+    setup();
+
+    expect(await screen.findByRole("tab", { name: "X", selected: true })).toBeTruthy();
+    await waitFor(() => expect(events.handlers.has("app-panel-state")).toBe(true));
+    act(() => events.handlers.get("app-panel-state")?.({ payload: { apps: ["youtube-music"], active: "youtube-music" } }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "X" })).toBeNull());
+    expect(screen.getByRole("tab", { name: "YouTube Music", selected: true })).toBeTruthy();
   });
 
   it("sends the dock rect in device pixels using the webview pixel ratio", async () => {

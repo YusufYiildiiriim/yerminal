@@ -1440,3 +1440,21 @@ fn a_restore_request_is_taken_once() {
     assert!(take_restore(&mut requested));
     assert!(!take_restore(&mut requested));
 }
+
+// The caption's close button (#72): a hosted window that went away (closed, or its process ended)
+// loses its tab. The follow loop prunes it and tells the page the new state.
+
+#[test]
+fn pruning_reports_the_tabs_whose_window_went_away() {
+    let mut reg = Registry::default();
+    assert!(reg.add(entry("music", 1)));
+    assert!(reg.add(entry("x", 2)));
+    assert_eq!(reg.prune(|hwnd| hwnd != 2), vec!["x".to_owned()]);
+    assert_eq!(reg.state(), PanelState { apps: vec!["music".to_owned()], active: Some("music".to_owned()) });
+    assert!(reg.prune(|_| true).is_empty());
+}
+
+#[test]
+fn the_page_hears_about_pruned_tabs_on_one_event_name() {
+    assert_eq!(STATE_EVENT, "app-panel-state");
+}
