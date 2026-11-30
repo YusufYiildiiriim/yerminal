@@ -1,7 +1,9 @@
+English | [Türkçe](README.tr.md)
+
 # yerminal
 
 <p align="center">
-  <strong>A lightweight desktop terminal workspace for running multiple AI coding agents side by side.</strong>
+  <strong>A desktop workspace for running several AI coding agents side by side.</strong>
 </p>
 
 <p align="center">
@@ -11,137 +13,219 @@
   <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="MIT License" />
 </p>
 
-yerminal gives every AI coding agent — Claude Code, Codex CLI, or a plain shell — its own PTY-backed terminal session in a single window, next to a file explorer, an editable code view, and Git tooling. Open a folder, split your workspace into as many terminals as you need, and keep the code and the diffs in sight while your agents work.
+yerminal is a Windows desktop app for developers who run several AI coding agents, such as Claude Code and Codex CLI, at the same time. Each agent or shell gets its own PTY-backed terminal. They sit in one window next to a file explorer, a Monaco code editor, Git tools, and the web apps you keep open while you work. Open a folder, arrange your terminals, and keep the code and the diffs in view while the agents work.
 
-<!-- TODO: add a screenshot here once published: ![yerminal workspace](docs/screenshot.png) -->
+![yerminal with three agent terminals in a free layout and the Apps panel on the right](docs/images/hero.webp)
 
 ## Features
 
-### Terminal workspace
-- **Multiple PTY sessions** — PowerShell, Bash, or Zsh, each in its own pane with tabs, nested splits, and free-form rearrangement via drag & drop
-- **Flexible layout** — resize panes from corners or with keyboard shortcuts, close free panes with a middle click, rename anything
-- **Resource metrics** — per-workspace CPU and memory usage in a live strip above the sessions
-- **Idempotent startup** — sessions survive restarts without spawning duplicates
+- **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout.
+- **Terminal groups**: group terminals in the sidebar, for example agents in one group and dev servers or logs in another.
+- **Agent profiles**: Claude Code and Codex CLI are included. Add your own agents (command and arguments) in `agents.toml`.
+- **Resource usage**: CPU and memory for each session, shown in a strip at the bottom of the workspace.
+- **Agent usage**: an optional sidebar panel that shows local usage for Codex CLI and Claude Code.
+- **Editor**: Monaco editor with file tabs, autosave, a file explorer, and Ctrl+P quick open.
+- **Git**: stage, unstage, discard, and commit; a side-by-side diff view; branch checkout, create, rename, delete, and merge with conflict resolution; fetch, pull, and push; publish a branch, optionally creating a GitHub repository with the GitHub CLI; a commit history graph with per-commit files, diffs, and read-only file snapshots.
+- **Apps panel**: a right-side dock that hosts YouTube Music, YouTube, and X as app windows, plus any local `.exe` you add.
+- **Workspace**: custom title bar, collapsible tool sidebar, in-app version notes, interface size settings, and dark themes.
 
-### AI agent profiles
-- Ships with **Claude Code** and **Codex CLI** profiles out of the box
-- Add your own agents (command + args) through a simple `agents.toml` file
-- Agent sessions open directly in your selected workspace folder
+## Usage
 
-### Git
-- Stage, unstage, discard, and commit changes
-- Structured diff view with clear added/removed line styling
-- Commit history graph with per-commit file inspection and snapshot preview in the editor
+### Terminals and groups
 
-### Code view
-- Editable code editor with syntax highlighting (Shiki), autosave, and quick file open
-- Commit snapshot banner to inspect the state of a file at any commit
+Terminals live in groups in the sidebar. Use a group's `+` button to add a terminal to it. The **Split** layout tiles the terminals in the workspace, and a single terminal fills the whole area. The **Free** layout lets you drag and resize each terminal on a canvas. Use **Split right** in a pane's menu to create a new terminal beside it.
 
-### Workspace
-- Auto-hiding tool sidebar that collapses to an activity rail
-- Appearance and typography presets, refined dark themes
-- Keyboard shortcuts menu (`Help → Shortcuts`)
+![Sidebar with the agents and runs terminal groups in the Free layout](docs/images/terminal-groups.webp)
 
-## Getting started
+![Split layout with one terminal filling the workspace](docs/images/split-focus.webp)
 
-**Prerequisites:** [Node.js](https://nodejs.org) `>=22.22.2`, the Rust toolchain, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. Windows builds require the MSVC C++ build tools; MSI packaging also requires the Windows Script Host optional feature.
+### Quick open
 
-```sh
-npm ci
-npm run tauri dev     # run the desktop app in development
-npm run build         # production build of the frontend
-```
+Press **Ctrl+P** to search for files by name and open one in the editor. The search covers the active workspace or all workspaces, depending on **Settings → Editor → Quick Open scope**.
 
-### Build installers locally
+![Quick open popup searching for "readme"](docs/images/quick-open.webp)
 
-Run these from the repository root after installing the platform prerequisites above. The release workflow runs the corresponding commands through Tauri's CLI:
+### Editor
 
-```powershell
-# Windows: NSIS setup executable and MSI installer
-npm run tauri -- build --bundles nsis,msi
-```
+The file explorer on the left lists the folders of the workspace. Click a file to open it in an editor tab. In the Free layout, each editor pane can be moved and resized, and the **Move file…** menu moves a file to another pane. With **Auto Save** on, edits are saved one second after you stop typing. **Ctrl+S** saves immediately.
 
-[Download the latest release](https://github.com/YusufYiildiiriim/yerminal/releases/latest): Choose the Windows NSIS setup executable (`.exe`) or MSI installer (`.msi`). Installers are also written under `src-tauri/target/release/bundle/` when built locally. The Windows installers are currently unsigned; Windows may display a SmartScreen warning. A stable GitHub release is published for each push to `main`, tagged `v<app-version>-build.<run-number>`. The Windows build uploads to a draft release, which is published only after the build succeeds. If a build fails, rerunning the workflow resumes its draft. Rerunning an already published build starts a separate draft tagged `v<app-version>-build.<run-number>.attempt.<run-attempt>`; failed retries reuse that draft. Later pushes get a new build tag. Linux and macOS releases are not provided at this time.
+![Explorer with three editor panes](docs/images/editor.webp)
 
-### Run Windows desktop E2E smoke tests
+### Git Changes
 
-The E2E suite launches the built Windows desktop executable through `tauri-driver` and Microsoft Edge WebDriver. It needs a real Tauri binary; it does not run against the Vite server or a browser-only mock. The test creates its workspace and WebView2 profile in temporary directories.
+The **Git Changes** tab shows the staged and unstaged changes of each repository. Stage or unstage files, discard a file's changes, write a commit message, and commit the staged files. Select a file to see its diff side by side. For a branch without a remote, **Publish** opens a dialog that creates a GitHub repository with the GitHub CLI, or uses a remote URL you enter.
 
-From PowerShell at the repository root, install `tauri-driver` and the Edge driver matching the installed Microsoft Edge version:
+![Git Changes with staged and unstaged files and a side-by-side diff](docs/images/git-changes.webp)
 
-```powershell
-cargo install tauri-driver --locked
-cargo install --git https://github.com/chippers/msedgedriver-tool
+### Git Graph
 
-$e2eDriverDir = Join-Path $env:TEMP 'yerminal-e2e-drivers'
-New-Item -ItemType Directory -Force -Path $e2eDriverDir | Out-Null
-Push-Location $e2eDriverDir
-try {
-    & (Join-Path $env:USERPROFILE '.cargo\bin\msedgedriver-tool.exe')
-}
-finally {
-    Pop-Location
-}
-Copy-Item (Join-Path $e2eDriverDir 'msedgedriver.exe') (Join-Path $env:USERPROFILE '.cargo\bin\msedgedriver.exe') -Force
-```
+The **Git Graph** tab lists the commits of the selected branch with the author, date, and commit ID. Select a commit to see the files it changed and their diffs. You can also open a file as it was at that commit. Snapshots are read-only.
 
-Build the actual desktop executable, then run the smoke flows:
+![Git Graph with the commit list, commit details, and a diff](docs/images/git-graph.webp)
 
-```powershell
-npm ci
-npm run tauri -- build --no-bundle
-npm run test:e2e
-```
+### Apps panel
 
-`npm run test:e2e` expects `src-tauri/target/release/yerminal.exe` to exist. The driver and Edge versions must match; regenerate `msedgedriver.exe` after Edge updates. These local E2E tests are not part of CI.
+The Apps panel is a dock on the right side of the window. It has one tab for each open app. YouTube Music, YouTube, and X are built in. Each one opens as an app window in Brave, or in Microsoft Edge when Brave is not installed. Use the **Add app** (+) button in the dock to open an app or add your own `.exe` with a name and optional launch arguments, such as the Android emulator's `-avd` option. You can edit or remove your own apps from the same menu.
 
-## Configuration
+By default, an app window is **locked to the dock** and fills it. Use the **Free window** button in the dock toolbar to switch the active app to a free window that you can move and resize inside the dock. yerminal remembers this choice for each app. An app that keeps its own aspect ratio is fitted into the dock with its ratio intact instead of being stretched.
 
-Agent profiles live in `src-tauri/agents.toml`. On first run the defaults are copied to the app configuration directory — edit the generated file to change commands or arguments, or to add new agents:
+![Apps panel hosting Character Map next to a terminal](docs/images/app-panel.webp)
 
-```toml
-[[agents]]
-id = "claude"
-name = "Claude Code"
-command = "claude"
-args = []
+### Settings
 
-[[agents]]
-id = "codex"
-name = "Codex CLI"
-command = "codex"
-args = []
-```
+Open settings from the **Help & Settings** button at the bottom of the sidebar. The sections are:
+
+- **Appearance**: theme and interface size.
+- **Editor**: editor font and size, minimap, Auto Save, and Quick Open scope.
+- **Languages**: the editor languages you enable.
+- **Explorer**: explorer settings.
+- **Terminal**: the default folder and group for new terminals, and whether terminals are restored on startup.
+- **Keyboard shortcuts**: the list of shortcuts.
+
+![Settings dialog on the Appearance section](docs/images/settings.webp)
+
+## Install
+
+1. Download the latest Windows installer from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). Choose the setup executable (`.exe`) or the MSI installer (`.msi`).
+2. Open yerminal and select a project folder.
+3. Start a shell, or open an agent with the Claude Code or Codex CLI profile.
+
+Requirements and notes:
+
+- **Windows is the only platform that is built and verified.** Linux and macOS builds are not provided.
+- The Windows installers are unsigned, so Windows may show a SmartScreen warning.
+- Agent profiles run the `command` from `agents.toml`. Install Claude Code or Codex CLI and make sure it is on your `PATH`.
+- Fetch, pull, and push use the system `git` executable, so your existing Git credentials keep working.
+- The Apps panel needs Brave or Microsoft Edge installed.
+
+Each push to `main` runs the release workflow, which creates a GitHub release tagged `v<app-version>-build.<run-number>`. The release is published only after the Windows build succeeds. To build the installers yourself, see [Development](#development).
+
+## Tech stack
+
+**Desktop shell**
+
+- [Tauri 2](https://v2.tauri.app): `@tauri-apps/cli` `^2.8.0` and the `tauri` crate `2`, with `@tauri-apps/api` `^2.8.0` in the frontend
+- Tauri plugins: `@tauri-apps/plugin-dialog` `^2.8.4` and `@tauri-apps/plugin-opener` `^2.7.3` (JS), `tauri-plugin-dialog` `2.8.4` and `tauri-plugin-opener` `2` (Rust)
+
+**Backend (Rust, edition 2021)**
+
+- `portable-pty` `0.9` for pseudo-terminal sessions
+- `git2` `0.20` (libgit2) for Git reads and writes
+- `sysinfo` `0.40.1` for resource usage
+- `notify` `7` for file-system watching
+- `toml` `0.9` for `agents.toml`, `serde` `1`, `serde_json` `1`, and `chrono` `0.4`
+- `windows-sys` `0.61` for the Windows-only app panel code
+
+**Frontend (TypeScript)**
+
+- React `^19.1.0` and React DOM, TypeScript `~5.8.3`
+- Vite `^6.3.5` with `@vitejs/plugin-react` `^4.7.0`
+- [Monaco Editor](https://microsoft.github.io/monaco-editor/) `0.57.0` for the editor and diff views
+- [xterm.js](https://xtermjs.org) `@xterm/xterm` `^5.5.0` with `@xterm/addon-fit` `^0.10.0` for terminals
+- `react-resizable-panels` `^2.1.9` for resizable layout
+- Geist and Geist Mono fonts (`@fontsource-variable/geist` `^5.3.0`, `@fontsource-variable/geist-mono` `^5.3.0`)
+
+**Tests and CI**
+
+- Vitest `^5.1.0` with jsdom `^31.0.0`, and Testing Library (`@testing-library/react` `^16.3.3`, `@testing-library/user-event` `^14.6.10`, `@testing-library/jest-dom` `^7.0.1`)
+- Rust unit tests with `cargo test`
+- Desktop smoke tests with `tauri-driver` and Microsoft Edge WebDriver (run locally, not in CI)
+- GitHub Actions for CI and release builds
 
 ## Project structure
 
 ```
-src/                     # React + TypeScript frontend
+src/                        React + TypeScript frontend
   features/
-    terminal/            # xterm.js panes, floating canvas, resource graph
-    editor/              # code workspace, snapshots, quick open
-    git/                 # diff viewer
-    settings/            # settings dialog
-    workspace/           # layout shell
-src-tauri/               # Rust backend (Tauri 2)
-  src/terminal.rs        # PTY session management
-  src/git.rs             # Git operations (libgit2 via git2-rs)
-  src/workspace_fs.rs    # workspace file system access
-  agents.toml            # default agent profiles
+    terminal/               terminal panes, Split and Free layouts, groups, resource strip
+    editor/                 Monaco editor, file tabs, quick open, autosave
+    explorer/               file explorer and folder menus
+    git/                    Git Changes, Git Graph, branch picker, diff views
+    app-panel/              right dock that hosts app windows
+    agent-usage/            sidebar panel for local agent usage
+    settings/               settings dialog
+    releaseNotes/           in-app version notes (releases.json)
+    workspace/              layout shell, sidebar, menus
+  shell/                    custom window title bar
+  styles/                   themes and global CSS
+src-tauri/                  Rust backend (Tauri 2)
+  src/terminal.rs           PTY sessions, shell detection, agent profiles
+  src/git.rs                Git reads and writes through libgit2
+  src/git_remote.rs         fetch, pull, and push through the system git
+  src/git_gate.rs           limits how many Git reads run at once
+  src/app_panel.rs          hosting browser app windows in the dock (Windows)
+  src/app_panel_apps.rs     built-in and user-defined app catalog
+  src/app_panel_rescue.rs   gives hosted windows back if yerminal exits unexpectedly
+  src/agent_usage.rs        local Codex CLI and Claude Code usage
+  src/workspace_fs.rs       workspace file access
+  src/workspace_watch.rs    file-system watcher for the explorer
+  agents.toml               default agent profiles
+tests/                      Vitest UI tests, grouped by feature
+  e2e/                      Windows desktop smoke tests
+  config/                   build and release checks
+scripts/                    Tauri CLI wrapper (tauri.mjs, tauri.ps1)
+.github/workflows/          CI (ci.yml) and release builds (release.yml)
 ```
 
-## Status & limitations
+### Where to look
 
-This is an early MVP — expect rough edges:
+- **Terminal behavior**: `src/features/terminal/TerminalPane.tsx` (xterm.js) and `src-tauri/src/terminal.rs` (sessions and shells).
+- **Agent profiles**: `src-tauri/agents.toml` and `load_agent_profiles` in `src-tauri/src/terminal.rs`.
+- **Editor**: `src/features/editor/CodeWorkspace.tsx` and `MonacoCodeEditor.tsx`.
+- **Git**: `src/features/git/GitCard.tsx` for the UI, `src-tauri/src/git.rs` for local operations, and `src-tauri/src/git_remote.rs` for fetch, pull, and push.
+- **App panel**: `src/features/app-panel/AppPanelDock.tsx` for the UI, `src-tauri/src/app_panel.rs` for window hosting, and `src-tauri/src/app_panel_apps.rs` for the app catalog.
+- **Settings**: `src/features/settings/SettingsDialog.tsx`.
+- **Themes**: `src/styles/themes.css`.
+- **Release notes**: `src/features/releaseNotes/releases.json`. The app version lives in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`. `tests/config/release-check.test.ts` checks that they match.
 
-- Git push, pull, and reset are not exposed (local operations only)
-- Explorer watches for filesystem changes; the Git Changes and Graph views still require manual refresh
-- xterm scrollback is capped at 3,000 lines
-- Windows is the only verified platform
+## Development
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org) 22 (the version CI uses)
+- The Rust toolchain, installed with [rustup](https://rustup.rs). The Tauri script on Windows expects it in `%USERPROFILE%\.cargo\bin`.
+- The [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows. Install the Visual Studio Build Tools with the MSVC C++ components. The Tauri script loads the Visual Studio developer shell.
+- For MSI packaging, the Windows Script Host optional feature.
+
+### Run and build
+
+```sh
+npm ci
+npm run tauri dev                          # run the desktop app in development
+npm run frontend:dev                       # Vite dev server only; native commands are not available
+npm run build                              # type-check and build the frontend
+npm run tauri -- build --bundles nsis,msi  # Windows installers in src-tauri/target/release/bundle/
+```
+
+### Tests
+
+```sh
+npm run test:run         # UI tests, single run (the same command CI uses)
+npm test                 # UI tests in watch mode
+npm run release:check    # app version files and version notes must agree
+cd src-tauri && cargo test --locked
+cd src-tauri && cargo clippy --all-targets --locked
+```
+
+Desktop smoke tests run the built Windows executable through `tauri-driver` and Microsoft Edge WebDriver. They do not run in CI. Build the executable with `npm run tauri -- build --no-bundle`, install `tauri-driver` (`cargo install tauri-driver --locked`), and install an Edge driver that matches your Microsoft Edge version. Then run `npm run test:e2e`. The script expects `src-tauri/target/release/yerminal.exe`.
 
 ## Contributing
 
-Issues and pull requests are welcome. If you run yerminal on Linux or macOS, reports on what breaks are especially valuable.
+Issues and pull requests are welcome.
+
+- **Branches**: create feature branches from `develop` and open pull requests into `develop`. `main` holds the released code.
+- **Commits**: use [Conventional Commits](https://www.conventionalcommits.org) in English, for example `fix(app-panel): keep free window inside the dock`.
+- **Tests**: add or update a test before you change behavior. Run `npm run test:run` and `cargo test --locked` before you open a pull request.
+- **Larger changes**: open an issue first so we can agree on the approach.
+- **Other platforms**: if you run yerminal on Linux or macOS, reports on what breaks are especially valuable.
+
+## Status and limitations
+
+yerminal is an early release, so expect rough edges.
+
+- Windows is the only verified platform.
+- The Apps panel depends on Brave or Microsoft Edge and on how each app handles its window. Apps that resist being moved or resized may not follow the dock exactly.
+- The explorer updates from file-system events. The Git views are not refreshed by file-system events. Use the refresh button in Git Changes to reload them.
 
 ## License
 
