@@ -506,12 +506,13 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         return Plan { hide: applied.visible || switched, ..Plan::default() };
     }
     if wanted.app_minimized {
-        if !switched && !wanted.restore {
-            // The user minimised it (its caption button): nothing to repair, and it is not fought
-            // back. It is placed again once it returns.
-            return Plan { forget_placement: applied.visible, ..Plan::default() };
+        if !switched && !wanted.restore && applied.visible {
+            // The user minimised it while it was shown (its caption button): nothing to repair,
+            // and it is not fought back. It is placed again once it returns.
+            return Plan { forget_placement: true, ..Plan::default() };
         }
-        // Its tab was clicked or switched to: no blank tab, the window comes back onto the box.
+        // Its tab was clicked or switched to, or yerminal had hidden it (Win+D / Win+M minimised
+        // it with the main window): no blank tab, the window comes back onto the box.
         return Plan {
             hide_others: switched,
             place: wanted.screen,
