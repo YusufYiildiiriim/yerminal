@@ -316,6 +316,37 @@ pub fn own_band(content_offset: Option<i32>, top_inset: i32) -> i32 {
     content_offset.map_or(0, |offset| (offset - top_inset).max(0))
 }
 
+/// How a hosted window is framed on the dock box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hosting {
+    /// One of the user's own apps: clipped to its client area (see `own_band`).
+    Own,
+    /// A browser app window with its own caption visible: only the invisible frame is cut away.
+    Caption,
+    /// A browser app window cropped to its page: the band above the page is cut away too.
+    Crop,
+}
+
+impl Hosting {
+    pub fn of(custom: bool, mode: app_panel_apps::WindowMode) -> Hosting {
+        match (custom, mode) {
+            (true, _) => Hosting::Own,
+            (false, app_panel_apps::WindowMode::Caption) => Hosting::Caption,
+            (false, app_panel_apps::WindowMode::Crop) => Hosting::Crop,
+        }
+    }
+}
+
+/// Height cut away above what the dock shows (device pixels), from the live page widget offset,
+/// the top inset and the band last measured on this window (`known`, see `top_band_known`).
+pub fn hosted_band(hosting: Hosting, content_offset: Option<i32>, top_inset: i32, scale: f64, known: Option<(i32, f64)>) -> i32 {
+    match hosting {
+        Hosting::Own => own_band(content_offset, top_inset),
+        Hosting::Caption => 0,
+        Hosting::Crop => top_band_known(content_offset, top_inset, scale, known),
+    }
+}
+
 fn title_matches_hint(title: &str, hint: &str) -> bool {
     title == hint
         || title.ends_with(&format!(" - {hint}"))
@@ -647,6 +678,14 @@ pub struct Entry {
     /// One of the user's own apps (any program) and not a browser `--app` window: framed and
     /// clipped by its client area.
     pub custom: bool,
+    /// How a browser app window shows its top (ignored for own apps).
+    pub mode: app_panel_apps::WindowMode,
+}
+
+impl Entry {
+    pub fn hosting(&self) -> Hosting {
+        Hosting::of(self.custom, self.mode)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -973,7 +1012,7 @@ pub fn debug_autoopen(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(5));
         let rect = DockRect { x: 500.0, y: 150.0, width: 640.0, height: 420.0 };
-        let result = imp::open_url(&app, "debug", &url, "Example Domain", rect);
+        let result = imp::open_url(&app, "debug", &url, "Example Domain", app_panel_apps::WindowMode::default(), rect);
         eprintln!("[app-panel debug] open -> {:?}", result.map(|s| s.apps));
         // Capture measurement: three frames (cold, then warm) and the last one dumped as a raw file.
         if let Ok(dump) = std::env::var("YERMINAL_APP_PANEL_SNAPSHOT_DUMP") {
@@ -1270,15 +1309,18 @@ mod imp {
         (unsafe { GetClientRect(hwnd_of(hwnd), &mut c) } != 0).then_some((c.right, c.bottom))
     }
 
-    /// Insets and the live height of the band above the page.
-    /// `custom`: one of the user's own apps, whose frame type is detected from the live window
-    /// (client rectangle, and the page widget when it is Chromium based); a browser `--app`
-    /// window keeps the caption band Chromium draws inside its client area.
-    fn measure_frame(hwnd: isize, scale: f64, custom: bool) -> (Insets, i32) {
+    /// Insets and the live height of the band cut away above what the dock shows (see
+    /// `hosted_band`): an own app's frame type is detected from the live window (client
+    /// rectangle, and the page widget when it is Chromium based); a browser `--app` window shows
+    /// its caption, or in crop mode loses the caption band Chromium draws inside its client area.
+    fn measure_frame(hwnd: isize, scale: f64, hosting: Hosting) -> (Insets, i32) {
         let insets = measure(hwnd).unwrap_or_default();
+        if hosting == Hosting::Caption {
+            return (insets, hosted_band(hosting, None, insets.top, scale, None));
+        }
         let offset = content_offset(hwnd);
-        if custom {
-            return (insets, own_band(offset, insets.top));
+        if hosting == Hosting::Own {
+            return (insets, hosted_band(hosting, offset, insets.top, scale, None));
         }
         let mut bands = BANDS.lock().unwrap_or_else(|p| p.into_inner());
         bands.retain(|b| window_exists(b.0));
@@ -1287,7 +1329,7 @@ mod imp {
             bands.retain(|b| b.0 != hwnd);
             bands.push((hwnd, band, scale));
         }
-        (insets, top_band_known(offset, insets.top, scale, known))
+        (insets, hosted_band(hosting, offset, insets.top, scale, known))
     }
 
     /// Last band measured on each hosted browser window while its page widget existed:
@@ -1312,24 +1354,24 @@ mod imp {
         }
     }
 
-    /// Places the hosted window so that its page area covers `dock` exactly. The insets and the
+    /// Places the hosted window so that what it shows (page, or caption and page) covers `dock` exactly. The insets and the
     /// band above the page are read from the live window; if resizing changed them (an infobar
     /// can wrap at another width), the window is placed once more. Returns the band used.
-    pub(super) fn place_window(hwnd: isize, dock: PhysicalRect, scale: f64, custom: bool, fit: bool) -> (i32, Option<Placed>) {
+    pub(super) fn place_window(hwnd: isize, dock: PhysicalRect, scale: f64, hosting: Hosting, fit: bool) -> (i32, Option<Placed>) {
         let h = hwnd_of(hwnd);
         flatten(hwnd);
         // A maximised window ignores MoveWindow (it snaps back to the monitor): leave that state first.
         if unsafe { IsZoomed(h) } != 0 {
             restore_without_focus(hwnd, dock);
         }
-        let mut frame = measure_frame(hwnd, scale, custom);
+        let mut frame = measure_frame(hwnd, scale, hosting);
         // Fit mode: the ratio is the live one of the visible area, read once before the window is
         // moved (the window itself decides it; nothing is remembered per model).
         let aspect = if fit { client_size(hwnd).and_then(|(w, h)| aspect_of(w, h - frame.1)) } else { None };
         let target = aspect.map_or(dock, |a| fit_within(dock, a));
         let mut placed = hosted_frame(target, frame.0, frame.1);
         unsafe { MoveWindow(h, placed.0.x, placed.0.y, placed.0.width, placed.0.height, TRUE) };
-        let after = measure_frame(hwnd, scale, custom);
+        let after = measure_frame(hwnd, scale, hosting);
         if after != frame {
             frame = after;
             placed = hosted_frame(target, frame.0, frame.1);
@@ -1402,15 +1444,15 @@ mod imp {
         {
             if d.applied.hwnd == active && d.applied.rect.is_some() && !wanted.app_minimized {
                 flatten(hwnd);
-                let custom = i.entries.iter().any(|e| e.hwnd == hwnd && e.custom);
-                if measure_frame(hwnd, i.scale, custom).1 != d.band {
+                let hosting = i.entries.iter().find(|e| e.hwnd == hwnd).map_or(Hosting::Crop, Entry::hosting);
+                if measure_frame(hwnd, i.scale, hosting).1 != d.band {
                     plan.place = d.applied.rect;
                     plan.fit = d.applied.fit;
                 }
             }
         }
         let scale = i.scale;
-        let custom = i.entries.iter().any(|e| Some(e.hwnd) == active && e.custom);
+        let hosting = i.entries.iter().find(|e| Some(e.hwnd) == active).map_or(Hosting::Crop, Entry::hosting);
         // Fit mode belongs to one window and survives hiding and full screen.
         let kept_fit = d.applied.fit && d.applied.hwnd == active;
         if plan.hide {
@@ -1427,7 +1469,7 @@ mod imp {
         }
         let mut placed = d.applied.placed;
         if let (Some(hwnd), Some(rect)) = (active, plan.place) {
-            let (band, after) = place_window(hwnd, rect, scale, custom, plan.fit);
+            let (band, after) = place_window(hwnd, rect, scale, hosting, plan.fit);
             d.band = band;
             d.placed_at = Some(Instant::now());
             placed = after;
@@ -1754,22 +1796,22 @@ mod imp {
 
     pub fn open(app: &AppHandle, id: &str, launch: Launch, rect: DockRect) -> Result<PanelState, String> {
         match launch {
-            Launch::Browser(ready) => open_url(app, id, ready.url, ready.title_hint, rect),
+            Launch::Browser(ready) => open_url(app, id, ready.url, ready.title_hint, ready.mode, rect),
             Launch::Custom(own) => {
                 // The stored path is checked again: the file may have gone or been replaced since it was saved.
                 let exe = app_panel_apps::revalidate(&own.exe_path)?;
                 let args = app_panel_apps::split_args(&own.args);
-                open_with(app, id, true, rect, || obtain_own_window(&exe, &args))
+                open_with(app, id, true, app_panel_apps::WindowMode::default(), rect, || obtain_own_window(&exe, &args))
             }
         }
     }
 
     /// Opens a site as a browser `--app` window (the url comes from the catalog; debug builds use it directly).
-    pub fn open_url(app: &AppHandle, id: &str, url: &str, hint: &str, rect: DockRect) -> Result<PanelState, String> {
-        open_with(app, id, false, rect, || obtain_window(url, hint))
+    pub fn open_url(app: &AppHandle, id: &str, url: &str, hint: &str, mode: app_panel_apps::WindowMode, rect: DockRect) -> Result<PanelState, String> {
+        open_with(app, id, false, mode, rect, || obtain_window(url, hint))
     }
 
-    fn open_with(app: &AppHandle, id: &str, custom: bool, rect: DockRect, obtain: impl FnOnce() -> Result<isize, String>) -> Result<PanelState, String> {
+    fn open_with(app: &AppHandle, id: &str, custom: bool, mode: app_panel_apps::WindowMode, rect: DockRect, obtain: impl FnOnce() -> Result<isize, String>) -> Result<PanelState, String> {
         let (main, scale) = main_window(app)?;
         // Opens run one at a time: two launches at once would see each other's new window.
         let _one_at_a_time = OPEN_LOCK.lock().unwrap_or_else(|p| p.into_inner());
@@ -1790,7 +1832,7 @@ mod imp {
             panel.shown = true;
             remember_rescue_dir(&mut panel, app);
             (panel.main, panel.scale, panel.dock) = (main, scale, Some(round_rect(rect)));
-            if !panel.registry.add(Entry { id: id.to_owned(), hwnd, saved, custom }) {
+            if !panel.registry.add(Entry { id: id.to_owned(), hwnd, saved, custom, mode }) {
                 return Err("This app is already open".to_owned());
             }
             ensure_follower(&mut panel);
@@ -2006,7 +2048,7 @@ mod imp {
     }
 
     #[cfg(debug_assertions)]
-    pub fn open_url(_app: &AppHandle, _id: &str, _url: &str, _hint: &str, _rect: DockRect) -> Result<PanelState, String> {
+    pub fn open_url(_app: &AppHandle, _id: &str, _url: &str, _hint: &str, _mode: app_panel_apps::WindowMode, _rect: DockRect) -> Result<PanelState, String> {
         Err(UNSUPPORTED.to_owned())
     }
 

@@ -21,6 +21,15 @@ pub const MAX_ARGS_LEN: usize = 1024;
 const CUSTOM_KIND: &str = "custom";
 const CUSTOM_PREFIX: &str = "custom-";
 
+/// How a hosted browser app window shows its top: with its own caption (the whole window sits on
+/// the dock box, like a window moved into it), or cropped so only the page shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WindowMode {
+    #[default]
+    Caption,
+    Crop,
+}
+
 /// A ready-made app: a site shown in the user's browser as an `--app` window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuiltinApp {
@@ -29,12 +38,14 @@ pub struct BuiltinApp {
     pub url: &'static str,
     /// How the app's window title ends (or equals): picks the new window out of the ones a launch opens.
     pub title_hint: &'static str,
+    /// How its window is hosted (caption shown by default; cropping is the other mode).
+    pub mode: WindowMode,
 }
 
 pub const BUILTIN_APPS: [BuiltinApp; 3] = [
-    BuiltinApp { id: "youtube-music", name: "YouTube Music", url: "https://music.youtube.com", title_hint: "YouTube Music" },
-    BuiltinApp { id: "youtube", name: "YouTube", url: "https://www.youtube.com", title_hint: "YouTube" },
-    BuiltinApp { id: "x", name: "X", url: "https://x.com", title_hint: "X" },
+    BuiltinApp { id: "youtube-music", name: "YouTube Music", url: "https://music.youtube.com", title_hint: "YouTube Music", mode: WindowMode::Caption },
+    BuiltinApp { id: "youtube", name: "YouTube", url: "https://www.youtube.com", title_hint: "YouTube", mode: WindowMode::Caption },
+    BuiltinApp { id: "x", name: "X", url: "https://x.com", title_hint: "X", mode: WindowMode::Caption },
 ];
 
 pub fn builtin(id: &str) -> Option<&'static BuiltinApp> {
