@@ -159,4 +159,98 @@ mod tests {
         assert_eq!(gate.run(|| 7), 7);
         assert_eq!(gate.waiting(), 0);
     }
+
+    #[test]
+    fn a_blocked_repository_does_not_block_another() {
+        let gates = Arc::new(RepoReadGates::new(1, 4));
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let holder = {
+            let gates = gates.clone();
+            thread::spawn(move || {
+                gates.run("repo-a", Duration::from_secs(5), || {
+                    held_tx.send(()).expect("signal held");
+                    release_rx.recv().expect("release signal");
+                })
+            })
+        };
+        held_rx.recv().expect("repo a slot is held");
+
+        let other = gates.run("repo-b", Duration::from_secs(5), || 42);
+        assert_eq!(other, Ok(42), "repo b waited behind repo a");
+
+        release_tx.send(()).expect("release holder");
+        holder.join().expect("holder thread").expect("holder finishes");
+    }
+
+    #[test]
+    fn queued_reads_of_one_repository_start_in_arrival_order() {
+        let gates = Arc::new(RepoReadGates::new(1, 4));
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let holder = {
+            let gates = gates.clone();
+            thread::spawn(move || {
+                gates.run("repo-a", Duration::from_secs(5), || {
+                    held_tx.send(()).expect("signal held");
+                    release_rx.recv().expect("release signal");
+                })
+            })
+        };
+        held_rx.recv().expect("slot is held");
+
+        let mut readers = Vec::new();
+        for id in 0..4 {
+            let (reader_gates, order) = (gates.clone(), order.clone());
+            readers.push(thread::spawn(move || {
+                reader_gates.run("repo-a", Duration::from_secs(5), || order.lock().expect("order").push(id))
+            }));
+            wait_until(|| gates.waiting("repo-a") == id + 1);
+        }
+
+        release_tx.send(()).expect("release holder");
+        holder.join().expect("holder thread").expect("holder finishes");
+        for reader in readers {
+            reader.join().expect("reader thread").expect("reader finishes");
+        }
+        assert_eq!(*order.lock().expect("order"), vec![0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn a_read_that_waits_too_long_for_its_repository_gives_up_as_busy() {
+        let gates = Arc::new(RepoReadGates::new(1, 4));
+        let (held_tx, held_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let holder = {
+            let gates = gates.clone();
+            thread::spawn(move || {
+                gates.run("repo-a", Duration::from_secs(5), || {
+                    held_tx.send(()).expect("signal held");
+                    release_rx.recv().expect("release signal");
+                })
+            })
+        };
+        held_rx.recv().expect("slot is held");
+
+        let started = Instant::now();
+        let busy = gates.run("repo-a", Duration::from_millis(50), || 1);
+        assert_eq!(busy, Err(BUSY), "a read past its wait limit must report busy");
+        assert!(started.elapsed() < Duration::from_secs(4), "the wait did not end at the timeout");
+        assert_eq!(gates.waiting("repo-a"), 0, "the timed-out read left the queue");
+
+        release_tx.send(()).expect("release holder");
+        holder.join().expect("holder thread").expect("holder finishes");
+        assert_eq!(gates.run("repo-a", Duration::from_secs(5), || 2), Ok(2));
+    }
+
+    #[test]
+    fn a_panicking_repository_read_gives_its_slot_back() {
+        let gates = RepoReadGates::new(1, 4);
+        let _ = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            gates.run("repo-a", Duration::from_secs(5), || panic!("read failed"))
+        }));
+        assert_eq!(gates.run("repo-a", Duration::from_secs(5), || 7), Ok(7));
+        assert_eq!(gates.waiting("repo-a"), 0);
+    }
 }

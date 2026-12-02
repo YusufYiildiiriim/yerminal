@@ -188,6 +188,24 @@ mod tests {
     }
 
     #[test]
+    fn git_index_and_head_changes_pass_the_filter() {
+        let root = PathBuf::from("C:\\repo");
+        let roots = vec![root.clone()];
+        let git = |parts: &[&str]| {
+            parts.iter().fold(root.join(".git"), |path, part| path.join(part))
+        };
+        // Changes that tell the explorer the index or the branch moved.
+        assert!(!is_ignored_watch_path(&git(&["index"]), &roots));
+        assert!(!is_ignored_watch_path(&git(&["HEAD"]), &roots));
+        assert!(!is_ignored_watch_path(&git(&["refs", "heads", "main"]), &roots));
+        // Object store, lock files and other git internals stay out of the queue.
+        assert!(is_ignored_watch_path(&git(&["objects", "ab", "cd"]), &roots));
+        assert!(is_ignored_watch_path(&git(&["index.lock"]), &roots));
+        assert!(is_ignored_watch_path(&git(&["refs", "heads", "main.lock"]), &roots));
+        assert!(is_ignored_watch_path(&git(&["config"]), &roots));
+    }
+
+    #[test]
     fn is_ignored_watch_path_only_checks_segments_below_the_root() {
         let base = std::env::temp_dir();
         let root = base.join("build").join("project");
