@@ -2217,6 +2217,21 @@ mod tests {
     }
 
     #[test]
+    fn commit_staged_on_an_unborn_branch_depends_on_the_index() {
+        let (dir, path) = init_repo();
+        let empty_error = commit_staged(&path, "first commit").unwrap_err();
+        assert!(
+            empty_error.contains("There are no staged changes to commit"),
+            "{empty_error}"
+        );
+
+        add_file(dir.path(), "first.txt", "first\n");
+        stage_file(&path, "first.txt").expect("stage first file");
+        commit_staged(&path, "first commit").expect("staged file commits on unborn branch");
+        assert_eq!(history(&path, 0, 10).expect("history").len(), 1);
+    }
+
+    #[test]
     fn commit_staged_rejects_oversized_messages() {
         let (dir, path) = init_repo();
         add_file(dir.path(), "file.txt", "content\n");
