@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, clampSidebarWidth, sidebarLimitPercent } from "../../src/features/workspace/sidebarWidth";
+import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, clampSidebarWidth, sidebarLimitPercent, workspaceWidthPx } from "../../src/features/workspace/sidebarWidth";
+
+describe("sidebar limits when the right app dock takes space", () => {
+  it("gives the workspace the shell width minus the open dock", () => {
+    expect(workspaceWidthPx(1400, 380)).toBe(1020);
+  });
+
+  it("uses the whole shell when the dock is closed (width 0)", () => {
+    expect(workspaceWidthPx(1400, 0)).toBe(1400);
+  });
+
+  it("never reports less than 1 px and ignores a non-finite dock width", () => {
+    expect(workspaceWidthPx(300, 380)).toBe(1);
+    expect(workspaceWidthPx(1400, Number.NaN)).toBe(1400);
+  });
+
+  it("keeps the sidebar minimum in px of the remaining workspace, not of the window", () => {
+    const workspace = workspaceWidthPx(1400, 380);
+    const minPercent = sidebarLimitPercent(SIDEBAR_MIN_PX, workspace);
+    expect(minPercent * workspace / 100).toBeCloseTo(SIDEBAR_MIN_PX, 6);
+  });
+});
 
 describe("sidebar width limits", () => {
   it("uses a 320 px minimum and a 560 px maximum", () => {
