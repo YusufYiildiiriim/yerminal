@@ -17,6 +17,15 @@ export function workspaceWidthPx(shellWidth: number, dockWidth: number): number 
   return Math.max(1, shellWidth - dock);
 }
 
+/**
+ * Percent of the workspace that keeps the sidebar at its remembered px width, clamped to the sidebar px limits.
+ * Used when the workspace width changes (dock opened, closed or resized) so the sidebar does not shrink with it.
+ */
+export function preservedSidebarPercent(rememberedPx: number, workspaceWidth: number): number {
+  const px = Number.isFinite(rememberedPx) ? clampSidebarWidth(rememberedPx) : SIDEBAR_MIN_PX;
+  return sidebarLimitPercent(px, workspaceWidth);
+}
+
 /** Converts a px width to the percent the resizable panel group expects, for a window of the given width. */
 export function sidebarLimitPercent(px: number, viewportWidth: number): number {
   return Math.min(100, (px * 100) / Math.max(1, viewportWidth));

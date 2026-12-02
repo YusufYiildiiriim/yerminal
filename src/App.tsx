@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -40,7 +40,7 @@ import { ReleaseNotesDialog } from "./features/releaseNotes/ReleaseNotesDialog";
 import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
 import { applyInterfaceSize, normalizeInterfaceSize } from "./features/settings/interfaceSize";
 import { WorkspaceViewLayout } from "./features/workspace/WorkspaceViewLayout";
-import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, sidebarLimitPercent, workspaceWidthPx } from "./features/workspace/sidebarWidth";
+import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, preservedSidebarPercent, sidebarLimitPercent, workspaceWidthPx } from "./features/workspace/sidebarWidth";
 import { FolderContextMenu, type FolderContextMenuAction, type FolderContextMenuTarget } from "./features/explorer/FolderContextMenu";
 import { useTerminalGroupDrag } from "./features/terminal/useTerminalGroupDrag";
 import { appendTerminalToLayout, closeTerminalGroup as closeTerminalGroupState, createInitialTerminalGroups, createTerminalGroup, moveTerminalBetweenGroups, openFolderInNewTerminal, removeTerminalFromGroups, renameTerminalGroup as renameTerminalGroupState, selectTerminalGroup as selectTerminalGroupState, type TerminalGroup } from "./features/terminal/terminalWorkspaceActions";
@@ -364,23 +364,24 @@ function App() {
   const [toolsPanelCollapsed, setToolsPanelCollapsed] = useState(false);
   const toolClickRef = useRef<{ toolId: ToolId; initiallyCollapsed: boolean } | null>(null);
   const lastToolByGroupRef = useRef<Record<ToolGroupId, ToolId>>({ workspace: "terminal", git: "changes" });
-  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
   // The sidebar's px limits are percents of the workspace, and the open app dock takes part of the shell. Measure the
   // workspace (shell minus dock) so the sidebar minimum stays in px when the dock opens or is resized.
   const shellBodyRef = useRef<HTMLDivElement>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
+  // Sidebar width in px as the user last left it (drag end). Workspace changes re-apply it; the library's own proportional reflow does not overwrite it.
+  const sidebarPxRef = useRef<number | null>(null);
+  const workspaceWidthRef = useRef(workspaceWidth);
+  workspaceWidthRef.current = workspaceWidth;
+  // Measured before paint, so the first frame with the dock open already uses the workspace width.
+  useLayoutEffect(() => {
     const body = shellBodyRef.current;
     const workspace = body?.querySelector<HTMLElement>(":scope > .workspace");
     if (!body || !workspace || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       const dock = body.querySelector<HTMLElement>(":scope > .app-panel");
-      setWorkspaceWidth(workspaceWidthPx(body.getBoundingClientRect().width, dock?.getBoundingClientRect().width ?? 0));
+      const next = workspaceWidthPx(body.getBoundingClientRect().width, dock?.getBoundingClientRect().width ?? 0);
+      workspaceWidthRef.current = next;
+      setWorkspaceWidth(next);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(body);
@@ -388,6 +389,15 @@ function App() {
     measure();
     return () => observer.disconnect();
   }, []);
+  // When the workspace width changes, the sidebar keeps its remembered px width (clamped), not its percent.
+  useLayoutEffect(() => {
+    const panel = toolsPanelRef.current;
+    if (!panel || panel.isCollapsed()) return;
+    const width = workspaceWidthRef.current;
+    // First measurement: the library's default (25 %) of the real workspace is the starting px width.
+    if (sidebarPxRef.current === null) sidebarPxRef.current = panel.getSize() * width / 100;
+    panel.resize(preservedSidebarPercent(sidebarPxRef.current, width));
+  }, [workspaceWidth]);
   const [activeMainView, setActiveMainView] = useState<"code" | "terminals">("terminals");
   const [terminalLayoutMode, setTerminalLayoutMode] = useState<TerminalLayoutMode>("tiled");
   const [editorLayoutMode, setEditorLayoutMode] = useState<EditorLayoutMode>("tiled");
@@ -1777,7 +1787,7 @@ function App() {
 
       <div className="shell-body" ref={shellBodyRef}>
       <PanelGroup direction="horizontal" className="workspace">
-        <Panel ref={toolsPanelRef} defaultSize={25} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, workspaceWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)} collapsible collapsedSize={5000 / Math.max(920, viewportWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onBlurCapture={(event) => {
+        <Panel ref={toolsPanelRef} defaultSize={25} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, workspaceWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)} collapsible collapsedSize={5000 / Math.max(920, workspaceWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onBlurCapture={(event) => {
           if (!toolPanelAutoHide || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
           toolsPanelRef.current?.collapse();
           setToolsPanelCollapsed(true);
@@ -1812,7 +1822,12 @@ function App() {
             </div>
           </div>
         </Panel>
-        <PanelResizeHandle className="resize-handle" aria-label="Resize developer tools" />
+        <PanelResizeHandle className="resize-handle" aria-label="Resize developer tools" onDragging={(dragging) => {
+          // Only a finished drag is a user choice: remember it in px against the current workspace width.
+          const panel = toolsPanelRef.current;
+          if (dragging || !panel || panel.isCollapsed()) return;
+          sidebarPxRef.current = panel.getSize() * workspaceWidthRef.current / 100;
+        }} />
         <Panel minSize={35} className="terminal-panel">
           <WorkspaceViewLayout activeView={activeMainView} code={<CodeWorkspace
             settings={settings}
