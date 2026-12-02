@@ -9,7 +9,8 @@
         { "number": 77, "title": "Explorer: horizontal scroll for long or deeply nested names" },
         { "number": 78, "title": "Git Changes header reflows when the sidebar narrows (app dock open)" },
         { "number": 79, "title": "Git Changes: Stage all / Unstage all" },
-        { "number": 80, "title": "App panel: ask whether to close hosted apps when yerminal closes" }
+        { "number": 80, "title": "App panel: ask whether to close hosted apps when yerminal closes" },
+        { "number": 81, "title": "Git Changes: discard changes per folder and Discard all" }
       ]
     },
     {

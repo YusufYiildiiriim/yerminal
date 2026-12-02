@@ -2528,12 +2528,15 @@ function GitChanges({ repoPaths, onOpenRepository, onOpenDiff, onOpenFile, onOpe
   </div>;
 }
 
+/** What the discard confirmation names: one file (old single-file command) or a folder / all changes (batched command). */
+type DiscardTarget = { label: string; paths: string[]; single: boolean };
+
 function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenDiff, onOpenFile, onOpenCommitFile, onError }: { repoInfo: RepositoryInfo; refreshNonce: number; onBranchChanged: () => void; onOpenDiff: (root: string, change: FileChange, staged: boolean) => void; onOpenFile: (root: string, relativePath: string) => void; onOpenCommitFile: (root: string, commit: CommitInfo, file: CommitFileChange) => void; onError: (message: string) => void }) {
   const repoPath = repoInfo.root;
   const [changes, setChanges] = useState<FileChange[]>([]);
   const [commitMessage, setCommitMessage] = useState("");
   const [fileAction, setFileAction] = useState<{ path: string; action: string } | null>(null);
-  const [discardTarget, setDiscardTarget] = useState<string | null>(null);
+  const [discardTarget, setDiscardTarget] = useState<DiscardTarget | null>(null);
   const [isCommitting, setIsCommitting] = useState(false);
   const expansionKey = repoExpansionKey(repoPath);
   const [expanded, setExpanded] = useState(() => !readCollapsedRepos().has(expansionKey));
@@ -2559,9 +2562,9 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
     catch (reason) { setChanges([]); setStatusError(String(reason)); onError(String(reason)); setStatusLoaded(true); }
   }, [onError, repoPath]);
 
-  const runFileAction = async (action: "stage" | "unstage" | "discard", filePath: string) => {
+  const runFileAction = async (action: "stage" | "unstage", filePath: string) => {
     if (!repoPath || !repoInfo || fileAction) return;
-    const command = action === "stage" ? "git_stage_file" : action === "unstage" ? "git_unstage_file" : "git_discard_worktree_file";
+    const command = action === "stage" ? "git_stage_file" : "git_unstage_file";
     setFileAction({ path: filePath, action });
     try {
       await invoke<void>(command, { path: repoPath, filePath });
@@ -2579,6 +2582,21 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
     setFileAction({ path: "*", action });
     try {
       for (const filePath of filePaths) await invoke<void>(command, { path: repoPath, filePath });
+    } catch (reason) {
+      onError(String(reason));
+    } finally {
+      setFileAction(null);
+      await refresh();
+    }
+  };
+
+  /** Discards unstaged worktree changes for the target; the single-file row keeps its old command. */
+  const runDiscard = async (target: DiscardTarget) => {
+    if (!repoPath || !repoInfo || fileAction || target.paths.length === 0) return;
+    setFileAction({ path: target.single ? target.paths[0] : "*", action: "discard" });
+    try {
+      if (target.single) await invoke<void>("git_discard_worktree_file", { path: repoPath, filePath: target.paths[0] });
+      else await invoke<void>("git_discard_worktree_files", { path: repoPath, filePaths: target.paths });
     } catch (reason) {
       onError(String(reason));
     } finally {
@@ -2626,7 +2644,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
       <button className={`change-action ${staged ? "unstage" : "stage"}`} aria-label={`${staged ? "Unstage" : "Stage"} ${change.path}`} title={`${staged ? "Unstage" : "Stage"} change`} disabled={Boolean(fileAction)} onClick={() => void runFileAction(staged ? "unstage" : "stage", change.path)} type="button">
         <span aria-hidden="true">{fileAction?.path === change.path && fileAction.action === (staged ? "unstage" : "stage") ? "…" : staged ? "−" : "+"}</span>
       </button>
-      {!staged && <button className="change-action discard" aria-label={`Discard working tree changes to ${change.path}`} title="Discard working tree changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget(change.path)} type="button"><span aria-hidden="true">↶</span></button>}
+      {!staged && <button className="change-action discard" aria-label={`Discard working tree changes to ${change.path}`} title="Discard working tree changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: change.path, paths: [change.path], single: true })} type="button"><span aria-hidden="true">↶</span></button>}
     </div>
   </div>;
 
@@ -2644,6 +2662,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
         </button>
         <div className="change-dir-actions">
           <button className={`change-action ${staged ? "unstage" : "stage"}`} type="button" aria-label={`${verb} all changes in ${node.path}`} title={`${verb} all changes in this folder`} disabled={Boolean(fileAction)} onClick={() => void runFolderAction(staged ? "unstage" : "stage", node.files.map((file) => file.path))}><span aria-hidden="true">{staged ? "−" : "+"}</span></button>
+          {!staged && <button className="change-action discard" type="button" aria-label={`Discard all changes in ${node.path}`} title="Discard all changes in this folder" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: node.path, paths: node.files.map((file) => file.path), single: false })}><span aria-hidden="true">↶</span></button>}
         </div>
       </div>
       {open && renderTree(node.children, staged, depth + 1)}
@@ -2684,7 +2703,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
       {statusLoaded && <MergeConflicts repoPath={repoPath} merging={repoInfo.state === "merge in progress"} conflicts={conflictedPaths} onChanged={onBranchChanged} onError={onError} onOpenFile={(relativePath) => onOpenFile(repoInfo.root, relativePath)} />}
       <div className="git-cards">
         {statusLoaded && stagedChanges.length > 0 && <GitCard label="Staged changes" title="Staged Changes" count={stagedChanges.length} action={<button className="change-action unstage" type="button" aria-label="Unstage all changes" title="Unstage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("unstage", stagedChanges.map((change) => change.path))}><span aria-hidden="true">−</span></button>}>{renderChangeGroup(stagedChanges, true)}</GitCard>}
-        {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}
+        {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<><button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button><button className="change-action discard" type="button" aria-label="Discard all changes" title="Discard all changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: "All changes", paths: unstagedChanges.map((change) => change.path), single: false })}><span aria-hidden="true">↶</span></button></>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}
         <OutgoingCommits repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
       </div>
       <HistorySection repoPath={repoPath} repoKey={expansionKey} branch={repoInfo.branch} refreshKey={syncNonce + refreshNonce} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
@@ -2692,8 +2711,9 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
         <div className="git-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDiscardTarget(null); }}>
           <section className="git-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-title" aria-describedby="discard-description">
             <div className="git-confirm-heading"><span aria-hidden="true">↶</span><div><h2 id="discard-title">Discard working tree changes?</h2><p id="discard-description">This permanently removes the unstaged version. Staged content is kept.</p></div></div>
-            <code className="git-confirm-path" title={discardTarget}>{discardTarget}</code>
-            <footer><button type="button" onClick={() => setDiscardTarget(null)}>Cancel</button><button className="git-confirm-danger" type="button" disabled={Boolean(fileAction)} onClick={() => { const path = discardTarget; setDiscardTarget(null); void runFileAction("discard", path); }}>Discard changes</button></footer>
+            <code className="git-confirm-path" title={discardTarget.label}>{discardTarget.label}</code>
+            {!discardTarget.single && <p className="git-confirm-count">{discardTarget.paths.length} {discardTarget.paths.length === 1 ? "file" : "files"}</p>}
+            <footer><button type="button" onClick={() => setDiscardTarget(null)}>Cancel</button><button className="git-confirm-danger" type="button" disabled={Boolean(fileAction)} onClick={() => { const target = discardTarget; setDiscardTarget(null); void runDiscard(target); }}>Discard changes</button></footer>
           </section>
         </div>,
         document.body,

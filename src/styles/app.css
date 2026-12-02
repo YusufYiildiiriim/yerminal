@@ -238,6 +238,7 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .git-confirm-heading h2 { margin: 1px 0 5px; color: #e8e5ec; font-size: var(--fs-sm); }
 .git-confirm-heading p { margin: 0; color: #9698a2; font-size: var(--fs-xs); line-height: 1.5; }
 .git-confirm-path { max-width: 100%; overflow: hidden; padding: 8px; border: 1px solid #303139; border-radius: 5px; background: #111216; color: #c9c7d1; font: var(--fs-xs) var(--font-mono-ui); text-overflow: ellipsis; white-space: nowrap; }
+.git-confirm-count { margin: 6px 0 0; color: #8d8b97; font-size: var(--fs-xs); }
 .git-confirm-dialog footer { display: flex; justify-content: flex-end; gap: 7px; }
 .git-confirm-dialog footer button { min-height: 29px; padding: 0 10px; border: 1px solid #393a42; border-radius: 5px; background: #23242a; color: #c8c9d0; font-size: var(--fs-xs); }
 .git-confirm-dialog footer .git-confirm-danger { border-color: #71444c; background: #432d33; color: #ffd9dd; }
