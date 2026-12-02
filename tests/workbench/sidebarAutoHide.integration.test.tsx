@@ -143,4 +143,62 @@ describe("workspace panel auto-hide", () => {
     act(() => outside.focus());
     expect(isCollapsed()).toBe(true);
   });
+
+  it("stays open for presses on a menu opened from the panel", async () => {
+    const user = userEvent.setup();
+    await openAutoHidePanel(user);
+    await user.click(screen.getByRole("button", { name: "Workspace actions" }));
+    const [menuItem] = screen.getAllByRole("menuitem");
+    press(menuItem);
+    expect(isCollapsed()).toBe(false);
+  });
+
+  it("stays open for presses on the backdrop of a modal opened from the sidebar", async () => {
+    const user = userEvent.setup();
+    await openAutoHidePanel(user);
+    await user.click(screen.getByRole("button", { name: /help & settings/i }));
+    const backdrop = document.querySelector<HTMLElement>(".settings-overlay");
+    if (!backdrop) throw new Error("settings dialog not rendered");
+    press(backdrop);
+    expect(isCollapsed()).toBe(false);
+  });
+
+  it("collapses when the window loses focus after a press inside the panel", async () => {
+    const user = userEvent.setup();
+    await openAutoHidePanel(user);
+    press(panelContent());
+    expect(isCollapsed()).toBe(false);
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(isCollapsed()).toBe(true);
+  });
+
+  it("keeps the panel open after a press inside when focus moves outside without a click (typing and selection)", async () => {
+    const user = userEvent.setup();
+    await openAutoHidePanel(user);
+    const outside = document.createElement("input");
+    outside.setAttribute("data-test-outside", "");
+    document.body.appendChild(outside);
+    act(() => railItem().focus());
+    press(railItem());
+    act(() => outside.focus());
+    expect(isCollapsed()).toBe(false);
+    press(outsideArea());
+    expect(isCollapsed()).toBe(true);
+  });
+
+  it("keydown only clears the inside-press flag, so a later keyboard focus move outside collapses", async () => {
+    const user = userEvent.setup();
+    await openAutoHidePanel(user);
+    const outside = document.createElement("input");
+    outside.setAttribute("data-test-outside", "");
+    document.body.appendChild(outside);
+    act(() => railItem().focus());
+    press(railItem());
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(isCollapsed()).toBe(false);
+    act(() => outside.focus());
+    expect(isCollapsed()).toBe(true);
+  });
 });
