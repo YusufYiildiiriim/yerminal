@@ -684,7 +684,10 @@ function App() {
           ? ({ ...tab, status: "ready", content: diff, savedContent: diff, diffVersions: versions, sourceLabel: request.sourceLabel ?? "Commit changes", sourceCommitId: request.sourceCommitId, snapshot: request.snapshot ?? null, saveError: null })
           : ({ ...tab, status: "ready", content: diff, savedContent: diff, diffVersions: versions, sourceLabel: request.diffStaged ? "Index snapshot" : "Working tree snapshot", sourceCommitId: null, snapshot: null, saveError: null }));
       } catch (reason) {
-        updateTab((tab) => ({ ...tab, status: "error", error: String(reason) }));
+        // The backend reports an oversized patch as a raw "too large" error; show the same state as the length check.
+        const message = String(reason);
+        const error = message.toLowerCase().includes("too large") ? "This diff exceeds the 1 MiB preview limit." : message;
+        updateTab((tab) => ({ ...tab, status: "error", error }));
       }
       return;
     }
