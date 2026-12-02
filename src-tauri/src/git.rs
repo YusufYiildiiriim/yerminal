@@ -513,10 +513,6 @@ pub fn commit_staged(path: &str, message: &str) -> Result<String, String> {
     if repo.state() != RepositoryState::Clean && !merging {
         return Err("Finish the current Git operation before committing".to_owned());
     }
-    if !merging && !status(path)?.iter().any(|change| change.staged) {
-        return Err("There are no staged changes to commit".to_owned());
-    }
-
     let mut index = repo
         .index()
         .map_err(|error| format!("Could not open Git index: {error}"))?;
@@ -542,12 +538,13 @@ pub fn commit_staged(path: &str, message: &str) -> Result<String, String> {
         }
         Err(error) => return Err(format!("Could not read HEAD: {error}")),
     };
-    if !merging
-        && parent
-            .as_ref()
-            .and_then(|commit| commit.tree().ok())
-            .is_some_and(|parent_tree| parent_tree.id() == tree_id)
-    {
+    // Nothing staged: the index equals HEAD's tree or, on an unborn branch, the index is empty.
+    // A merge concludes even without staged changes, so it is not checked.
+    let nothing_staged = match parent.as_ref() {
+        Some(commit) => commit.tree().is_ok_and(|tree| tree.id() == tree_id),
+        None => index.is_empty(),
+    };
+    if !merging && nothing_staged {
         return Err("There are no staged changes to commit".to_owned());
     }
     let signature = repo.signature().map_err(|error| {
