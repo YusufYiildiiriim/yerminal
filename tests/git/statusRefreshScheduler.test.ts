@@ -126,6 +126,59 @@ describe("status refresh scheduler", () => {
     scheduler.dispose();
   });
 
+  it("ignores a busy rejection that arrives after the request timed out", async () => {
+    const { scheduler, read, pending, failed } = setup();
+
+    scheduler.requestNow();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(failed).toEqual([STATUS_TIMEOUT_MESSAGE]);
+
+    scheduler.requestNow();
+    expect(read).toHaveBeenCalledTimes(2);
+    pending[1].reject("Git is busy, try again");
+    await settle();
+    pending[0].reject("Git is busy, try again");
+    await settle();
+
+    expect(failed).toEqual([STATUS_TIMEOUT_MESSAGE, "Git is busy, try again"]);
+    scheduler.dispose();
+  });
+
+  it("reports a busy rejection of the latest request as a status error", async () => {
+    const { scheduler, pending, failed } = setup();
+
+    scheduler.requestNow();
+    pending[0].reject("Git is busy, try again");
+    await settle();
+    expect(failed).toEqual(["Git is busy, try again"]);
+    scheduler.dispose();
+  });
+
+  it("fires within the max wait when requests never go quiet", async () => {
+    const { scheduler, read } = setup();
+
+    for (let i = 0; i < 10; i += 1) {
+      scheduler.request();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(read).toHaveBeenCalledTimes(1);
+    scheduler.dispose();
+  });
+
+  it("reports the timeout kind so the caller can skip the toast", async () => {
+    const kinds: string[] = [];
+    const scheduler = createStatusRefreshScheduler<string>({
+      read: () => new Promise<string>(() => {}),
+      apply: () => {},
+      fail: (_message, kind) => { kinds.push(kind); },
+    });
+
+    scheduler.requestNow();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(kinds).toEqual(["timeout"]);
+    scheduler.dispose();
+  });
+
   it("drops pending work after dispose", async () => {
     const { scheduler, read, applied } = setup();
 

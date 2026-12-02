@@ -122,9 +122,33 @@ describe("Git Changes status refresh pipeline", () => {
     setup();
     await openGitChanges(user);
 
-    emitFsChanged(["C:\\repo-other\\a.ts", `${root}\\.git\\objects\\ab\\cdef`, `${root}\\.git\\refs\\heads\\main`]);
+    emitFsChanged(["C:\\repo-other\\a.ts", `${root}\\.git\\objects\\ab\\cdef`, `${root}\\.git\\packed-refs`]);
     await passTime(1000);
     expect(callsOf("git_status")).toBe(1);
+  });
+
+  it("refreshes after a .git/refs/heads change, including nested branch names, and re-reads history dependents", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setup();
+    await openGitChanges(user);
+    const remoteBefore = callsOf("git_remote_state");
+
+    emitFsChanged([`${root}\\.git\\refs\\heads\\feature\\login`]);
+    await passTime(250);
+    expect(callsOf("git_status")).toBe(2);
+    expect(callsOf("git_remote_state")).toBeGreaterThan(remoteBefore);
+  });
+
+  it("keeps refreshing while watcher events never go quiet (max wait)", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setup();
+    await openGitChanges(user);
+
+    for (let i = 0; i < 10; i += 1) {
+      emitFsChanged([`${root}\\src\\busy.ts`]);
+      await passTime(100);
+    }
+    expect(callsOf("git_status")).toBeGreaterThanOrEqual(2);
   });
 
   it("coalesces a burst of watcher events into one git_status call", async () => {
@@ -175,6 +199,7 @@ describe("Git Changes status refresh pipeline", () => {
     expect(callsOf("git_status")).toBe(2);
     await passTime(15000);
     expect(screen.getByTitle("Git status is taking too long")).toBeTruthy();
+    expect(screen.queryByText("Git status is taking too long")).toBeNull();
 
     state.hangStatus = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
