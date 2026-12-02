@@ -2568,7 +2568,10 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
   const liveRef = useRef<RepositoryInfo | null>(null);
   const propInfoRef = useRef(repoInfo);
   propInfoRef.current = repoInfo;
-  useEffect(() => { liveRef.current = null; setLiveInfo(null); }, [repoInfo.branch, repoInfo.state]);
+  /** Counts branch reads; a read that started before a repo change, a parent re-read, or unmount is stale. */
+  const branchReadSeqRef = useRef(0);
+  useEffect(() => { liveRef.current = null; setLiveInfo(null); branchReadSeqRef.current++; }, [repoInfo.branch, repoInfo.state]);
+  useEffect(() => () => { branchReadSeqRef.current++; }, [repoPath]);
   const current = liveInfo ?? repoInfo;
   /**
    * Bumps the remote, outgoing, and history reads once per distinct branch/state. A branch or ref event passes
@@ -2582,9 +2585,11 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
     setSyncNonce((value) => value + 1);
   }, []);
   const refreshOwnBranch = useCallback(() => {
+    const sequence = ++branchReadSeqRef.current;
     void invoke<RepositoryInfo>("git_repository_info", { path: repoPath })
       .then((info) => {
-        if (!info?.root) return;
+        // Only the latest branch read may write; an older read that resolves last is dropped.
+        if (sequence !== branchReadSeqRef.current || !info?.root) return;
         liveRef.current = info;
         setLiveInfo(info);
         syncDependents(info, true);
