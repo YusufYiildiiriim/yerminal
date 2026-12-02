@@ -10,4 +10,9 @@ describe("workspace sidebar Panel limits", () => {
     expect(app).toContain("maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)}");
     expect(app).not.toContain("minSize={20} maxSize={38}");
   });
+
+  it("uses the workspace width for the collapsed size too, and measures it before first paint", () => {
+    expect(app).toContain("collapsedSize={5000 / Math.max(920, workspaceWidth)}");
+    expect(app).toMatch(/useLayoutEffect\(\(\) => \{\s*const body = shellBodyRef\.current/);
+  });
 });

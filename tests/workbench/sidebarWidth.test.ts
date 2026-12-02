@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, clampSidebarWidth, sidebarLimitPercent, workspaceWidthPx } from "../../src/features/workspace/sidebarWidth";
+import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, clampSidebarWidth, preservedSidebarPercent, sidebarLimitPercent, workspaceWidthPx } from "../../src/features/workspace/sidebarWidth";
+
+describe("sidebar keeps its px width when the workspace width changes", () => {
+  it("keeps the same px when the dock opens and the workspace shrinks", () => {
+    const percent = preservedSidebarPercent(400, 1020);
+    expect(percent * 1020 / 100).toBeCloseTo(400, 6);
+  });
+
+  it("returns to the same px when the dock closes and the workspace grows again", () => {
+    const shrunk = preservedSidebarPercent(400, 1020);
+    const grown = preservedSidebarPercent(400, 1400);
+    expect(grown * 1400 / 100).toBeCloseTo(400, 6);
+    expect(grown).toBeLessThan(shrunk);
+  });
+
+  it("clamps the remembered px to the minimum and maximum", () => {
+    expect(preservedSidebarPercent(200, 1020) * 1020 / 100).toBeCloseTo(SIDEBAR_MIN_PX, 6);
+    expect(preservedSidebarPercent(900, 1020) * 1020 / 100).toBeCloseTo(SIDEBAR_MAX_PX, 6);
+  });
+
+  it("falls back to the minimum for a non-finite remembered width", () => {
+    expect(preservedSidebarPercent(Number.NaN, 1020) * 1020 / 100).toBeCloseTo(SIDEBAR_MIN_PX, 6);
+  });
+});
 
 describe("sidebar limits when the right app dock takes space", () => {
   it("gives the workspace the shell width minus the open dock", () => {
