@@ -2279,6 +2279,34 @@ mod tests {
     }
 
     #[test]
+    fn diff_of_untracked_file_over_the_preview_limit_is_too_large() {
+        let (dir, path) = init_repo();
+        add_bytes(
+            dir.path(),
+            "big.txt",
+            "a".repeat(crate::workspace_fs::MAX_PREVIEW_BYTES as usize + 1).as_bytes(),
+        );
+
+        let error = diff(&path, "big.txt", false).unwrap_err();
+        assert!(error.contains("too large to preview"), "{error}");
+    }
+
+    #[test]
+    fn commit_file_diff_over_the_preview_limit_is_too_large() {
+        let (dir, path) = init_repo();
+        add_bytes(
+            dir.path(),
+            "big.txt",
+            "a".repeat(crate::workspace_fs::MAX_PREVIEW_BYTES as usize + 1).as_bytes(),
+        );
+        stage_file(&path, "big.txt").expect("stage big");
+        let commit_id = commit_staged(&path, "add big file").expect("commit");
+
+        let error = commit_file_diff(&path, &commit_id, "big.txt").unwrap_err();
+        assert!(error.contains("too large to preview"), "{error}");
+    }
+
+    #[test]
     fn diff_unstaged_shows_added_and_removed_lines() {
         let (dir, path) = init_repo();
         add_file(dir.path(), "code.txt", "one\ntwo\nthree\n");
