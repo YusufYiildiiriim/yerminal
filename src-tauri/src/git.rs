@@ -199,6 +199,30 @@ fn push_patch_line(output: &mut String, line: &git2::DiffLine<'_>) {
     output.push_str(&String::from_utf8_lossy(line.content()));
 }
 
+/// Same limit as file previews: a patch that would exceed it is not built past it.
+const MAX_PATCH_BYTES: usize = crate::workspace_fs::MAX_PREVIEW_BYTES as usize;
+
+/// Prints a patch, stopping as soon as it would exceed `MAX_PATCH_BYTES`.
+/// The error text contains "too large to preview", which the UI already treats as a size limit.
+fn print_patch(diff: &git2::Diff<'_>, what: &str) -> Result<String, String> {
+    let mut output = String::new();
+    let mut too_large = false;
+    let printed = diff.print(DiffFormat::Patch, |_, _, line| {
+        // One byte for the origin marker; the cap is checked before the line is added.
+        if output.len() + line.content().len() + 1 > MAX_PATCH_BYTES {
+            too_large = true;
+            return false;
+        }
+        push_patch_line(&mut output, &line);
+        true
+    });
+    if too_large {
+        return Err("Diff is too large to preview (maximum 1 MiB)".to_owned());
+    }
+    printed.map_err(|error| format!("Could not read {what}: {error}"))?;
+    Ok(output)
+}
+
 pub fn diff(path: &str, file_path: &str, staged: bool) -> Result<String, String> {
     if file_path.is_empty()
         || Path::new(file_path).is_absolute()
@@ -221,13 +245,7 @@ pub fn diff(path: &str, file_path: &str, staged: bool) -> Result<String, String>
         repo.diff_index_to_workdir(None, Some(&mut options))
     }
     .map_err(|error| format!("Could not create diff: {error}"))?;
-    let mut output = String::new();
-    diff.print(DiffFormat::Patch, |_, _, line| {
-        push_patch_line(&mut output, &line);
-        true
-    })
-    .map_err(|error| format!("Could not read diff: {error}"))?;
-    Ok(output)
+    print_patch(&diff, "diff")
 }
 
 fn validated_worktree_path(repo: &Repository, file_path: &str) -> Result<PathBuf, String> {
@@ -720,13 +738,7 @@ pub fn commit_file_diff(path: &str, commit_id: &str, file_path: &str) -> Result<
     let repo = open_repository(path)?;
     let commit = find_commit(&repo, commit_id)?;
     let diff = commit_diff(&repo, &commit, Some(file_path))?;
-    let mut output = String::new();
-    diff.print(DiffFormat::Patch, |_, _, line| {
-        push_patch_line(&mut output, &line);
-        true
-    })
-    .map_err(|error| format!("Could not read commit diff: {error}"))?;
-    Ok(output)
+    print_patch(&diff, "commit diff")
 }
 
 pub fn commit_file_content(
