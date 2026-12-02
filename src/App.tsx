@@ -40,7 +40,7 @@ import { ReleaseNotesDialog } from "./features/releaseNotes/ReleaseNotesDialog";
 import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
 import { applyInterfaceSize, normalizeInterfaceSize } from "./features/settings/interfaceSize";
 import { WorkspaceViewLayout } from "./features/workspace/WorkspaceViewLayout";
-import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, sidebarLimitPercent } from "./features/workspace/sidebarWidth";
+import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, sidebarLimitPercent, workspaceWidthPx } from "./features/workspace/sidebarWidth";
 import { FolderContextMenu, type FolderContextMenuAction, type FolderContextMenuTarget } from "./features/explorer/FolderContextMenu";
 import { useTerminalGroupDrag } from "./features/terminal/useTerminalGroupDrag";
 import { appendTerminalToLayout, closeTerminalGroup as closeTerminalGroupState, createInitialTerminalGroups, createTerminalGroup, moveTerminalBetweenGroups, openFolderInNewTerminal, removeTerminalFromGroups, renameTerminalGroup as renameTerminalGroupState, selectTerminalGroup as selectTerminalGroupState, type TerminalGroup } from "./features/terminal/terminalWorkspaceActions";
@@ -369,6 +369,24 @@ function App() {
     const onResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
+  }, []);
+  // The sidebar's px limits are percents of the workspace, and the open app dock takes part of the shell. Measure the
+  // workspace (shell minus dock) so the sidebar minimum stays in px when the dock opens or is resized.
+  const shellBodyRef = useRef<HTMLDivElement>(null);
+  const [workspaceWidth, setWorkspaceWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const body = shellBodyRef.current;
+    const workspace = body?.querySelector<HTMLElement>(":scope > .workspace");
+    if (!body || !workspace || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const dock = body.querySelector<HTMLElement>(":scope > .app-panel");
+      setWorkspaceWidth(workspaceWidthPx(body.getBoundingClientRect().width, dock?.getBoundingClientRect().width ?? 0));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    observer.observe(workspace);
+    measure();
+    return () => observer.disconnect();
   }, []);
   const [activeMainView, setActiveMainView] = useState<"code" | "terminals">("terminals");
   const [terminalLayoutMode, setTerminalLayoutMode] = useState<TerminalLayoutMode>("tiled");
@@ -1757,9 +1775,9 @@ function App() {
     <main className="app-shell" data-theme={settings.theme} style={{ "--editor-font-family": settings.editorFontFamily, "--editor-font-size": settings.editorFontSize + "px", "--terminal-font-family": settings.terminalFontFamily, "--terminal-font-size": settings.terminalFontSize + "px" } as CSSProperties}>
       <WindowTitleBar breadcrumb={titlebarBreadcrumb} appsOpen={appPanelOpen} onToggleApps={() => setAppPanel(!appPanelOpen)} />
 
-      <div className="shell-body">
+      <div className="shell-body" ref={shellBodyRef}>
       <PanelGroup direction="horizontal" className="workspace">
-        <Panel ref={toolsPanelRef} defaultSize={25} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, viewportWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, viewportWidth)} collapsible collapsedSize={5000 / Math.max(920, viewportWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onBlurCapture={(event) => {
+        <Panel ref={toolsPanelRef} defaultSize={25} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, workspaceWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)} collapsible collapsedSize={5000 / Math.max(920, viewportWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onBlurCapture={(event) => {
           if (!toolPanelAutoHide || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
           toolsPanelRef.current?.collapse();
           setToolsPanelCollapsed(true);

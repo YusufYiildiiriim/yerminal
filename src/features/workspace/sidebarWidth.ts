@@ -8,6 +8,15 @@ export function clampSidebarWidth(px: number): number {
   return Math.min(SIDEBAR_MAX_PX, Math.max(SIDEBAR_MIN_PX, px));
 }
 
+/**
+ * Width the workspace (sidebar plus terminals) has once the right app dock takes its share of the shell.
+ * The sidebar's px limits are percents of this width, so a dock that opens shrinks the workspace, not the sidebar below its minimum.
+ */
+export function workspaceWidthPx(shellWidth: number, dockWidth: number): number {
+  const dock = Number.isFinite(dockWidth) ? Math.max(0, dockWidth) : 0;
+  return Math.max(1, shellWidth - dock);
+}
+
 /** Converts a px width to the percent the resizable panel group expects, for a window of the given width. */
 export function sidebarLimitPercent(px: number, viewportWidth: number): number {
   return Math.min(100, (px * 100) / Math.max(1, viewportWidth));
