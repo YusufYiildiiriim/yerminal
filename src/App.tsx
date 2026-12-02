@@ -22,6 +22,8 @@ import type { CommitFileChange, CommitInfo } from "./features/git/gitTypes";
 import { TerminalResourceGraph } from "./features/terminal/TerminalResourceGraph";
 import { AgentUsagePanel } from "./features/agent-usage/AgentUsagePanel";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
+import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
+import { choiceOutcome, hostedAppCount, planWindowClose, type CloseChoice } from "./features/app-panel/closeApps";
 import "./features/app-panel/app-panel.css";
 import { readDockPrefs, writeDockPrefs } from "./features/app-panel/dockPrefs";
 import { PaneRenameInput, TerminalPaneMenu } from "./features/terminal/TerminalPaneMenu";
@@ -430,6 +432,7 @@ function App() {
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
   // Open while the folder and group prompt is up (defaults switch off); resolved by the prompt's confirm or cancel.
   const [terminalOpenPrompt, setTerminalOpenPrompt] = useState<{ ask: TerminalOpenAsk; folder: string | null; groupId: string | null } | null>(null);
+  const [closePrompt, setClosePrompt] = useState<{ text: string; answer: (choice: CloseChoice) => void } | null>(null);
   const terminalOpenResolveRef = useRef<((choice: TerminalOpenChoice | null) => void) | null>(null);
   const lastTerminalGroupRef = useRef<string | null>(null);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>("appearance");
@@ -808,18 +811,21 @@ function App() {
             .filter((tab) => tab.isSaving || isEditorTabUnsaved(tab))
             .map((tab) => tab.name))];
           const runningTerminalCount = terminalsRef.current.filter((terminal) => !terminal.exited).length;
-          if (unsavedNames.length === 0 && runningTerminalCount === 0) return;
+          // One flow: terminals, unsaved files and hosted apps are asked about together.
+          const plan = planWindowClose({ unsavedNames, runningTerminals: runningTerminalCount, hostedApps: await hostedAppCount() });
+          if (plan.kind === "none") return;
           event.preventDefault();
-          const unsavedMessage = unsavedNames.length > 0 ? `Discard unsaved changes to ${unsavedNames.join(", ")}` : "";
-          const terminalMessage = runningTerminalCount > 0
-            ? `stop ${runningTerminalCount} running terminal session${runningTerminalCount === 1 ? "" : "s"}`
-            : "";
-          const prompt = unsavedMessage && terminalMessage
-            ? `${unsavedMessage} and ${terminalMessage} before closing Yerminal?`
-            : unsavedMessage
-              ? `${unsavedMessage} and close Yerminal?`
-              : `${terminalMessage[0].toLocaleUpperCase()}${terminalMessage.slice(1)} and close Yerminal?`;
-          if (await window.confirm(prompt)) await appWindow.destroy();
+          if (plan.kind === "plain") {
+            if (await window.confirm(plan.text)) await appWindow.destroy();
+            return;
+          }
+          const choice = await new Promise<CloseChoice>((resolve) => setClosePrompt({ text: plan.text, answer: resolve }));
+          setClosePrompt(null);
+          const outcome = choiceOutcome(choice);
+          if (!outcome.quit) return;
+          // Keep apps open: destroying the window releases them to the desktop (the Destroyed handler).
+          if (outcome.closeHosted) await invoke("app_panel_close_all").catch(() => undefined);
+          await appWindow.destroy();
         });
         if (cancelled) stop();
         else unlisten = stop;
@@ -1840,6 +1846,7 @@ function App() {
         }}
       />}
       {terminalOpenPrompt && <TerminalOpenDialog ask={terminalOpenPrompt.ask} folders={folderChoices(activeTerminalWorkspace?.rootPath ?? "", activeTerminalWorkspace?.folderPaths ?? [], readRecentTerminalFolders())} initialFolder={terminalOpenPrompt.folder ?? activeTerminalWorkspace?.rootPath ?? null} groups={activeTerminalWorkspace?.groups ?? []} activeGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} fixedGroupId={terminalOpenPrompt.groupId} automaticNameFor={(groupId) => groupId === null ? automaticTerminalName([]) : automaticTerminalName(activeTerminalWorkspace?.groups.find((group) => group.id === groupId)?.terminalIds ?? [])} onBrowse={browseTerminalFolder} onConfirm={finishTerminalOpenPrompt} onCancel={() => finishTerminalOpenPrompt(null)} />}
+      {closePrompt && <CloseAppsDialog text={closePrompt.text} onChoose={closePrompt.answer} />}
       {releaseNotesOpen && <ReleaseNotesDialog onClose={() => setReleaseNotesOpen(false)} />}
       {settingsOpen && <SettingsDialog initialSection={settingsInitialSection} settings={settings} shortcuts={HELP_SHORTCUTS} onSettingsChange={setSettings} onClose={closeSettings} />}
       {toast && <div className={`app-toast app-toast--${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"} aria-live={toast.kind === "error" ? "assertive" : "polite"} aria-atomic="true"><span>{toast.message}</span><button aria-label="Dismiss notification" onClick={dismissToast} type="button">×</button></div>}

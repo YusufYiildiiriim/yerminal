@@ -431,6 +431,7 @@ pub fn run() {
             app_panel_apps::app_panel_app_remove,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
+            app_panel::app_panel_close_all,
             app_panel::app_panel_activate,
             app_panel::app_panel_set_visible,
             app_panel::app_panel_set_mode,

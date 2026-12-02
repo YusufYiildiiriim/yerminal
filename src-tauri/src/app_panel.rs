@@ -1188,6 +1188,12 @@ pub fn app_panel_close(app: tauri::AppHandle, id: String, rect: DockRect) -> Res
     imp::close(&app, &id, rect)
 }
 
+/// "Close apps" choice when yerminal is closed: closes every hosted window (the browsers stay open).
+#[tauri::command(async)]
+pub fn app_panel_close_all() -> Result<PanelState, String> {
+    Ok(imp::close_all())
+}
+
 /// Switches a tab between locked (fills the dock box) and free (moved and resized by the user,
 /// kept inside the dock box). The choice is remembered for the app.
 #[tauri::command(async)]
@@ -2226,17 +2232,7 @@ mod imp {
         let (main, scale) = main_window(app)?;
         let removed = lock_panel().registry.remove(id);
         if let Some(entry) = removed {
-            unsafe {
-                PostMessageW(hwnd_of(entry.hwnd), WM_CLOSE, 0, 0);
-            }
-            let deadline = Instant::now() + Duration::from_secs(2);
-            while Instant::now() < deadline && window_exists(entry.hwnd) {
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            if window_exists(entry.hwnd) {
-                // The page vetoed the close (e.g. an unload prompt): hand it back instead of killing anything.
-                release(&entry);
-            }
+            close_entries(std::slice::from_ref(&entry));
         }
         {
             let mut panel = lock_panel();
@@ -2244,6 +2240,32 @@ mod imp {
         }
         apply_now();
         Ok(lock_panel().registry.state())
+    }
+
+    /// "Close apps" on exit: every hosted window gets WM_CLOSE; the ones that stay open are given back.
+    pub fn close_all() -> PanelState {
+        let entries = lock_panel().registry.drain();
+        close_entries(&entries);
+        apply_now();
+        lock_panel().registry.state()
+    }
+
+    /// Posts WM_CLOSE to each window, waits once (shared limit) and hands back the ones still open
+    /// (the page vetoed the close, e.g. an unload prompt). Nothing is killed.
+    fn close_entries(entries: &[Entry]) {
+        for entry in entries {
+            unsafe {
+                PostMessageW(hwnd_of(entry.hwnd), WM_CLOSE, 0, 0);
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline && entries.iter().any(|e| window_exists(e.hwnd)) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // `release` does nothing for a window that is already gone.
+        for entry in entries {
+            release(entry);
+        }
     }
 
     #[link(name = "user32")]
@@ -2417,6 +2439,10 @@ mod imp {
 
     pub fn close(_app: &AppHandle, _id: &str, _rect: DockRect) -> Result<PanelState, String> {
         Ok(PanelState { apps: Vec::new(), active: None, free: Vec::new() })
+    }
+
+    pub fn close_all() -> PanelState {
+        PanelState { apps: Vec::new(), active: None, free: Vec::new() }
     }
 
     pub fn set_visible(_visible: bool) -> Result<(), String> {
