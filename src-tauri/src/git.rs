@@ -1885,6 +1885,71 @@ mod tests {
         let _ = dir;
     }
 
+
+    #[test]
+    fn discard_worktree_files_batches_tracked_untracked_and_keeps_staged() {
+        let (dir, path) = init_repo();
+        add_file(dir.path(), "tracked.txt", "original\n");
+        add_file(dir.path(), "staged.txt", "v1\n");
+        stage_and_commit(&path, "tracked.txt", "add tracked");
+        stage_and_commit(&path, "staged.txt", "add staged");
+        add_file(dir.path(), "tracked.txt", "changed\n");
+        add_file(dir.path(), "staged.txt", "v2\n");
+        stage_file(&path, "staged.txt").expect("stage v2");
+        add_file(dir.path(), "staged.txt", "v3\n");
+        add_file(dir.path(), "untracked.txt", "scratch\n");
+
+        discard_worktree_files(
+            &path,
+            &[
+                "tracked.txt".to_owned(),
+                "untracked.txt".to_owned(),
+                "staged.txt".to_owned(),
+                "missing.txt".to_owned(),
+            ],
+        )
+        .expect("batch discard");
+
+        assert_eq!(
+            fs::read_to_string(dir.path().join("tracked.txt")).unwrap(),
+            "original\n"
+        );
+        assert!(!dir.path().join("untracked.txt").exists());
+        // Worktree edits go back to the staged version; the staged content itself is kept.
+        assert_eq!(
+            fs::read_to_string(dir.path().join("staged.txt")).unwrap(),
+            "v2\n"
+        );
+        assert_change(&status(&path).unwrap(), "staged.txt", "modified", true, false);
+        assert_eq!(status(&path).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn discard_worktree_files_rejects_bad_paths_before_changing_anything() {
+        let (dir, path) = init_repo();
+        add_file(dir.path(), "real.txt", "original\n");
+        stage_and_commit(&path, "real.txt", "add real");
+        add_file(dir.path(), "real.txt", "changed\n");
+        add_file(dir.path(), "scratch.txt", "scratch\n");
+
+        let error = discard_worktree_files(
+            &path,
+            &[
+                "real.txt".to_owned(),
+                "scratch.txt".to_owned(),
+                absolute_fixture_path().to_owned(),
+            ],
+        )
+        .unwrap_err();
+
+        assert!(error.contains("Invalid repository-relative file path"), "{error}");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("real.txt")).unwrap(),
+            "changed\n"
+        );
+        assert!(dir.path().join("scratch.txt").exists());
+    }
+
     #[test]
     fn commit_staged_creates_history_with_message() {
         let (dir, path) = init_repo();
