@@ -91,6 +91,8 @@ function createEmptyEditorWorkspaceState(): EditorWorkspaceState {
 const WORKSPACE_STORAGE_KEY = "yerminal.workspace";
 const TERMINAL_WORKSPACES_STORAGE_KEY = "yerminal.terminal-workspaces";
 const TOOL_PANEL_AUTO_HIDE_KEY = "yerminal.tool-panel-auto-hide";
+// Popups opened from the sidebar (dialogs, menus, listboxes) count as part of it while auto-hide is on.
+const SIDEBAR_POPUP_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
 const HELP_SHORTCUTS = [
   { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
   { keys: "Ctrl/⌘ + Shift + W", label: "Close active terminal" },
@@ -361,6 +363,10 @@ function App() {
     }
   });
   const toolsPanelRef = useRef<ImperativePanelHandle>(null);
+  // The pointerdown event that React saw inside the workspace sidebar (portals included), and whether the
+  // latest pointer press or keyboard input happened inside it. Focus moves caused by a press inside stay open.
+  const sidebarPressEventRef = useRef<Event | null>(null);
+  const sidebarPointerRef = useRef(false);
   const [toolsPanelCollapsed, setToolsPanelCollapsed] = useState(false);
   const toolClickRef = useRef<{ toolId: ToolId; initiallyCollapsed: boolean } | null>(null);
   const lastToolByGroupRef = useRef<Record<ToolGroupId, ToolId>>({ workspace: "terminal", git: "changes" });
@@ -552,6 +558,30 @@ function App() {
       toolsPanelRef.current?.expand();
       setToolsPanelCollapsed(false);
     }
+  }, [toolPanelAutoHide]);
+
+  // With auto-hide on, a pointer press outside the sidebar (and outside its popups) collapses it.
+  // Runs in the bubble phase, after React has marked presses that started inside the sidebar.
+  useEffect(() => {
+    if (!toolPanelAutoHide) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const insideSidebar = sidebarPressEventRef.current === event;
+      sidebarPressEventRef.current = null;
+      sidebarPointerRef.current = insideSidebar;
+      if (insideSidebar) return;
+      if (event.target instanceof Element && event.target.closest(SIDEBAR_POPUP_SELECTOR)) return;
+      toolsPanelRef.current?.collapse();
+      setToolsPanelCollapsed(true);
+    };
+    const onKeyDown = () => {
+      sidebarPointerRef.current = false;
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
   }, [toolPanelAutoHide]);
 
   useEffect(() => {
@@ -1792,8 +1822,13 @@ function App() {
 
       <div className="shell-body" ref={shellBodyRef}>
       <PanelGroup direction="horizontal" className="workspace">
-        <Panel ref={toolsPanelRef} defaultSize={SIDEBAR_DEFAULT_PERCENT} onResize={(size) => { sidebarPercentRef.current = size; sidebarReadyRef.current = true; }} onCollapse={() => { sidebarCollapsedRef.current = true; }} onExpand={() => { sidebarCollapsedRef.current = false; }} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, workspaceWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)} collapsible collapsedSize={5000 / Math.max(920, workspaceWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onBlurCapture={(event) => {
-          if (!toolPanelAutoHide || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        <Panel ref={toolsPanelRef} defaultSize={SIDEBAR_DEFAULT_PERCENT} onResize={(size) => { sidebarPercentRef.current = size; sidebarReadyRef.current = true; }} onCollapse={() => { sidebarCollapsedRef.current = true; }} onExpand={() => { sidebarCollapsedRef.current = false; }} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, workspaceWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)} collapsible collapsedSize={5000 / Math.max(920, workspaceWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onPointerDownCapture={(event) => {
+          sidebarPressEventRef.current = event.nativeEvent;
+        }} onBlurCapture={(event) => {
+          // Focus moving to another sidebar control or popup keeps it open; so does a focus change caused by a press inside.
+          const next = event.relatedTarget as Element | null;
+          if (!toolPanelAutoHide || sidebarPointerRef.current) return;
+          if (next && (event.currentTarget.contains(next) || next.closest(SIDEBAR_POPUP_SELECTOR))) return;
           toolsPanelRef.current?.collapse();
           setToolsPanelCollapsed(true);
         }}>
