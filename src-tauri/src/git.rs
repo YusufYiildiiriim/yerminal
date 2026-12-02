@@ -1967,6 +1967,86 @@ mod tests {
     }
 
     #[test]
+    fn discard_worktree_files_changes_nothing_when_a_later_path_is_refused() {
+        let (dir, path) = init_repo();
+        add_file(dir.path(), ".gitignore", ".env\n");
+        add_file(dir.path(), "tracked.txt", "original\n");
+        add_file(dir.path(), "subdir/keep.txt", "keep\n");
+        stage_and_commit(&path, ".gitignore", "ignore env");
+        stage_and_commit(&path, "tracked.txt", "add tracked");
+        stage_and_commit(&path, "subdir/keep.txt", "add subdir");
+        add_file(dir.path(), "tracked.txt", "changed\n");
+        add_file(dir.path(), "untracked.txt", "scratch\n");
+        add_file(dir.path(), ".env", "SECRET=1\n");
+
+        let ignored = discard_worktree_files(
+            &path,
+            &["tracked.txt".to_owned(), "untracked.txt".to_owned(), ".env".to_owned()],
+        )
+        .unwrap_err();
+        assert!(ignored.contains("untracked"), "{ignored}");
+        assert_eq!(fs::read_to_string(dir.path().join("tracked.txt")).unwrap(), "changed\n");
+        assert_eq!(fs::read_to_string(dir.path().join("untracked.txt")).unwrap(), "scratch\n");
+        assert_eq!(fs::read_to_string(dir.path().join(".env")).unwrap(), "SECRET=1\n");
+
+        let directory = discard_worktree_files(
+            &path,
+            &["tracked.txt".to_owned(), "untracked.txt".to_owned(), "subdir".to_owned()],
+        )
+        .unwrap_err();
+        assert!(directory.contains("Only individual files can be discarded"), "{directory}");
+        assert_eq!(fs::read_to_string(dir.path().join("tracked.txt")).unwrap(), "changed\n");
+        assert_eq!(fs::read_to_string(dir.path().join("untracked.txt")).unwrap(), "scratch\n");
+        assert!(dir.path().join("subdir/keep.txt").exists());
+    }
+
+    #[test]
+    fn discard_worktree_files_refuses_conflicted_paths_like_single_file_discard() {
+        let (dir, path) = init_repo();
+        add_file(dir.path(), "tracked.txt", "original\n");
+        stage_and_commit(&path, "tracked.txt", "add tracked");
+        add_file(dir.path(), "tracked.txt", "changed\n");
+        add_file(dir.path(), "conflict.txt", "<<<<<<< ours\n");
+        {
+            // Stage 1 and 2 entries without stage 0 make the path conflicted.
+            let repo = git2::Repository::open(dir.path()).unwrap();
+            let blob = repo.blob(b"base\n").unwrap();
+            let mut index = repo.index().unwrap();
+            for stage in [1u16, 2u16] {
+                index
+                    .add(&IndexEntry {
+                        ctime: IndexTime::new(0, 0),
+                        mtime: IndexTime::new(0, 0),
+                        dev: 0,
+                        ino: 0,
+                        mode: 0o100644,
+                        uid: 0,
+                        gid: 0,
+                        file_size: 0,
+                        id: blob,
+                        flags: (stage << 12) | "conflict.txt".len() as u16,
+                        flags_extended: 0,
+                        path: b"conflict.txt".to_vec(),
+                    })
+                    .unwrap();
+            }
+            index.write().unwrap();
+        }
+
+        let single = discard_worktree_file(&path, "conflict.txt").unwrap_err();
+        assert!(single.contains("Only untracked files"), "{single}");
+
+        let batch = discard_worktree_files(
+            &path,
+            &["tracked.txt".to_owned(), "conflict.txt".to_owned()],
+        )
+        .unwrap_err();
+        assert_eq!(batch, single);
+        assert_eq!(fs::read_to_string(dir.path().join("tracked.txt")).unwrap(), "changed\n");
+        assert!(dir.path().join("conflict.txt").exists());
+    }
+
+    #[test]
     fn commit_staged_creates_history_with_message() {
         let (dir, path) = init_repo();
         add_file(dir.path(), "file.txt", "content\n");
