@@ -26,6 +26,11 @@ pub fn sync_roots(
     roots: Vec<String>,
 ) -> Result<(), String> {
     start_drain(app, state)?;
+    // Held for the whole sync: calls may run concurrently on the async pool, and the last call must win.
+    let mut slot = state
+        .watcher
+        .lock()
+        .map_err(|_| "Workspace watcher is unavailable".to_owned())?;
 
     let roots: Vec<PathBuf> = roots
         .iter()
@@ -42,10 +47,6 @@ pub fn sync_roots(
         }
     }
 
-    let mut slot = state
-        .watcher
-        .lock()
-        .map_err(|_| "Workspace watcher is unavailable".to_owned())?;
     *slot = watched_any.then_some(watcher);
     Ok(())
 }

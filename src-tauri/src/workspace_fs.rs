@@ -364,6 +364,9 @@ pub fn write_text_file(
         return Err("Binary file editing is unavailable".to_owned());
     }
 
+    // Saves check the expected content and then write; concurrent saves must not interleave.
+    static WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _write_guard = WRITE_LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
     let root = canonical_root(root)?;
     let file_path = write_target_path(&root, path, content, expected_content)?;
     let mut file = match fs::OpenOptions::new()

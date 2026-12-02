@@ -19,7 +19,7 @@ use terminal::{
 };
 use workspace_fs::WorkspaceEntry;
 
-#[tauri::command]
+#[tauri::command(async)]
 fn terminal_resource_usage(
     manager: State<'_, Mutex<SessionManager>>,
     monitor: State<'_, Mutex<TerminalResourceMonitor>>,
@@ -57,7 +57,7 @@ async fn agent_usage_snapshot(
     .map_err(|_| "Agent usage task failed".to_owned())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn terminal_output_snapshot(
     manager: State<'_, Mutex<SessionManager>>,
     session_id: String,
@@ -69,12 +69,12 @@ fn terminal_output_snapshot(
 }
 
 /// Used before a restored terminal starts: a missing folder is reported, not spawned.
-#[tauri::command]
+#[tauri::command(async)]
 fn check_terminal_directory(path: String) -> Result<(), String> {
     terminal::validate_terminal_directory(&path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_terminal(
     app: tauri::AppHandle,
     manager: State<'_, Mutex<SessionManager>>,
@@ -112,7 +112,7 @@ fn resize_terminal(
         .resize(&session_id, cols, rows)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn close_terminal(
     manager: State<'_, Mutex<SessionManager>>,
     session_id: String,
@@ -123,12 +123,12 @@ fn close_terminal(
         .close(&session_id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_agent_profiles(app: tauri::AppHandle) -> Result<Vec<AgentProfileInfo>, String> {
     terminal::agent_profile_list(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_agent_terminal(
     app: tauri::AppHandle,
     manager: State<'_, Mutex<SessionManager>>,
@@ -384,7 +384,7 @@ async fn git_merge_message(path: String) -> Result<String, String> {
 async fn git_resolve_conflict(path: String, file_path: String, side: String) -> Result<(), String> {
     git_write(move || git::resolve_conflict(&path, &file_path, &side)).await
 }
-#[tauri::command]
+#[tauri::command(async)]
 fn list_workspace_directory(root: String, path: String) -> Result<Vec<WorkspaceEntry>, String> {
     workspace_fs::list_directory(&root, &path)
 }
@@ -400,12 +400,12 @@ async fn search_workspace_files(
         .map_err(|error| format!("Workspace search failed: {error}"))?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_workspace_text_file(root: String, path: String) -> Result<String, String> {
     workspace_fs::read_text_file(&root, &path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn write_workspace_text_file(
     root: String,
     path: String,
@@ -415,12 +415,12 @@ fn write_workspace_text_file(
     workspace_fs::write_text_file(&root, &path, &content, &expected_content)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_workspace_directory(root: String, path: String) -> Result<(), String> {
     workspace_fs::create_directory(&root, &path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn watch_workspace_roots(
     app: tauri::AppHandle,
     roots: Vec<String>,
