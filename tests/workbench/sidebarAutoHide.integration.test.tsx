@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle, type HTMLAttributes, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +72,18 @@ function outsideArea(): HTMLElement {
   return area;
 }
 
+// Mimics a mouse press on a non-focusable element: the pointer events fire and the focused
+// control, if any, loses focus to the body (the browser moves focus to nothing).
+function press(target: HTMLElement) {
+  fireEvent.pointerDown(target);
+  fireEvent.mouseDown(target);
+  const active = document.activeElement as HTMLElement | null;
+  if (active && active !== document.body && !target.contains(active)) act(() => active.blur());
+  fireEvent.pointerUp(target);
+  fireEvent.mouseUp(target);
+  fireEvent.click(target);
+}
+
 function railItem(): HTMLButtonElement {
   const item = document.querySelector<HTMLButtonElement>(".tool-sidebar-item");
   if (!item) throw new Error("rail item not rendered");
@@ -84,6 +96,8 @@ async function openAutoHidePanel(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /automatically hide workspace panel/i }));
   expect(isCollapsed()).toBe(true);
   await user.click(railItem());
+  // A real click focuses the rail button; jsdom's click does not always do so, so focus it explicitly.
+  act(() => railItem().focus());
   expect(isCollapsed()).toBe(false);
 }
 
@@ -91,7 +105,7 @@ describe("workspace panel auto-hide", () => {
   it("stays open when a non-focusable area inside the panel is clicked", async () => {
     const user = userEvent.setup();
     await openAutoHidePanel(user);
-    await user.click(panelContent());
+    press(panelContent());
     expect(isCollapsed()).toBe(false);
   });
 
@@ -106,16 +120,16 @@ describe("workspace panel auto-hide", () => {
   it("collapses when a click lands on the terminal area outside the panel", async () => {
     const user = userEvent.setup();
     await openAutoHidePanel(user);
-    await user.click(outsideArea());
+    press(outsideArea());
     expect(isCollapsed()).toBe(true);
   });
 
   it("collapses when a non-focusable area outside the panel is clicked after a click inside it", async () => {
     const user = userEvent.setup();
     await openAutoHidePanel(user);
-    await user.click(panelContent());
+    press(panelContent());
     expect(isCollapsed()).toBe(false);
-    await user.click(outsideArea());
+    press(outsideArea());
     expect(isCollapsed()).toBe(true);
   });
 
