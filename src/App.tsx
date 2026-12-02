@@ -2559,31 +2559,48 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
 
   /** Last applied branch/state; the remote, outgoing and history reads re-run only when it changes (or a commit forces it). */
   const headSignatureRef = useRef<string | null>(null);
+  /** Set by a commit: its dependents re-read even when the branch is unchanged. */
   const forceDependentsRef = useRef(false);
-  // A branch or ref change re-reads only this repository (below), not every card through the parent's refreshNonce.
-  // The parent's value is dropped whenever the parent re-reads, so the card never keeps a stale branch.
+  // A branch or ref change re-reads only this repository, not every card through the parent's refreshNonce.
+  // The live value lives in a ref too, so the status and the branch read can finish in either order without
+  // one of them comparing against a stale branch.
   const [liveInfo, setLiveInfo] = useState<RepositoryInfo | null>(null);
-  useEffect(() => { setLiveInfo(null); }, [repoInfo.branch, repoInfo.state]);
+  const liveRef = useRef<RepositoryInfo | null>(null);
+  const propInfoRef = useRef(repoInfo);
+  propInfoRef.current = repoInfo;
+  useEffect(() => { liveRef.current = null; setLiveInfo(null); }, [repoInfo.branch, repoInfo.state]);
   const current = liveInfo ?? repoInfo;
-  const branchStateRef = useRef({ branch: current.branch, state: current.state });
-  branchStateRef.current = { branch: current.branch, state: current.state };
+  /**
+   * Bumps the remote, outgoing, and history reads once per distinct branch/state. A branch or ref event passes
+   * force: a commit moves the branch tip without changing its name, so its dependents must re-read even then.
+   * Either read may call this, in any order, and a second call with the same state does nothing.
+   */
+  const syncDependents = useCallback((info: RepositoryInfo, force = false) => {
+    const signature = `${info.branch}\u0000${info.state}`;
+    if (!force && signature === headSignatureRef.current) return;
+    headSignatureRef.current = signature;
+    setSyncNonce((value) => value + 1);
+  }, []);
   const refreshOwnBranch = useCallback(() => {
-    forceDependentsRef.current = true;
     void invoke<RepositoryInfo>("git_repository_info", { path: repoPath })
-      .then((info) => { if (info?.root) setLiveInfo(info); })
+      .then((info) => {
+        if (!info?.root) return;
+        liveRef.current = info;
+        setLiveInfo(info);
+        syncDependents(info, true);
+      })
       .catch(() => {});
-  }, [repoPath]);
+  }, [repoPath, syncDependents]);
   const applyStatus = useCallback((next: FileChange[]) => {
     setChanges(next);
     setStatusError(null);
     setStatusLoaded(true);
-    const signature = `${branchStateRef.current.branch}\u0000${branchStateRef.current.state}`;
-    if (forceDependentsRef.current || signature !== headSignatureRef.current) {
-      headSignatureRef.current = signature;
+    if (forceDependentsRef.current) {
       forceDependentsRef.current = false;
-      setSyncNonce((value) => value + 1);
+      headSignatureRef.current = null;
     }
-  }, []);
+    syncDependents(liveRef.current ?? propInfoRef.current);
+  }, [syncDependents]);
   const failStatus = useCallback((message: string, kind: StatusFailKind) => {
     setChanges([]);
     setStatusError(message);
