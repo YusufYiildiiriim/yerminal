@@ -402,56 +402,77 @@ pub fn discard_worktree_file(path: &str, file_path: &str) -> Result<(), String> 
 }
 
 /// Discards unstaged worktree changes for many paths in one repository open.
-/// Every path is validated before the first change, so a bad path leaves the
-/// worktree untouched.
+/// Phase 1 checks every path and builds a plan; phase 2 applies it. A refused
+/// path therefore leaves the whole worktree untouched.
 pub fn discard_worktree_files(path: &str, file_paths: &[String]) -> Result<(), String> {
     let repo = open_repository(path)?;
-    let relatives = file_paths
+    let mut relatives = file_paths
         .iter()
         .map(|file_path| validated_worktree_path(&repo, file_path))
         .collect::<Result<Vec<_>, _>>()?;
-    for relative in &relatives {
-        discard_validated_worktree_path(&repo, relative)?;
+    relatives.sort();
+    relatives.dedup();
+
+    let steps = relatives
+        .iter()
+        .map(|relative| plan_discard_step(&repo, relative))
+        .collect::<Result<Vec<_>, _>>()?;
+    for step in steps.iter().flatten() {
+        apply_discard_step(&repo, step)?;
     }
     Ok(())
 }
 
-fn discard_validated_worktree_path(repo: &Repository, relative: &PathBuf) -> Result<(), String> {
+/// One planned change to the worktree. Planning reads only; applying writes.
+enum DiscardStep {
+    Restore(PathBuf),
+    Remove(PathBuf),
+}
+
+fn plan_discard_step(repo: &Repository, relative: &Path) -> Result<Option<DiscardStep>, String> {
     let worktree_file = repo
         .workdir()
         .ok_or_else(|| "Git worktree is unavailable".to_owned())?
-        .join(&relative);
+        .join(relative);
     let index = repo
         .index()
         .map_err(|error| format!("Could not open Git index: {error}"))?;
 
-    if index.get_path(&relative, 0).is_some() {
-        let mut options = git2::build::CheckoutBuilder::new();
-        options
-            .force()
-            .disable_pathspec_match(true)
-            .path(&relative);
-        repo.checkout_index(None, Some(&mut options))
-            .map_err(|error| format!("Could not restore working tree file: {error}"))
-    } else {
-        match fs::symlink_metadata(&worktree_file) {
-            Ok(metadata) if metadata.file_type().is_file() || metadata.file_type().is_symlink() => {
-                // Only delete files Git itself reports as untracked; ignored
-                // files (e.g. `.env`) are never shown in Git Changes.
-                let file_status = repo
-                    .status_file(&relative)
-                    .map_err(|error| format!("Could not read file status: {error}"))?;
-                if !file_status.contains(Status::WT_NEW) || file_status.contains(Status::IGNORED)
-                {
-                    return Err("Only untracked files can be discarded this way".to_owned());
-                }
-                fs::remove_file(&worktree_file)
-                    .map_err(|error| format!("Could not discard untracked file: {error}"))
+    if index.get_path(relative, 0).is_some() {
+        return Ok(Some(DiscardStep::Restore(relative.to_path_buf())));
+    }
+    match fs::symlink_metadata(&worktree_file) {
+        Ok(metadata) if metadata.file_type().is_file() || metadata.file_type().is_symlink() => {
+            // Only delete files Git itself reports as untracked; ignored
+            // files (e.g. `.env`) are never shown in Git Changes. Conflicted
+            // paths are not WT_NEW, so they are refused here as well.
+            let file_status = repo
+                .status_file(relative)
+                .map_err(|error| format!("Could not read file status: {error}"))?;
+            if !file_status.contains(Status::WT_NEW) || file_status.contains(Status::IGNORED) {
+                return Err("Only untracked files can be discarded this way".to_owned());
             }
-            Ok(_) => Err("Only individual files can be discarded".to_owned()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(format!("Could not inspect file: {error}")),
+            Ok(Some(DiscardStep::Remove(worktree_file)))
         }
+        Ok(_) => Err("Only individual files can be discarded".to_owned()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("Could not inspect file: {error}")),
+    }
+}
+
+fn apply_discard_step(repo: &Repository, step: &DiscardStep) -> Result<(), String> {
+    match step {
+        DiscardStep::Restore(relative) => {
+            let mut options = git2::build::CheckoutBuilder::new();
+            options
+                .force()
+                .disable_pathspec_match(true)
+                .path(relative);
+            repo.checkout_index(None, Some(&mut options))
+                .map_err(|error| format!("Could not restore working tree file: {error}"))
+        }
+        DiscardStep::Remove(worktree_file) => fs::remove_file(worktree_file)
+            .map_err(|error| format!("Could not discard untracked file: {error}")),
     }
 }
 
