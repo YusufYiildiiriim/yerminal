@@ -114,14 +114,33 @@ fn is_ignored_watch_path(path: &Path, roots: &[PathBuf]) -> bool {
         .min_by_key(|relative| relative.components().count())
         .unwrap_or(path);
     let normalized = relative.to_string_lossy().replace('\\', "/");
-    normalized
+    let segments: Vec<String> = normalized
         .split('/')
-        .any(|segment| {
-            matches!(
-                segment.to_ascii_lowercase().as_str(),
-                ".git" | "node_modules" | "target" | "dist" | "build" | "coverage" | ".next" | ".turbo" | ".venv" | "venv"
-            )
-        })
+        .map(|segment| segment.to_ascii_lowercase())
+        .collect();
+    segments.iter().enumerate().any(|(index, segment)| {
+        if segment == ".git" {
+            // Git internals are ignored except the files that change what the explorer shows.
+            return !is_visible_git_path(&segments[index + 1..]);
+        }
+        matches!(
+            segment.as_str(),
+            "node_modules" | "target" | "dist" | "build" | "coverage" | ".next" | ".turbo" | ".venv" | "venv"
+        )
+    })
+}
+
+/// Parts of `.git` after the `.git` segment that the explorer needs: the index (staging),
+/// HEAD (branch switches) and branch refs (commits). Lock files are never visible.
+fn is_visible_git_path(after_git: &[String]) -> bool {
+    if after_git.iter().any(|segment| segment.ends_with(".lock")) {
+        return false;
+    }
+    match after_git {
+        [name] => name == "index" || name == "head",
+        [refs, heads, ..] => refs == "refs" && heads == "heads" && after_git.len() > 2,
+        _ => false,
+    }
 }
 
 #[cfg(test)]

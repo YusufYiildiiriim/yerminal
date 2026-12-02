@@ -144,14 +144,30 @@ fn create_agent_terminal(
         .create_agent(app, session_id, &profile_id, working_directory, cols, rows)
 }
 
-/// Shared by every Git read: at most `git_gate::GIT_READ_LIMIT` run at once, first come first served.
-static GIT_READS: git_gate::ReadGate = git_gate::ReadGate::new(git_gate::GIT_READ_LIMIT);
+/// Git reads share a gate per repository (`GIT_REPO_READ_LIMIT` at once each) and one global cap.
+/// A slow repository therefore never holds up reads of the others.
+static GIT_READS: git_gate::RepoReadGates =
+    git_gate::RepoReadGates::new(git_gate::GIT_REPO_READ_LIMIT, git_gate::GIT_READ_LIMIT);
+
+/// How long a Git read may wait for its turn before it reports that Git is busy.
+const GIT_READ_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// The gate key for a repository path: its canonical form when it exists, so two spellings share a gate.
+fn repo_key(path: &str) -> String {
+    std::fs::canonicalize(path)
+        .map(|resolved| resolved.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| path.to_owned())
+}
 
 /// Runs a Git read on a blocking worker, so the main thread never waits for git2.
-async fn git_read<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(move || GIT_READS.run(work))
+async fn git_read<T: Send + 'static>(
+    key: String,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let outcome = tauri::async_runtime::spawn_blocking(move || GIT_READS.run(&key, GIT_READ_WAIT, work))
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    outcome.map_err(str::to_owned)?
 }
 
 /// Runs a Git write on a blocking worker. Writes are user actions and are not queued behind reads.
@@ -163,12 +179,12 @@ async fn git_write<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> +
 
 #[tauri::command]
 async fn git_repository_info(path: String) -> Result<RepositoryInfo, String> {
-    git_read(move || git::repository_info(&path)).await
+    git_read(repo_key(&path), move ||git::repository_info(&path)).await
 }
 
 #[tauri::command]
 async fn git_status(path: String) -> Result<Vec<FileChange>, String> {
-    git_read(move || git::status(&path)).await
+    git_read(repo_key(&path), move ||git::status(&path)).await
 }
 
 #[tauri::command]
@@ -198,12 +214,12 @@ async fn git_commit_staged(path: String, message: String) -> Result<String, Stri
 
 #[tauri::command]
 async fn git_diff(path: String, file_path: String, staged: bool) -> Result<String, String> {
-    git_read(move || git::diff(&path, &file_path, staged)).await
+    git_read(repo_key(&path), move ||git::diff(&path, &file_path, staged)).await
 }
 
 #[tauri::command]
 async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>) -> Result<Vec<CommitInfo>, String> {
-    git_read(move || match branch.as_deref().filter(|name| !name.is_empty()) {
+    git_read(repo_key(&path), move ||match branch.as_deref().filter(|name| !name.is_empty()) {
         Some(name) => git::branch_history(&path, name, skip, limit),
         None => git::history(&path, skip, limit),
     }).await
@@ -211,22 +227,22 @@ async fn git_history(path: String, skip: usize, limit: usize, branch: Option<Str
 
 #[tauri::command]
 async fn git_outgoing_commits(path: String) -> Result<Vec<CommitInfo>, String> {
-    git_read(move || git::outgoing_commits(&path)).await
+    git_read(repo_key(&path), move ||git::outgoing_commits(&path)).await
 }
 
 #[tauri::command]
 async fn git_pushed_history(path: String, skip: usize, limit: usize) -> Result<git::HistoryPage, String> {
-    git_read(move || git::pushed_history(&path, skip, limit)).await
+    git_read(repo_key(&path), move ||git::pushed_history(&path, skip, limit)).await
 }
 
 #[tauri::command]
 async fn git_branches(path: String) -> Result<Vec<BranchInfo>, String> {
-    git_read(move || git::branches(&path)).await
+    git_read(repo_key(&path), move ||git::branches(&path)).await
 }
 
 #[tauri::command]
 async fn git_commit_files(path: String, commit_id: String) -> Result<Vec<CommitFileChange>, String> {
-    git_read(move || git::commit_files(&path, &commit_id)).await
+    git_read(repo_key(&path), move ||git::commit_files(&path, &commit_id)).await
 }
 
 #[tauri::command]
@@ -235,12 +251,12 @@ async fn git_commit_file_diff(
     commit_id: String,
     file_path: String,
 ) -> Result<String, String> {
-    git_read(move || git::commit_file_diff(&path, &commit_id, &file_path)).await
+    git_read(repo_key(&path), move ||git::commit_file_diff(&path, &commit_id, &file_path)).await
 }
 
 #[tauri::command]
 async fn git_diff_versions(path: String, file_path: String, staged: bool) -> Result<git::DiffVersions, String> {
-    git_read(move || git::diff_versions(&path, &file_path, staged)).await
+    git_read(repo_key(&path), move ||git::diff_versions(&path, &file_path, staged)).await
 }
 
 #[tauri::command]
@@ -249,7 +265,7 @@ async fn git_commit_file_versions(
     commit_id: String,
     file_path: String,
 ) -> Result<git::DiffVersions, String> {
-    git_read(move || git::commit_file_versions(&path, &commit_id, &file_path)).await
+    git_read(repo_key(&path), move ||git::commit_file_versions(&path, &commit_id, &file_path)).await
 }
 
 #[tauri::command]
@@ -258,13 +274,13 @@ async fn git_commit_file_content(
     commit_id: String,
     file_path: String,
 ) -> Result<CommitFileContent, String> {
-    git_read(move || git::commit_file_content(&path, &commit_id, &file_path)).await
+    git_read(repo_key(&path), move ||git::commit_file_content(&path, &commit_id, &file_path)).await
 }
 
 
 #[tauri::command]
 async fn git_remote_state(path: String) -> Result<RemoteState, String> {
-    git_read(move || git_remote::remote_state(&path)).await
+    git_read(repo_key(&path), move ||git_remote::remote_state(&path)).await
 }
 
 #[tauri::command]
@@ -357,7 +373,7 @@ async fn git_merge_abort(path: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn git_merge_message(path: String) -> Result<String, String> {
-    git_read(move || git::merge_message(&path)).await
+    git_read(repo_key(&path), move ||git::merge_message(&path)).await
 }
 
 #[tauri::command]

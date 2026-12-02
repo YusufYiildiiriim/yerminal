@@ -4,11 +4,18 @@
 //! outgoing commits as soon as it appears. Running all of those at once saturates the disk and CPU
 //! and makes the window stutter, so reads pass through a small first-in, first-out gate.
 
-use std::collections::VecDeque;
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
-/// How many Git reads may run at once.
-pub const GIT_READ_LIMIT: usize = 2;
+/// How many Git reads may run at once in one repository.
+pub const GIT_REPO_READ_LIMIT: usize = 2;
+
+/// How many Git reads may run at once across all repositories.
+pub const GIT_READ_LIMIT: usize = 4;
+
+/// Error when a read could not get a slot before its wait limit.
+pub const BUSY: &str = "Git is busy, try again";
 
 struct State {
     active: usize,
@@ -34,7 +41,7 @@ impl ReadGate {
 
     /// Runs `work` once a slot is free. The slot is returned even when `work` panics.
     pub fn run<T>(&self, work: impl FnOnce() -> T) -> T {
-        let _slot = self.acquire();
+        let _slot = self.acquire(None).expect("no deadline, so a slot is always granted");
         work()
     }
 
@@ -43,20 +50,39 @@ impl ReadGate {
         self.lock().queue.len()
     }
 
-    fn acquire(&self) -> Slot<'_> {
+    /// Waits for a slot until `deadline` (no limit when `None`). Gives up with `None` and leaves the queue.
+    fn acquire(&self, deadline: Option<Instant>) -> Option<Slot<'_>> {
         let mut state = self.lock();
         let ticket = state.next_ticket;
         state.next_ticket += 1;
         state.queue.push_back(ticket);
         while !(state.active < self.limit && state.queue.front() == Some(&ticket)) {
-            state = self.released.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+            match deadline {
+                None => {
+                    state = self.released.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+                }
+                Some(deadline) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        state.queue.retain(|queued| *queued != ticket);
+                        drop(state);
+                        self.released.notify_all();
+                        return None;
+                    }
+                    let (next, _) = match self.released.wait_timeout(state, deadline - now) {
+                        Ok(pair) => pair,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    state = next;
+                }
+            }
         }
         state.queue.pop_front();
         state.active += 1;
         drop(state);
         // The next reader in line may now have a free slot as well.
         self.released.notify_all();
-        Slot { gate: self }
+        Some(Slot { gate: self })
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -72,6 +98,49 @@ impl Drop for Slot<'_> {
     fn drop(&mut self) {
         self.gate.lock().active -= 1;
         self.gate.released.notify_all();
+    }
+}
+
+/// Read gates per repository, plus one cap across all of them.
+///
+/// A read takes its repository's slot first and the global slot second, so a read waiting on a busy
+/// repository never holds a global slot. Only running work holds global slots, and it always finishes.
+pub struct RepoReadGates {
+    per_repo: usize,
+    global: ReadGate,
+    repos: Mutex<BTreeMap<String, Arc<ReadGate>>>,
+}
+
+impl RepoReadGates {
+    pub const fn new(per_repo: usize, global: usize) -> Self {
+        Self {
+            per_repo,
+            global: ReadGate::new(global),
+            repos: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Runs `work` for the repository `key` once both slots are free. Gives up with `BUSY` when a slot
+    /// is not free within `wait`. A running `work` is never interrupted; its slots return even on panic.
+    pub fn run<T>(&self, key: &str, wait: Duration, work: impl FnOnce() -> T) -> Result<T, &'static str> {
+        let deadline = Instant::now() + wait;
+        let repo = self.gate_for(key);
+        let _repo_slot = repo.acquire(Some(deadline)).ok_or(BUSY)?;
+        let _global_slot = self.global.acquire(Some(deadline)).ok_or(BUSY)?;
+        Ok(work())
+    }
+
+    /// Number of reads of `key` waiting for a slot.
+    pub fn waiting(&self, key: &str) -> usize {
+        self.gate_for(key).waiting()
+    }
+
+    fn gate_for(&self, key: &str) -> Arc<ReadGate> {
+        let mut repos = self.repos.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        repos
+            .entry(key.to_owned())
+            .or_insert_with(|| Arc::new(ReadGate::new(self.per_repo)))
+            .clone()
     }
 }
 
