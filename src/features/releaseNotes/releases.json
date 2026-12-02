@@ -10,7 +10,8 @@
         { "number": 78, "title": "Git Changes header reflows when the sidebar narrows (app dock open)" },
         { "number": 79, "title": "Git Changes: Stage all / Unstage all" },
         { "number": 80, "title": "App panel: ask whether to close hosted apps when yerminal closes" },
-        { "number": 81, "title": "Git Changes: discard changes per folder and Discard all" }
+        { "number": 81, "title": "Git Changes: discard changes per folder and Discard all" },
+        { "number": 82, "title": "Git status refresh can get stuck; add a reliable index refresh pipeline" }
       ]
     },
     {

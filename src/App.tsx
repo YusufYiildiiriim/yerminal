@@ -19,6 +19,7 @@ import { baseName, buildChangeTree, type ChangeTreeNode } from "./features/git/c
 import { MergeConflicts } from "./features/git/MergeConflicts";
 import { joinRepoPath } from "./features/git/gitPaths";
 import { useGitStatusRefresh } from "./features/git/useGitStatusRefresh";
+import type { StatusFailKind } from "./features/git/statusRefreshScheduler";
 import type { CommitFileChange, CommitInfo } from "./features/git/gitTypes";
 import { TerminalResourceGraph } from "./features/terminal/TerminalResourceGraph";
 import { AgentUsagePanel } from "./features/agent-usage/AgentUsagePanel";
@@ -2572,10 +2573,11 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
       setSyncNonce((value) => value + 1);
     }
   }, []);
-  const failStatus = useCallback((message: string) => {
+  const failStatus = useCallback((message: string, kind: StatusFailKind) => {
     setChanges([]);
     setStatusError(message);
-    onError(message);
+    // A timeout shows only the inline error and Try again; a rejected read also reports a toast.
+    if (kind !== "timeout") onError(message);
     setStatusLoaded(true);
   }, [onError]);
   // Watcher, focus, and action triggers all go through one scheduler per repository (at most one git_status in flight).
