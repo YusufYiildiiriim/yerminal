@@ -1,6 +1,8 @@
 /** Pixel limits for the workspace tools sidebar (the Panel that holds the rail and its content). */
 export const SIDEBAR_MIN_PX = 320;
 export const SIDEBAR_MAX_PX = 560;
+/** Starting share of the workspace the sidebar takes before any user drag. */
+export const SIDEBAR_DEFAULT_PERCENT = 25;
 
 /** Clamps a sidebar width in px to the allowed range. Non-finite input falls back to the minimum. */
 export function clampSidebarWidth(px: number): number {
