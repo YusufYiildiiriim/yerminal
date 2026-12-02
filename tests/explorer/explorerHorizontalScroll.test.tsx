@@ -93,4 +93,9 @@ describe("Explorer tree horizontal scrolling styles", () => {
   it("does not ellipsis-truncate explorer tree names", () => {
     expect(styles).toMatch(/\.app-shell\[data-theme\]\s+\.workspace-explorer-tree\s+\.workspace-tree-name\s*\{[^}]*overflow:\s*visible;[^}]*text-overflow:\s*clip;[^}]*white-space:\s*nowrap;/s);
   });
+
+  it("keeps root folder rows at the visible tree width so the path ellipsizes and the remove button stays visible", () => {
+    expect(styles).toMatch(/\.app-shell\[data-theme\]\s+\.workspace-explorer-tree\s*\{[^}]*container-type:\s*inline-size;/s);
+    expect(styles).toMatch(/\.app-shell\[data-theme\]\s+\.workspace-explorer-tree\s+\.workspace-root-row\s*\{[^}]*width:\s*100cqw;/s);
+  });
 });
