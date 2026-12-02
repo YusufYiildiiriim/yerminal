@@ -18,6 +18,7 @@ import { classifyToast, type ToastKind } from "./toastKind";
 import { baseName, buildChangeTree, type ChangeTreeNode } from "./features/git/changeTree";
 import { MergeConflicts } from "./features/git/MergeConflicts";
 import { joinRepoPath } from "./features/git/gitPaths";
+import { useGitStatusRefresh } from "./features/git/useGitStatusRefresh";
 import type { CommitFileChange, CommitInfo } from "./features/git/gitTypes";
 import { TerminalResourceGraph } from "./features/terminal/TerminalResourceGraph";
 import { AgentUsagePanel } from "./features/agent-usage/AgentUsagePanel";
@@ -2555,12 +2556,36 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
   const unstagedChanges = changes.filter((change) => change.unstaged);
   const conflictedPaths = changes.filter((change) => change.kind === "conflicted").map((change) => change.path);
 
-  // Keyed on repoPath only: the parent rebuilds the repoInfo object on every poll, and depending on it would re-run git_status each time.
-  const refresh = useCallback(async () => {
-    if (!repoPath || !isTauri()) return;
-    try { setChanges(await invoke<FileChange[]>("git_status", { path: repoPath })); setStatusError(null); setSyncNonce((value) => value + 1); setStatusLoaded(true); }
-    catch (reason) { setChanges([]); setStatusError(String(reason)); onError(String(reason)); setStatusLoaded(true); }
-  }, [onError, repoPath]);
+  /** Last applied branch/state; the remote, outgoing and history reads re-run only when it changes (or a commit forces it). */
+  const headSignatureRef = useRef<string | null>(null);
+  const forceDependentsRef = useRef(false);
+  const branchStateRef = useRef({ branch: repoInfo.branch, state: repoInfo.state });
+  branchStateRef.current = { branch: repoInfo.branch, state: repoInfo.state };
+  const applyStatus = useCallback((next: FileChange[]) => {
+    setChanges(next);
+    setStatusError(null);
+    setStatusLoaded(true);
+    const signature = `${branchStateRef.current.branch}\u0000${branchStateRef.current.state}`;
+    if (forceDependentsRef.current || signature !== headSignatureRef.current) {
+      headSignatureRef.current = signature;
+      forceDependentsRef.current = false;
+      setSyncNonce((value) => value + 1);
+    }
+  }, []);
+  const failStatus = useCallback((message: string) => {
+    setChanges([]);
+    setStatusError(message);
+    onError(message);
+    setStatusLoaded(true);
+  }, [onError]);
+  // Watcher, focus, and action triggers all go through one scheduler per repository (at most one git_status in flight).
+  const { requestNow: refresh } = useGitStatusRefresh<FileChange[]>({
+    repoPath,
+    read: () => invoke<FileChange[]>("git_status", { path: repoPath }),
+    apply: applyStatus,
+    fail: failStatus,
+    onHeadChanged: onBranchChanged,
+  });
 
   const runFileAction = async (action: "stage" | "unstage", filePath: string) => {
     if (!repoPath || !repoInfo || fileAction) return;
@@ -2621,6 +2646,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
     try {
       const commitId = await invoke<string>("git_commit_staged", { path: repoPath, message: commitMessage });
       setCommitMessage("");
+      forceDependentsRef.current = true;
       await refresh();
       onError(`Created commit ${commitId.slice(0, 7)}`);
     } catch (reason) {

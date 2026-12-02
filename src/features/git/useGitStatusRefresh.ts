@@ -1,0 +1,80 @@
+import { useCallback, useEffect, useRef } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { classifyWatchPath } from "./repositoryWatchPath";
+import { createStatusRefreshScheduler, type StatusRefreshScheduler } from "./statusRefreshScheduler";
+
+type Options<T> = {
+  repoPath: string;
+  /** Reads the repository status from the backend. */
+  read: () => Promise<T>;
+  /** Shows a result; called only for the latest request. */
+  apply: (value: T) => void;
+  /** Shows a failure or a timeout; called only for the latest request. */
+  fail: (message: string) => void;
+  /** Called when `.git/HEAD` changes, so the parent can re-read the branch before the status refresh. */
+  onHeadChanged: () => void;
+};
+
+/**
+ * Connects one repository's status reads to the fs watcher and window focus. Watcher events
+ * inside the worktree and `.git/index` schedule a debounced refresh; `.git/HEAD` asks the parent
+ * to re-read the branch. The scheduler is recreated only when the repository changes.
+ */
+export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () => void } {
+  const latest = useRef(options);
+  latest.current = options;
+  const schedulerRef = useRef<StatusRefreshScheduler | null>(null);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const scheduler = createStatusRefreshScheduler<T>({
+      read: () => latest.current.read(),
+      apply: (value) => latest.current.apply(value),
+      fail: (message) => latest.current.fail(message),
+    });
+    schedulerRef.current = scheduler;
+    let cancelled = false;
+    const unlisteners: Array<() => void> = [];
+
+    void (async () => {
+      try {
+        const unlistenFsChanged = await listen<string[]>("workspace-fs-changed", (event) => {
+          if (cancelled || !Array.isArray(event.payload)) return;
+          let headMoved = false;
+          let worktreeMoved = false;
+          for (const path of event.payload) {
+            const kind = classifyWatchPath(path, latest.current.repoPath);
+            if (kind === "head") headMoved = true;
+            else if (kind === "index" || kind === "worktree") worktreeMoved = true;
+          }
+          if (headMoved) latest.current.onHeadChanged();
+          else if (worktreeMoved) scheduler.request();
+        });
+        if (cancelled) { unlistenFsChanged(); return; }
+        unlisteners.push(unlistenFsChanged);
+        const unlistenFocus = await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
+          if (focused && !cancelled) scheduler.request();
+        });
+        if (cancelled) { unlistenFocus(); return; }
+        unlisteners.push(unlistenFocus);
+      } catch {
+        // Watcher and focus refresh are best effort; actions and Try again still read the status.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      for (const unlisten of unlisteners) unlisten();
+      scheduler.dispose();
+      if (schedulerRef.current === scheduler) schedulerRef.current = null;
+    };
+  }, [options.repoPath]);
+
+  const requestNow = useCallback(() => {
+    if (isTauri()) schedulerRef.current?.requestNow();
+  }, []);
+
+  return { requestNow };
+}
