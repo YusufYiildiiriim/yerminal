@@ -923,6 +923,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn close_before_create_for_the_same_id_does_not_leave_a_live_session() {
+        // Async commands can run out of IPC order: close may arrive before create.
+        let mut manager = SessionManager::default();
+        manager
+            .close("early")
+            .expect("closing an id that is not yet present is accepted");
+        let error = manager
+            .reserve_start("early")
+            .expect_err("a create that follows an early close must not start a session");
+        assert!(error.contains("closed before it started"), "{error}");
+        // The tombstone is consumed, so a later create for the id is allowed again.
+        manager.reserve_start("early").expect("tombstone is cleared after use");
+    }
+
+    #[test]
     fn validate_terminal_directory_rejects_missing_folders() {
         let error = validate_terminal_directory("definitely-not-a-real-folder-yerminal").unwrap_err();
         assert!(error.contains("Working directory does not exist"), "{error}");
