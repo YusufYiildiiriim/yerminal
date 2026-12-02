@@ -1,4 +1,5 @@
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,7 +9,51 @@ pub const WORKSPACE_FS_CHANGED_EVENT: &str = "workspace-fs-changed";
 const DRAIN_INTERVAL: Duration = Duration::from_millis(250);
 const MAX_QUEUED_PATHS: usize = 1_000;
 
-type EventQueue = Arc<Mutex<Vec<String>>>;
+type EventQueue = Arc<Mutex<PendingPaths>>;
+
+/// Changed paths waiting for the next drain. `seen` makes the duplicate check O(1),
+/// `order` keeps arrival order so the oldest entry is the one dropped past the cap.
+#[derive(Default)]
+struct PendingPaths {
+    seen: HashSet<String>,
+    order: VecDeque<String>,
+}
+
+impl PendingPaths {
+    /// Returns false when the path is already queued.
+    fn push(&mut self, path: String) -> bool {
+        if !self.seen.insert(path.clone()) {
+            return false;
+        }
+        self.order.push_back(path);
+        if self.order.len() > MAX_QUEUED_PATHS {
+            if let Some(oldest) = self.order.pop_front() {
+                self.seen.remove(&oldest);
+            }
+        }
+        true
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
+    #[cfg(test)]
+    fn iter(&self) -> impl Iterator<Item = &String> {
+        self.order.iter()
+    }
+
+    /// Empties the queue and returns the batch in arrival order.
+    fn take(&mut self) -> Vec<String> {
+        self.seen.clear();
+        self.order.drain(..).collect()
+    }
+}
 
 #[derive(Default)]
 pub struct WorkspaceWatchState {
@@ -74,14 +119,7 @@ fn create_watcher(queue: EventQueue, roots: Vec<PathBuf>) -> Result<RecommendedW
             if is_ignored_watch_path(&path, &roots) {
                 continue;
             }
-            let path = path.to_string_lossy().into_owned();
-            if pending.contains(&path) {
-                continue;
-            }
-            pending.push(path);
-            if pending.len() > MAX_QUEUED_PATHS {
-                pending.remove(0);
-            }
+            pending.push(path.to_string_lossy().into_owned());
         }
     })
     .map_err(|error| format!("Cannot watch workspace folders: {error}"))
@@ -98,7 +136,7 @@ fn drain_loop(app: AppHandle, queue: EventQueue) {
             if pending.is_empty() {
                 continue;
             }
-            std::mem::take(&mut *pending)
+            pending.take()
         };
         let _ = app.emit(WORKSPACE_FS_CHANGED_EVENT, batch);
     }
@@ -191,7 +229,7 @@ mod tests {
     #[test]
     fn create_watcher_enqueues_external_changes() {
         let dir = tempfile::tempdir().expect("create temp directory");
-        let queue: EventQueue = Arc::new(Mutex::new(Vec::new()));
+        let queue: EventQueue = Arc::new(Mutex::new(PendingPaths::default()));
         let mut watcher = create_watcher(queue.clone(), Vec::new()).expect("create watcher");
         watcher
             .watch(dir.path(), RecursiveMode::Recursive)
@@ -210,7 +248,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("create temp directory");
         let root = dir.path().join("build").join("project");
         std::fs::create_dir_all(&root).expect("create nested root");
-        let queue: EventQueue = Arc::new(Mutex::new(Vec::new()));
+        let queue: EventQueue = Arc::new(Mutex::new(PendingPaths::default()));
         let mut watcher = create_watcher(queue.clone(), vec![root.clone()]).expect("create watcher");
         watcher
             .watch(&root, RecursiveMode::Recursive)
@@ -285,7 +323,7 @@ mod tests {
 
     #[test]
     fn create_watcher_rejects_missing_roots() {
-        let queue: EventQueue = Arc::new(Mutex::new(Vec::new()));
+        let queue: EventQueue = Arc::new(Mutex::new(PendingPaths::default()));
         let mut watcher = create_watcher(queue.clone(), Vec::new()).expect("create watcher");
         let missing = std::env::temp_dir().join("yerminal-missing-root-does-not-exist");
         assert!(
