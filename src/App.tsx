@@ -93,6 +93,8 @@ const TERMINAL_WORKSPACES_STORAGE_KEY = "yerminal.terminal-workspaces";
 const TOOL_PANEL_AUTO_HIDE_KEY = "yerminal.tool-panel-auto-hide";
 // Popups opened from the sidebar (dialogs, menus, listboxes) count as part of it while auto-hide is on.
 const SIDEBAR_POPUP_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
+// Open modals whose backdrop is a plain element (the role sits on an inner node): presses on them never collapse the sidebar.
+const SIDEBAR_MODAL_SELECTOR = '[aria-modal="true"], .settings-overlay, .git-confirm-backdrop, .terminal-open-backdrop';
 const HELP_SHORTCUTS = [
   { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
   { keys: "Ctrl/⌘ + Shift + W", label: "Close active terminal" },
@@ -560,27 +562,39 @@ function App() {
     }
   }, [toolPanelAutoHide]);
 
-  // With auto-hide on, a pointer press outside the sidebar (and outside its popups) collapses it.
-  // Runs in the bubble phase, after React has marked presses that started inside the sidebar.
+  // With auto-hide on, the sidebar collapses on a pointer press outside it (and outside its popups and any open
+  // modal), and when the window loses focus (for example a click on the app dock). Presses inside it keep it open,
+  // and so do focus moves caused by them (selecting a terminal or file). Only a later outside press or window blur
+  // collapses it; typing does not. Runs in the bubble phase, after React has marked presses that started inside.
   useEffect(() => {
     if (!toolPanelAutoHide) return;
+    const collapseToolsPanel = () => {
+      toolsPanelRef.current?.collapse();
+      setToolsPanelCollapsed(true);
+    };
     const onPointerDown = (event: PointerEvent) => {
       const insideSidebar = sidebarPressEventRef.current === event;
       sidebarPressEventRef.current = null;
       sidebarPointerRef.current = insideSidebar;
       if (insideSidebar) return;
       if (event.target instanceof Element && event.target.closest(SIDEBAR_POPUP_SELECTOR)) return;
-      toolsPanelRef.current?.collapse();
-      setToolsPanelCollapsed(true);
+      if (document.querySelector(SIDEBAR_MODAL_SELECTOR)) return;
+      collapseToolsPanel();
     };
     const onKeyDown = () => {
       sidebarPointerRef.current = false;
     };
+    const onWindowBlur = () => {
+      sidebarPointerRef.current = false;
+      collapseToolsPanel();
+    };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onWindowBlur);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", onWindowBlur);
     };
   }, [toolPanelAutoHide]);
 
