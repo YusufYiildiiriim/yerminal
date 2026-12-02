@@ -281,12 +281,28 @@ impl TerminalInput {
     }
 }
 
+/// Ids closed before their create ran. Create and close are async commands, so the
+/// IPC order is not kept; a tombstone makes the late create refuse to start.
+const MAX_EARLY_CLOSES: usize = 64;
+
 #[derive(Default)]
 pub struct SessionManager {
     sessions: HashMap<String, Arc<TerminalSession>>,
+    early_closes: Vec<String>,
 }
 
 impl SessionManager {
+    /// Checked under the manager lock before a process is spawned. Consumes the tombstone.
+    fn reserve_start(&mut self, id: &str) -> Result<(), String> {
+        match self.early_closes.iter().position(|closed| closed == id) {
+            Some(index) => {
+                self.early_closes.remove(index);
+                Err("Terminal session was closed before it started".to_owned())
+            }
+            None => Ok(()),
+        }
+    }
+
     pub fn create(
         &mut self,
         app: AppHandle,
@@ -299,6 +315,7 @@ impl SessionManager {
         if let Some(info) = self.existing_info(&id) {
             return Ok(info);
         }
+        self.reserve_start(&id)?;
         let cwd = resolve_working_directory(working_directory)?;
         let executable = resolve_shell(shell)?;
         self.spawn_process(
@@ -332,6 +349,7 @@ impl SessionManager {
         if let Some(info) = self.existing_info(&id) {
             return Ok(info);
         }
+        self.reserve_start(&id)?;
         let cwd = resolve_working_directory(working_directory)?;
         let executable = resolve_program(&profile.command)?;
         self.spawn_process(
@@ -525,10 +543,14 @@ impl SessionManager {
     }
 
     pub fn close(&mut self, id: &str) -> Result<(), String> {
-        let session = self
-            .sessions
-            .remove(id)
-            .ok_or_else(|| "Terminal session was not found".to_owned())?;
+        let Some(session) = self.sessions.remove(id) else {
+            // Not started yet (its create may still be in flight or queued behind this close).
+            if self.early_closes.len() >= MAX_EARLY_CLOSES {
+                self.early_closes.remove(0);
+            }
+            self.early_closes.push(id.to_owned());
+            return Ok(());
+        };
         // Silence the reader first: the id may be reused by a new session.
         session.output_gate.deactivate();
         if let Ok(mut child) = session.child.lock() {
@@ -1019,11 +1041,8 @@ mod tests {
             "{resize_error}"
         );
 
-        let close_error = manager.close("ghost").unwrap_err();
-        assert!(
-            close_error.contains("Terminal session was not found"),
-            "{close_error}"
-        );
+        // Close of an id that is not present yet is recorded, not rejected (see close_before_create).
+        manager.close("ghost").expect("early close is accepted");
     }
 
     #[derive(Debug)]
