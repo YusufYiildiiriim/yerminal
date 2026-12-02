@@ -72,8 +72,9 @@ function outsideArea(): HTMLElement {
   return area;
 }
 
-// Mimics a mouse press on a non-focusable element: the pointer events fire and the focused
-// control, if any, loses focus to the body (the browser moves focus to nothing).
+// Mimics a mouse press: the pointer events fire and the focused control, if any, loses focus to the body
+// when the press lands outside it (the browser moves focus to nothing). No click is dispatched, so app
+// click handlers on panel content do not run and the test only exercises the sidebar's auto-hide rules.
 function press(target: HTMLElement) {
   fireEvent.pointerDown(target);
   fireEvent.mouseDown(target);
@@ -81,7 +82,6 @@ function press(target: HTMLElement) {
   if (active && active !== document.body && !target.contains(active)) act(() => active.blur());
   fireEvent.pointerUp(target);
   fireEvent.mouseUp(target);
-  fireEvent.click(target);
 }
 
 function railItem(): HTMLButtonElement {
@@ -99,6 +99,10 @@ async function openAutoHidePanel(user: ReturnType<typeof userEvent.setup>) {
   // A real click focuses the rail button; jsdom's click does not always do so, so focus it explicitly.
   act(() => railItem().focus());
   expect(isCollapsed()).toBe(false);
+  // With no terminal yet, opening the Terminal view asks for one; dismiss that prompt so these tests see no modal.
+  const prompt = document.querySelector<HTMLElement>(".terminal-open-backdrop");
+  if (prompt) fireEvent.mouseDown(prompt);
+  expect(document.querySelector('[aria-modal="true"]')).toBeNull();
 }
 
 describe("workspace panel auto-hide", () => {
