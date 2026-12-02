@@ -2160,6 +2160,7 @@ function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminal
         </div>
       </header>
         <div className="workspace-explorer-tree" role="tree" aria-label="Workspace files">
+          <div className="workspace-explorer-tree-content">
           {folders.length === 0 ? <div className="workspace-empty"><div className="empty-icon">▣</div><h2>No folders in this workspace</h2><p>Add folders here to browse their files. Each workspace keeps its own folders.</p><button className="primary-button" onClick={onAdd} type="button">Add Folder</button></div> : folders.map((folder) => {
             const name = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
             const selected = folder === activePath;
@@ -2182,6 +2183,7 @@ function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminal
               </div>}
             </section>;
           })}
+          </div>
         </div>
     </section>}
     {mode === "terminal" && <section className="workspace-terminal-groups" aria-label="Terminal groups">

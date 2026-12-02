@@ -148,6 +148,9 @@
 /* Explorer */
 .app-shell[data-theme] .workspace-explorer { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; }
 .app-shell[data-theme] .workspace-explorer-tree { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0; color: var(--row-text); font-size: var(--fs-md); }
+/* Long names scroll sideways instead of truncating: the content wrapper is at least the tree width and grows to the widest row, so row hover spans the full scroll width. Vertical scrolling is unchanged. */
+.app-shell[data-theme] .workspace-explorer-tree-content { min-width: 100%; width: max-content; }
+.app-shell[data-theme] .workspace-explorer-tree .workspace-tree-name { flex: 0 0 auto; overflow: visible; text-overflow: clip; white-space: nowrap; }
 .app-shell[data-theme] .workspace-root { margin: 0; border: 0; border-radius: 6px; background: transparent; }
 .app-shell[data-theme] .workspace-root.selected { background: transparent; border: 0; }
 /* Two or more open folders: a divider and space separate each root block. */
