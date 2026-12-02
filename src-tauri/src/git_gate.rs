@@ -41,7 +41,9 @@ impl ReadGate {
 
     /// Runs `work` once a slot is free. The slot is returned even when `work` panics.
     pub fn run<T>(&self, work: impl FnOnce() -> T) -> T {
-        let _slot = self.acquire(None).expect("no deadline, so a slot is always granted");
+        let _slot = self
+            .acquire(None)
+            .expect("no deadline, so a slot is always granted");
         work()
     }
 
@@ -59,7 +61,10 @@ impl ReadGate {
         while !(state.active < self.limit && state.queue.front() == Some(&ticket)) {
             match deadline {
                 None => {
-                    state = self.released.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+                    state = self
+                        .released
+                        .wait(state)
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
                 }
                 Some(deadline) => {
                     let now = Instant::now();
@@ -122,7 +127,12 @@ impl RepoReadGates {
 
     /// Runs `work` for the repository `key` once both slots are free. Gives up with `BUSY` when a slot
     /// is not free within `wait`. A running `work` is never interrupted; its slots return even on panic.
-    pub fn run<T>(&self, key: &str, wait: Duration, work: impl FnOnce() -> T) -> Result<T, &'static str> {
+    pub fn run<T>(
+        &self,
+        key: &str,
+        wait: Duration,
+        work: impl FnOnce() -> T,
+    ) -> Result<T, &'static str> {
         let deadline = Instant::now() + wait;
         let repo = self.gate_for(key);
         let _repo_slot = repo.acquire(Some(deadline)).ok_or(BUSY)?;
@@ -136,7 +146,10 @@ impl RepoReadGates {
     }
 
     fn gate_for(&self, key: &str) -> Arc<ReadGate> {
-        let mut repos = self.repos.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut repos = self
+            .repos
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         repos
             .entry(key.to_owned())
             .or_insert_with(|| Arc::new(ReadGate::new(self.per_repo)))
@@ -249,7 +262,10 @@ mod tests {
         assert_eq!(other, Ok(42), "repo b waited behind repo a");
 
         release_tx.send(()).expect("release holder");
-        holder.join().expect("holder thread").expect("holder finishes");
+        holder
+            .join()
+            .expect("holder thread")
+            .expect("holder finishes");
     }
 
     #[test]
@@ -273,15 +289,23 @@ mod tests {
         for id in 0..4 {
             let (reader_gates, order) = (gates.clone(), order.clone());
             readers.push(thread::spawn(move || {
-                reader_gates.run("repo-a", Duration::from_secs(5), || order.lock().expect("order").push(id))
+                reader_gates.run("repo-a", Duration::from_secs(5), || {
+                    order.lock().expect("order").push(id)
+                })
             }));
             wait_until(|| gates.waiting("repo-a") == id + 1);
         }
 
         release_tx.send(()).expect("release holder");
-        holder.join().expect("holder thread").expect("holder finishes");
+        holder
+            .join()
+            .expect("holder thread")
+            .expect("holder finishes");
         for reader in readers {
-            reader.join().expect("reader thread").expect("reader finishes");
+            reader
+                .join()
+                .expect("reader thread")
+                .expect("reader finishes");
         }
         assert_eq!(*order.lock().expect("order"), vec![0, 1, 2, 3]);
     }

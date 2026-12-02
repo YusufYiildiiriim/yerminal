@@ -125,7 +125,15 @@ fn is_ignored_watch_path(path: &Path, roots: &[PathBuf]) -> bool {
         }
         matches!(
             segment.as_str(),
-            "node_modules" | "target" | "dist" | "build" | "coverage" | ".next" | ".turbo" | ".venv" | "venv"
+            "node_modules"
+                | "target"
+                | "dist"
+                | "build"
+                | "coverage"
+                | ".next"
+                | ".turbo"
+                | ".venv"
+                | "venv"
         )
     })
 }
@@ -211,16 +219,27 @@ mod tests {
         let root = PathBuf::from("C:\\repo");
         let roots = vec![root.clone()];
         let git = |parts: &[&str]| {
-            parts.iter().fold(root.join(".git"), |path, part| path.join(part))
+            parts
+                .iter()
+                .fold(root.join(".git"), |path, part| path.join(part))
         };
         // Changes that tell the explorer the index or the branch moved.
         assert!(!is_ignored_watch_path(&git(&["index"]), &roots));
         assert!(!is_ignored_watch_path(&git(&["HEAD"]), &roots));
-        assert!(!is_ignored_watch_path(&git(&["refs", "heads", "main"]), &roots));
+        assert!(!is_ignored_watch_path(
+            &git(&["refs", "heads", "main"]),
+            &roots
+        ));
         // Object store, lock files and other git internals stay out of the queue.
-        assert!(is_ignored_watch_path(&git(&["objects", "ab", "cd"]), &roots));
+        assert!(is_ignored_watch_path(
+            &git(&["objects", "ab", "cd"]),
+            &roots
+        ));
         assert!(is_ignored_watch_path(&git(&["index.lock"]), &roots));
-        assert!(is_ignored_watch_path(&git(&["refs", "heads", "main.lock"]), &roots));
+        assert!(is_ignored_watch_path(
+            &git(&["refs", "heads", "main.lock"]),
+            &roots
+        ));
         assert!(is_ignored_watch_path(&git(&["config"]), &roots));
     }
 
