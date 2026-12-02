@@ -2560,8 +2560,19 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
   /** Last applied branch/state; the remote, outgoing and history reads re-run only when it changes (or a commit forces it). */
   const headSignatureRef = useRef<string | null>(null);
   const forceDependentsRef = useRef(false);
-  const branchStateRef = useRef({ branch: repoInfo.branch, state: repoInfo.state });
-  branchStateRef.current = { branch: repoInfo.branch, state: repoInfo.state };
+  // A branch or ref change re-reads only this repository (below), not every card through the parent's refreshNonce.
+  // The parent's value is dropped whenever the parent re-reads, so the card never keeps a stale branch.
+  const [liveInfo, setLiveInfo] = useState<RepositoryInfo | null>(null);
+  useEffect(() => { setLiveInfo(null); }, [repoInfo.branch, repoInfo.state]);
+  const current = liveInfo ?? repoInfo;
+  const branchStateRef = useRef({ branch: current.branch, state: current.state });
+  branchStateRef.current = { branch: current.branch, state: current.state };
+  const refreshOwnBranch = useCallback(() => {
+    forceDependentsRef.current = true;
+    void invoke<RepositoryInfo>("git_repository_info", { path: repoPath })
+      .then((info) => { if (info?.root) setLiveInfo(info); })
+      .catch(() => {});
+  }, [repoPath]);
   const applyStatus = useCallback((next: FileChange[]) => {
     setChanges(next);
     setStatusError(null);
@@ -2576,8 +2587,8 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
   const failStatus = useCallback((message: string, kind: StatusFailKind) => {
     setChanges([]);
     setStatusError(message);
-    // A timeout shows only the inline error and Try again; a rejected read also reports a toast.
-    if (kind !== "timeout") onError(message);
+    // Timeouts and busy reads stay inline (error line and Try again); only other rejections also toast.
+    if (kind === "error") onError(message);
     setStatusLoaded(true);
   }, [onError]);
   // Watcher, focus, and action triggers all go through one scheduler per repository (at most one git_status in flight).
@@ -2586,7 +2597,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
     read: () => invoke<FileChange[]>("git_status", { path: repoPath }),
     apply: applyStatus,
     fail: failStatus,
-    onHeadChanged: onBranchChanged,
+    onHeadChanged: refreshOwnBranch,
   });
 
   const runFileAction = async (action: "stage" | "unstage", filePath: string) => {
@@ -2715,7 +2726,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
     </header>
     <div className="git-repository-body" hidden={!expanded}>
       <div className="git-action-row">
-        <div className="git-repository-branch-row"><span className="git-action-label">Branch</span><BranchPicker repoPath={repoPath} currentBranch={repoInfo.branch} onChanged={onBranchChanged} onError={onError} createRequest={branchCreateRequest} showCreate={false} /></div>
+        <div className="git-repository-branch-row"><span className="git-action-label">Branch</span><BranchPicker repoPath={repoPath} currentBranch={current.branch} onChanged={onBranchChanged} onError={onError} createRequest={branchCreateRequest} showCreate={false} /></div>
         <SyncBar repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onChanged={onBranchChanged} onError={onError} onAheadChange={setAheadCount} onNewBranch={() => setBranchCreateRequest((value) => value + 1)} onRefresh={onBranchChanged} view={changeView} onViewChange={chooseChangeView} />
       </div>
       {!statusLoaded && <LoadingState label="Loading changes…" centered />}
@@ -2728,7 +2739,7 @@ function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenD
         <button className="git-commit-button" onClick={() => void commitStaged()} disabled={isCommitting || Boolean(fileAction) || stagedChanges.length === 0 || !commitMessage.trim()} type="button"><span aria-hidden="true">✓</span><span className="git-commit-label">{isCommitting ? "Committing…" : "Commit staged"}</span><small>{stagedChanges.length}</small></button>
       </section>}
       {statusLoaded && stagedChanges.length === 0 && changes.length > 0 && <div className="git-commit-min">Stage a change to commit</div>}
-      {statusLoaded && <MergeConflicts repoPath={repoPath} merging={repoInfo.state === "merge in progress"} conflicts={conflictedPaths} onChanged={onBranchChanged} onError={onError} onOpenFile={(relativePath) => onOpenFile(repoInfo.root, relativePath)} />}
+      {statusLoaded && <MergeConflicts repoPath={repoPath} merging={current.state === "merge in progress"} conflicts={conflictedPaths} onChanged={onBranchChanged} onError={onError} onOpenFile={(relativePath) => onOpenFile(repoInfo.root, relativePath)} />}
       <div className="git-cards">
         {statusLoaded && stagedChanges.length > 0 && <GitCard label="Staged changes" title="Staged Changes" count={stagedChanges.length} action={<button className="change-action unstage" type="button" aria-label="Unstage all changes" title="Unstage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("unstage", stagedChanges.map((change) => change.path))}><span aria-hidden="true">−</span></button>}>{renderChangeGroup(stagedChanges, true)}</GitCard>}
         {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<><button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button><button className="change-action discard" type="button" aria-label="Discard all changes" title="Discard all changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: "All changes", paths: unstagedChanges.map((change) => change.path), single: false })}><span aria-hidden="true">↶</span></button></>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}

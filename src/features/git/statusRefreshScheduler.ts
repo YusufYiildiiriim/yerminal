@@ -1,8 +1,14 @@
 /** Message shown when a git_status read does not answer within the timeout. */
 export const STATUS_TIMEOUT_MESSAGE = "Git status is taking too long";
 
-/** "timeout" lets the caller show only the inline error; "error" is a rejected read. */
-export type StatusFailKind = "timeout" | "error";
+/** The backend's answer when a Git read waited too long for its turn (git_gate.rs BUSY). */
+export const GIT_BUSY_MESSAGE = "Git is busy, try again";
+
+/**
+ * "timeout" and "busy" stay inline (the error line and Try again); "error" is any other rejected
+ * read, which the caller may also report as a toast.
+ */
+export type StatusFailKind = "timeout" | "busy" | "error";
 
 export type StatusRefreshOptions<T> = {
   /** Reads the current status from the backend. */
@@ -22,8 +28,11 @@ export type StatusRefreshOptions<T> = {
 export type StatusRefreshScheduler = {
   /** Debounced refresh for watcher and focus triggers; a burst becomes one read. */
   request: () => void;
-  /** Immediate refresh, for user actions and explicit retries. */
-  requestNow: () => void;
+  /**
+   * Immediate refresh, for user actions and explicit retries. The promise resolves once the run
+   * that covers this call has applied or failed, so callers can keep a busy flag until then.
+   */
+  requestNow: () => Promise<void>;
   /** Cancels timers and ignores any later response. */
   dispose: () => void;
 };
@@ -48,6 +57,8 @@ export function createStatusRefreshScheduler<T>(options: StatusRefreshOptions<T>
   let maxWaitTimer: ReturnType<typeof setTimeout> | undefined;
   let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Set<number>();
+  /** requestNow() resolvers waiting for the next run to start; that run settles them. */
+  let waiters: Array<() => void> = [];
 
   const clearBurst = () => {
     clearTimeout(debounceTimer);
@@ -75,21 +86,30 @@ export function createStatusRefreshScheduler<T>(options: StatusRefreshOptions<T>
     }
     const id = ++sequence;
     pendingId = id;
+    const covered = waiters;
+    waiters = [];
+    const settleCovered = () => covered.forEach((resolve) => resolve());
     timeoutTimer = setTimeout(() => {
       timedOut.add(id);
       if (id === sequence) fail(STATUS_TIMEOUT_MESSAGE, "timeout");
       release(id);
+      settleCovered();
     }, timeoutMs);
     read().then(
       (value) => {
         timedOut.delete(id);
         if (id === sequence && !disposed) apply(value);
         release(id);
+        settleCovered();
       },
       (reason) => {
         const wasTimedOut = timedOut.delete(id);
-        if (!wasTimedOut && id === sequence && !disposed) fail(String(reason), "error");
+        if (!wasTimedOut && id === sequence && !disposed) {
+          const message = String(reason);
+          fail(message, message === GIT_BUSY_MESSAGE ? "busy" : "error");
+        }
         release(id);
+        settleCovered();
       },
     );
   }
@@ -107,14 +127,20 @@ export function createStatusRefreshScheduler<T>(options: StatusRefreshOptions<T>
       if (maxWaitTimer === undefined) maxWaitTimer = setTimeout(fireBurst, maxWaitMs);
     },
     requestNow() {
-      if (disposed) return;
+      if (disposed) return Promise.resolve();
       clearBurst();
-      start();
+      return new Promise<void>((resolve) => {
+        waiters.push(resolve);
+        start();
+      });
     },
     dispose() {
       disposed = true;
       clearBurst();
       clearTimeout(timeoutTimer);
+      const left = waiters;
+      waiters = [];
+      left.forEach((resolve) => resolve());
     },
   };
 }

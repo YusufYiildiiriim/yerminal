@@ -49,8 +49,9 @@ export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () =>
             if (kind === "head" || kind === "refs") headMoved = true;
             else if (kind === "index" || kind === "worktree") worktreeMoved = true;
           }
+          // Independent: a batch can hold a branch move and a file edit, and both must be handled.
           if (headMoved) latest.current.onHeadChanged();
-          else if (worktreeMoved) scheduler.request();
+          if (worktreeMoved || headMoved) scheduler.request();
         });
         if (cancelled) { unlistenFsChanged(); return; }
         unlisteners.push(unlistenFsChanged);
@@ -72,8 +73,9 @@ export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () =>
     };
   }, [options.repoPath]);
 
-  const requestNow = useCallback(() => {
-    if (isTauri()) schedulerRef.current?.requestNow();
+  const requestNow = useCallback((): Promise<void> => {
+    if (!isTauri() || !schedulerRef.current) return Promise.resolve();
+    return schedulerRef.current.requestNow();
   }, []);
 
   return { requestNow };

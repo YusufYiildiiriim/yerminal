@@ -8,8 +8,16 @@
  */
 export type WatchPathKind = "index" | "head" | "refs" | "worktree" | "ignored";
 
+/**
+ * Makes roots and event paths comparable: slashes unified, Windows verbatim prefixes removed
+ * (`\\?\C:\repo` becomes `c:/repo`, `\\?\UNC\server\share` becomes `//server/share`), trailing
+ * slashes dropped, lowercased.
+ */
 function normalizeWatchPath(path: string): string {
-  return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  let normalized = path.replace(/\\/g, "/");
+  if (normalized.startsWith("//?/UNC/")) normalized = "//" + normalized.slice("//?/UNC/".length);
+  else if (normalized.startsWith("//?/")) normalized = normalized.slice("//?/".length);
+  return normalized.replace(/\/+$/, "").toLowerCase();
 }
 
 export function classifyWatchPath(path: string, repoRoot: string): WatchPathKind {
