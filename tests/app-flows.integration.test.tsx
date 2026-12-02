@@ -238,6 +238,25 @@ describe("App user flows", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This diff exceeds the 1 MiB preview limit.");
   });
 
+  it("shows the friendly diff limit message when the backend rejects an oversized patch", async () => {
+    const user = userEvent.setup();
+    seedWorkspace();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "Git" }));
+    await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "git_status")).toBe(true));
+    await user.click(await screen.findByRole("button", { name: /M.*notes.*U/ }));
+    await screen.findByRole("region", { name: "File diff" });
+    invokeMock.mockImplementation(async (command: string, args?: InvokeArgs) => {
+      if (command === "git_diff") throw "Diff is too large to preview (maximum 1 MiB)";
+      return defaultInvokeResult(command, args);
+    });
+    await user.click(screen.getByRole("button", { name: /M.*notes.*U/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This diff exceeds the 1 MiB preview limit.");
+    expect(screen.queryByText(/Diff is too large to preview/)).not.toBeInTheDocument();
+  });
+
   it("opens a change from the second repository with that repository's root, not the active workspace root", async () => {
     const user = userEvent.setup();
     const otherRoot = "C:\Projects\other-repo";
