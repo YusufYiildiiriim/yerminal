@@ -156,6 +156,25 @@ fn is_visible_git_path(after_git: &[String]) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn pending_paths_skip_duplicates_and_drop_the_oldest_past_the_cap() {
+        let mut pending = PendingPaths::default();
+        assert!(pending.push("a".to_owned()));
+        assert!(!pending.push("a".to_owned()), "duplicate path was queued twice");
+        for index in 0..MAX_QUEUED_PATHS {
+            pending.push(format!("p{index}"));
+        }
+        // "a" was the oldest entry and is evicted once the cap is exceeded.
+        assert_eq!(pending.len(), MAX_QUEUED_PATHS);
+        assert!(pending.push("a".to_owned()), "evicted path should be queueable again");
+
+        let batch = pending.take();
+        assert_eq!(batch.len(), MAX_QUEUED_PATHS);
+        assert_eq!(batch.first().map(String::as_str), Some("p1"));
+        assert_eq!(batch.last().map(String::as_str), Some("a"));
+        assert!(pending.is_empty());
+    }
+
     fn wait_for_queue_entry(queue: &EventQueue, needle: &str) -> Option<String> {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while std::time::Instant::now() < deadline {
