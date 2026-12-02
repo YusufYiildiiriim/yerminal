@@ -398,8 +398,25 @@ pub fn unstage_file(path: &str, file_path: &str) -> Result<(), String> {
 }
 
 pub fn discard_worktree_file(path: &str, file_path: &str) -> Result<(), String> {
+    discard_worktree_files(path, &[file_path.to_owned()])
+}
+
+/// Discards unstaged worktree changes for many paths in one repository open.
+/// Every path is validated before the first change, so a bad path leaves the
+/// worktree untouched.
+pub fn discard_worktree_files(path: &str, file_paths: &[String]) -> Result<(), String> {
     let repo = open_repository(path)?;
-    let relative = validated_worktree_path(&repo, file_path)?;
+    let relatives = file_paths
+        .iter()
+        .map(|file_path| validated_worktree_path(&repo, file_path))
+        .collect::<Result<Vec<_>, _>>()?;
+    for relative in &relatives {
+        discard_validated_worktree_path(&repo, relative)?;
+    }
+    Ok(())
+}
+
+fn discard_validated_worktree_path(repo: &Repository, relative: &PathBuf) -> Result<(), String> {
     let worktree_file = repo
         .workdir()
         .ok_or_else(|| "Git worktree is unavailable".to_owned())?
@@ -1884,7 +1901,6 @@ mod tests {
 
         let _ = dir;
     }
-
 
     #[test]
     fn discard_worktree_files_batches_tracked_untracked_and_keeps_staged() {
