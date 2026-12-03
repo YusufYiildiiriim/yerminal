@@ -6,11 +6,20 @@ afterEach(cleanup);
 
 describe("FolderPath", () => {
   it("renders the full path as text with the path as title", () => {
-    const path = "C:\Users\Yusuf\projects\yerminal";
+    const path = "C:\\Users\\Yusuf\\projects\\yerminal";
     const { container } = render(<FolderPath path={path} />);
     const small = container.querySelector("small") as HTMLElement;
     expect(small.textContent).toBe(path);
     expect(small).toHaveAttribute("title", path);
+    expect(small.querySelectorAll("wbr")).toHaveLength(4);
+  });
+
+  it("does not break inside a leading UNC separator run", () => {
+    const { container } = render(<FolderPath path={"\\\\server\\share\\dir"} />);
+    const small = container.querySelector("small") as HTMLElement;
+    expect(small.textContent).toBe("\\\\server\\share\\dir");
+    expect(small.querySelectorAll("wbr")).toHaveLength(2);
+    expect(small.innerHTML).toBe("\\\\server\\<wbr>share\\<wbr>dir");
   });
 
   it("puts a break opportunity after each backslash and none after the last segment", () => {

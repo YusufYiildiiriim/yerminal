@@ -56,9 +56,22 @@ describe("explorer root row: name and path on separate lines", () => {
     expect(path).not.toMatch(/text-overflow:\s*ellipsis/);
   });
 
+  it("resets the generic path clipping (overflow hidden, ellipsis) on the root path", () => {
+    // app.css sets overflow:hidden and text-overflow:ellipsis on every folder-label small; the root-row rule must override both.
+    const path = ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-label small");
+    expect(path).toMatch(/overflow:\s*visible/);
+    expect(path).toMatch(/text-overflow:\s*clip/);
+    expect(path).not.toMatch(/overflow:\s*hidden/);
+  });
+
   it("aligns the chevron, name line and remove button at the top of a wrapped root row", () => {
     expect(ruleBody(".app-shell[data-theme] .workspace-root-row")).toMatch(/align-items:\s*flex-start/);
     expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-remove")).toMatch(/margin-top:\s*2px/);
+  });
+
+  it("centres the root-row chevron on the name line with a top margin", () => {
+    // Toggle is 12 px tall; the name line centre sits ~12.5 px from the row top, so the toggle needs a 6 px top margin.
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-tree-toggle")).toMatch(/margin-top:\s*6px/);
   });
 
   it("keeps the name on the --fs-md token and uses no literal font size", () => {
