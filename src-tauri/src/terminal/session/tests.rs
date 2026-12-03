@@ -1,5 +1,8 @@
 use super::*;
-use crate::terminal::test_support::{collect_reader_events, fake_session, fake_session_with, FakeChild, InterleavedReader};
+use crate::terminal::test_support::{
+    collect_reader_events, fake_session, fake_session_with, BlockingWriter, FakeChild,
+    InterleavedReader,
+};
 
 #[test]
 fn close_before_create_for_the_same_id_does_not_leave_a_live_session() {
@@ -74,31 +77,6 @@ fn superseded_reader_does_not_emit_after_its_session_is_closed() {
     assert_eq!(events, vec!["output:before".to_owned()]);
 }
 
-/// A PTY writer that blocks its first write until released, standing in
-/// for a shell that is not draining its input.
-struct BlockingWriter {
-    entered: std::sync::mpsc::Sender<()>,
-    release: std::sync::mpsc::Receiver<()>,
-    blocked_once: bool,
-}
-
-impl Write for BlockingWriter {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        if !self.blocked_once {
-            self.blocked_once = true;
-            let _ = self.entered.send(());
-            let _ = self
-                .release
-                .recv_timeout(std::time::Duration::from_secs(10));
-        }
-        Ok(buffer.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 #[test]
 fn write_to_session_releases_the_manager_lock_during_the_pty_write() {
     let (entered_tx, entered_rx) = std::sync::mpsc::channel();
@@ -112,6 +90,7 @@ fn write_to_session_releases_the_manager_lock_during_the_pty_write() {
             entered: entered_tx,
             release: release_rx,
             blocked_once: false,
+            written: Arc::default(),
         })),
     );
     let manager = Arc::new(Mutex::new(SessionManager::default()));

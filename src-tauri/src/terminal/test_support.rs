@@ -90,6 +90,91 @@ pub(super) fn fake_session_with(
     })
 }
 
+/// A PTY writer that blocks its first write until released, standing in
+/// for a shell that is not draining its input. Every byte written is recorded.
+pub(super) struct BlockingWriter {
+    pub(super) entered: std::sync::mpsc::Sender<()>,
+    pub(super) release: std::sync::mpsc::Receiver<()>,
+    pub(super) blocked_once: bool,
+    pub(super) written: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Write for BlockingWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        if !self.blocked_once {
+            self.blocked_once = true;
+            let _ = self.entered.send(());
+            let _ = self
+                .release
+                .recv_timeout(std::time::Duration::from_secs(10));
+        }
+        self.written
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A PTY writer that never blocks and records every byte written.
+pub(super) struct RecordingWriter {
+    pub(super) written: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Write for RecordingWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.written
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A PTY writer whose every write fails, as after the shell has gone away.
+pub(super) struct FailingWriter;
+
+impl Write for FailingWriter {
+    fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("pty gone"))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Wraps a writer and reports on `dropped` when it is dropped, so tests can
+/// observe whether the thread that owns it has ended.
+pub(super) struct DropNotice<W: Write> {
+    pub(super) inner: W,
+    pub(super) dropped: std::sync::mpsc::Sender<()>,
+}
+
+impl<W: Write> Write for DropNotice<W> {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.inner.write(buffer)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+impl<W: Write> Drop for DropNotice<W> {
+    fn drop(&mut self) {
+        let _ = self.dropped.send(());
+    }
+}
+
 pub(super) fn collect_reader_events(reader: &mut dyn Read, gate: &OutputGate) -> Vec<String> {
     let history = Mutex::new(TerminalOutputHistory::default());
     let mut events = Vec::new();
