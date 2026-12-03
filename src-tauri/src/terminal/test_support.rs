@@ -68,7 +68,7 @@ pub(super) fn fake_session(exited: bool) -> Arc<TerminalSession> {
 }
 
 pub(super) fn fake_session_with(
-    child: impl Child + Send + Sync + 'static,
+    child: impl Child + Sync + 'static,
     writer: Option<Box<dyn Write + Send>>,
 ) -> Arc<TerminalSession> {
     let pair = native_pty_system()
@@ -146,7 +146,10 @@ pub(super) struct GatedChild {
 
 impl GatedChild {
     fn note(&self, operation: &str) {
-        let thread = std::thread::current().name().unwrap_or("unnamed").to_owned();
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("unnamed")
+            .to_owned();
         self.log
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

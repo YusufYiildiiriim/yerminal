@@ -73,7 +73,7 @@ fn closing_a_session_does_not_hold_the_manager_lock_while_its_child_is_reaped() 
     );
 
     // The child is still alive and its wait is blocked: the manager must stay usable.
-    let mut guard = manager
+    let guard = manager
         .try_lock()
         .expect("the manager lock is free while the child is being reaped");
     guard
@@ -141,7 +141,10 @@ fn close_all_kills_every_child_before_waiting_on_any() {
     assert_eq!(kills, 3, "{all:?}");
     let last_kill = all.iter().rposition(|entry| entry.starts_with("kill"));
     let first_other = all.iter().position(|entry| !entry.starts_with("kill"));
-    assert!(last_kill < first_other, "every kill precedes any wait: {all:?}");
+    assert!(
+        last_kill < first_other,
+        "every kill precedes any wait: {all:?}"
+    );
 }
 
 #[test]

@@ -16,6 +16,11 @@ use super::reader::{spawn_output_reader, OutputGate};
 use super::resources::{read_process_start_time, TerminalProcessRoot};
 use super::{ShellKind, TerminalInfo};
 
+mod reap;
+#[cfg(test)]
+use reap::reap_all_bounded;
+pub use reap::{reap_all_on_exit, PendingKill};
+
 pub(super) struct TerminalSession {
     pub(super) process_id: Option<u32>,
     pub(super) process_start_time: Option<u64>,
@@ -162,7 +167,7 @@ impl SessionManager {
                 .unwrap_or(false)
         });
         if exited {
-            let _ = self.close(id);
+            self.remove_and_reap(id);
             return None;
         }
         self.sessions.get(id).map(|session| TerminalInfo {
@@ -268,7 +273,7 @@ impl SessionManager {
         });
         self.sessions.insert(id.clone(), Arc::clone(&session));
         if let Err(error) = spawn_output_reader(app, id.clone(), reader, output, output_gate) {
-            let _ = self.close(&id);
+            self.remove_and_reap(&id);
             return Err(error);
         }
 
@@ -339,35 +344,42 @@ impl SessionManager {
             .map_err(|error| format!("Could not resize terminal: {error}"))
     }
 
-    pub fn close(&mut self, id: &str) -> Result<(), String> {
+    /// Removes the session and returns its child for reaping. The caller kills and
+    /// waits on the handle after releasing the manager lock.
+    pub fn close(&mut self, id: &str) -> Result<Option<PendingKill>, String> {
         let Some(session) = self.sessions.remove(id) else {
             // Not started yet (its create may still be in flight or queued behind this close).
             if self.early_closes.len() >= MAX_EARLY_CLOSES {
                 self.early_closes.remove(0);
             }
             self.early_closes.push(id.to_owned());
-            return Ok(());
+            return Ok(None);
         };
+        Ok(Some(Self::shut_down_streams(session)))
+    }
+
+    /// Removes every session and returns their children for reaping; see `close`.
+    pub fn close_all(&mut self) -> Vec<PendingKill> {
+        self.sessions
+            .drain()
+            .map(|(_, session)| Self::shut_down_streams(session))
+            .collect()
+    }
+
+    /// Closes the cheap, non-blocking parts of a session under the manager lock.
+    fn shut_down_streams(session: Arc<TerminalSession>) -> PendingKill {
         // Silence the reader first: the id may be reused by a new session.
         session.output_gate.deactivate();
         session.output.close();
         session.pty_input.shutdown();
-        if let Ok(mut child) = session.child.lock() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        Ok(())
+        PendingKill::new(session)
     }
 
-    pub fn close_all(&mut self) {
-        for (_, session) in self.sessions.drain() {
-            session.output_gate.deactivate();
-            session.output.close();
-            session.pty_input.shutdown();
-            if let Ok(mut child) = session.child.lock() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+    /// Closes `id` and reaps its child in the background. For call sites that
+    /// already run under the manager lock and have no caller to hand the handle to.
+    fn remove_and_reap(&mut self, id: &str) {
+        if let Ok(Some(pending)) = self.close(id) {
+            pending.reap_in_background(id);
         }
     }
 

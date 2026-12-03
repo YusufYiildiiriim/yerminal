@@ -149,10 +149,15 @@ fn close_terminal(
     manager: State<'_, Mutex<SessionManager>>,
     session_id: String,
 ) -> Result<(), String> {
-    manager
+    // The manager lock is released before the child is killed and reaped.
+    let pending = manager
         .lock()
         .map_err(|_| "Terminal manager is unavailable".to_owned())?
-        .close(&session_id)
+        .close(&session_id)?;
+    if let Some(pending) = pending {
+        pending.reap_in_background(&session_id);
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -571,8 +576,9 @@ fn should_close_sessions(event: &tauri::WindowEvent) -> bool {
 
 fn close_all_sessions(app: &tauri::AppHandle) {
     if let Some(manager) = app.try_state::<Mutex<SessionManager>>() {
-        if let Ok(mut manager) = manager.lock() {
-            manager.close_all();
+        // Children are reaped after the lock is released, bounded in total.
+        if let Ok(pending) = manager.lock().map(|mut manager| manager.close_all()) {
+            terminal::reap_all_on_exit(pending);
         }
     }
 }

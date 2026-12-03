@@ -14,7 +14,9 @@ pub use output::TerminalOutputBatch;
 pub use launch::validate_terminal_directory;
 pub use profiles::{agent_profile_list, load_agent_profiles, AgentProfile, AgentProfileInfo};
 pub use resources::{TerminalResourceMonitor, TerminalResourceUsage};
-pub use session::{write_to_session, SessionManager, TerminalInput, MAX_TERMINAL_INPUT_BYTES};
+pub use session::{
+    reap_all_on_exit, write_to_session, SessionManager, TerminalInput, MAX_TERMINAL_INPUT_BYTES,
+};
 
 use serde::Serialize;
 
