@@ -25,10 +25,43 @@ pub(super) fn branch_labels(repo: &Repository) -> std::collections::HashMap<Stri
     labels
 }
 
+/// What a local branch reports about its upstream.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) struct LocalFacts {
+    pub upstream: Option<String>,
+    pub ahead: Option<usize>,
+    pub behind: Option<usize>,
+}
+
+/// Reads every local branch's upstream once: its name and the ahead/behind counts against it.
+pub(super) fn local_branch_facts(repo: &Repository) -> std::collections::HashMap<String, LocalFacts> {
+    let mut facts = std::collections::HashMap::new();
+    let Ok(listed) = repo.branches(Some(BranchType::Local)) else {
+        return facts;
+    };
+    for (branch, _) in listed.flatten() {
+        let Some(name) = branch.name().ok().flatten().map(str::to_owned) else {
+            continue;
+        };
+        let upstream = branch.upstream().ok();
+        let (ahead, behind) = match (branch.get().target(), upstream.as_ref().and_then(|up| up.get().target())) {
+            (Some(local_oid), Some(upstream_oid)) => repo
+                .graph_ahead_behind(local_oid, upstream_oid)
+                .map(|(ahead, behind)| (Some(ahead), Some(behind)))
+                .unwrap_or((None, None)),
+            _ => (None, None),
+        };
+        let upstream = upstream.and_then(|up| up.name().ok().flatten().map(str::to_owned));
+        facts.insert(name, LocalFacts { upstream, ahead, behind });
+    }
+    facts
+}
+
 /// Local branches first, then remote-tracking branches, each sorted by name.
 /// Local branches with an upstream report ahead/behind counts against it.
 pub fn branches(path: &str) -> Result<Vec<BranchInfo>, String> {
     let repo = open_repository(path)?;
+    let facts = local_branch_facts(&repo);
     let mut local = Vec::new();
     let mut remote = Vec::new();
     let listed = repo
@@ -42,18 +75,15 @@ pub fn branches(path: &str) -> Result<Vec<BranchInfo>, String> {
         match branch_type {
             BranchType::Local => {
                 let is_head = branch.is_head();
-                let (ahead, behind) = match (branch.get().target(), branch.upstream().ok()) {
-                    (Some(local_oid), Some(upstream)) => match upstream.get().target() {
-                        Some(upstream_oid) => repo
-                            .graph_ahead_behind(local_oid, upstream_oid)
-                            .map(|(ahead, behind)| (Some(ahead), Some(behind)))
-                            .unwrap_or((None, None)),
-                        None => (None, None),
-                    },
-                    _ => (None, None),
-                };
-                let upstream = branch.upstream().ok().and_then(|upstream| upstream.name().ok().flatten().map(str::to_owned));
-                local.push(BranchInfo { name, is_remote: false, is_head, ahead, behind, upstream });
+                let facts = facts.get(&name).cloned().unwrap_or_default();
+                local.push(BranchInfo {
+                    name,
+                    is_remote: false,
+                    is_head,
+                    ahead: facts.ahead,
+                    behind: facts.behind,
+                    upstream: facts.upstream,
+                });
             }
             BranchType::Remote => {
                 if name.ends_with("/HEAD") {
