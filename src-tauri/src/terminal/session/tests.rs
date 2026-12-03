@@ -1,9 +1,178 @@
 use super::*;
 use crate::terminal::output::{OutputSink, TerminalOutputBatch};
 use crate::terminal::test_support::{
-    collect_reader_events, fake_session, fake_session_with, BlockingWriter, FakeChild,
-    InterleavedReader,
+    collect_reader_events, fake_session, fake_session_with, BlockingWriter, ExitGate, FakeChild,
+    GatedChild, InterleavedReader,
 };
+use std::time::{Duration, Instant};
+
+type GateLog = Arc<Mutex<Vec<String>>>;
+
+fn gated_session(label: &str, gate: &Arc<ExitGate>, log: &GateLog) -> Arc<TerminalSession> {
+    fake_session_with(
+        GatedChild {
+            label: label.to_owned(),
+            gate: Arc::clone(gate),
+            log: Arc::clone(log),
+        },
+        None,
+    )
+}
+
+/// Polls `condition` until it holds or `limit` passes.
+fn eventually(limit: Duration, mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
+    while Instant::now() < deadline {
+        if condition() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    condition()
+}
+
+fn logged(log: &GateLog, prefix: &str) -> Vec<String> {
+    log.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|entry| entry.starts_with(prefix))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn closing_a_session_does_not_hold_the_manager_lock_while_its_child_is_reaped() {
+    let gate = Arc::new(ExitGate::default());
+    let log = GateLog::default();
+    let mut manager = SessionManager::default();
+    manager
+        .sessions
+        .insert("slow".to_owned(), gated_session("slow", &gate, &log));
+    manager.sessions.insert(
+        "other".to_owned(),
+        fake_session_with(
+            FakeChild {
+                exited: false,
+                try_wait_fails: false,
+            },
+            None,
+        ),
+    );
+    let manager = Mutex::new(manager);
+
+    let pending = manager
+        .lock()
+        .unwrap()
+        .close("slow")
+        .expect("close slow session")
+        .expect("the removed session is handed back for reaping");
+    pending.reap_in_background("slow");
+    assert!(
+        eventually(Duration::from_secs(5), || !logged(&log, "wait").is_empty()),
+        "the reaper reached the child's blocking wait"
+    );
+
+    // The child is still alive and its wait is blocked: the manager must stay usable.
+    let mut guard = manager
+        .try_lock()
+        .expect("the manager lock is free while the child is being reaped");
+    guard
+        .write("other", "echo hi\r")
+        .expect("another session still accepts input");
+    drop(guard);
+    gate.open();
+}
+
+#[test]
+fn reap_in_background_kills_then_waits_on_a_named_thread() {
+    let gate = Arc::new(ExitGate::default());
+    let log = GateLog::default();
+    let mut manager = SessionManager::default();
+    manager
+        .sessions
+        .insert("slow".to_owned(), gated_session("slow", &gate, &log));
+    let pending = manager
+        .close("slow")
+        .expect("close slow session")
+        .expect("removed session is handed back");
+    pending.reap_in_background("slow");
+    assert!(
+        eventually(Duration::from_secs(5), || !logged(&log, "wait").is_empty()),
+        "reaper reached wait"
+    );
+    gate.open();
+
+    let kill = logged(&log, "kill");
+    let wait = logged(&log, "wait");
+    assert_eq!(kill.len(), 1, "{kill:?}");
+    assert!(kill[0].contains("@pty-reap-slow"), "{kill:?}");
+    assert!(wait[0].contains("@pty-reap-slow"), "{wait:?}");
+    let all = log.lock().unwrap().clone();
+    let kill_at = all.iter().position(|entry| entry.starts_with("kill"));
+    let wait_at = all.iter().position(|entry| entry.starts_with("wait"));
+    assert!(kill_at < wait_at, "kill must precede wait: {all:?}");
+    assert!(manager.sessions.is_empty());
+}
+
+#[test]
+fn close_of_an_unknown_id_hands_back_nothing_to_reap() {
+    let mut manager = SessionManager::default();
+    assert!(manager.close("ghost").expect("early close").is_none());
+}
+
+#[test]
+fn close_all_kills_every_child_before_waiting_on_any() {
+    let gate = Arc::new(ExitGate::default());
+    let log = GateLog::default();
+    let mut manager = SessionManager::default();
+    for label in ["a", "b", "c"] {
+        manager
+            .sessions
+            .insert(label.to_owned(), gated_session(label, &gate, &log));
+    }
+
+    let pending = manager.close_all();
+    assert_eq!(pending.len(), 3);
+    reap_all_bounded(pending, Duration::from_millis(200));
+
+    assert!(manager.sessions.is_empty());
+    let all = log.lock().unwrap().clone();
+    let kills = logged(&log, "kill").len();
+    assert_eq!(kills, 3, "{all:?}");
+    let last_kill = all.iter().rposition(|entry| entry.starts_with("kill"));
+    let first_other = all.iter().position(|entry| !entry.starts_with("kill"));
+    assert!(last_kill < first_other, "every kill precedes any wait: {all:?}");
+}
+
+#[test]
+fn exit_reap_returns_within_its_bound_when_a_child_never_exits() {
+    let gate = Arc::new(ExitGate::default());
+    let log = GateLog::default();
+    let mut manager = SessionManager::default();
+    manager
+        .sessions
+        .insert("stuck".to_owned(), gated_session("stuck", &gate, &log));
+    manager.sessions.insert(
+        "fine".to_owned(),
+        fake_session_with(
+            FakeChild {
+                exited: true,
+                try_wait_fails: false,
+            },
+            None,
+        ),
+    );
+
+    let started = Instant::now();
+    let pending = manager.close_all();
+    reap_all_on_exit(pending);
+    let elapsed = started.elapsed();
+
+    // The exit bound is 2 s; a blocking wait on the stuck child would hold for the gate's 10 s.
+    assert!(elapsed < Duration::from_secs(4), "exit took {elapsed:?}");
+    assert_eq!(logged(&log, "kill").len(), 1);
+    gate.open();
+}
 
 #[test]
 fn close_before_create_for_the_same_id_does_not_leave_a_live_session() {

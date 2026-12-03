@@ -68,7 +68,7 @@ pub(super) fn fake_session(exited: bool) -> Arc<TerminalSession> {
 }
 
 pub(super) fn fake_session_with(
-    child: FakeChild,
+    child: impl Child + Send + Sync + 'static,
     writer: Option<Box<dyn Write + Send>>,
 ) -> Arc<TerminalSession> {
     let pair = native_pty_system()
@@ -89,6 +89,105 @@ pub(super) fn fake_session_with(
         output: SessionOutput::new("fake"),
         output_gate: Arc::new(OutputGate::new()),
     })
+}
+
+/// One-shot gate that a test opens to let a `GatedChild` exit.
+#[derive(Debug, Default)]
+pub(super) struct ExitGate {
+    open: Mutex<bool>,
+    changed: std::sync::Condvar,
+}
+
+impl ExitGate {
+    pub(super) fn open(&self) {
+        *self
+            .open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = true;
+        self.changed.notify_all();
+    }
+
+    fn is_open(&self) -> bool {
+        *self
+            .open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Blocks until the gate opens or `limit` passes, so a broken test cannot hang forever.
+    fn wait_open(&self, limit: std::time::Duration) {
+        let deadline = std::time::Instant::now() + limit;
+        let mut open = self
+            .open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        while !*open {
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                return;
+            }
+            open = self
+                .changed
+                .wait_timeout(open, deadline - now)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
+/// A child that exits only once `gate` opens, standing in for a process that is
+/// slow to die. Every kill, wait and try_wait is logged with the calling thread's name.
+#[derive(Clone, Debug)]
+pub(super) struct GatedChild {
+    pub(super) label: String,
+    pub(super) gate: Arc<ExitGate>,
+    pub(super) log: Arc<Mutex<Vec<String>>>,
+}
+
+impl GatedChild {
+    fn note(&self, operation: &str) {
+        let thread = std::thread::current().name().unwrap_or("unnamed").to_owned();
+        self.log
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(format!("{operation} @{thread} {}", self.label));
+    }
+}
+
+impl portable_pty::ChildKiller for GatedChild {
+    fn kill(&mut self) -> std::io::Result<()> {
+        self.note("kill");
+        Ok(())
+    }
+
+    fn clone_killer(&self) -> Box<dyn portable_pty::ChildKiller + Send + Sync> {
+        Box::new(self.clone())
+    }
+}
+
+impl Child for GatedChild {
+    fn try_wait(&mut self) -> std::io::Result<Option<portable_pty::ExitStatus>> {
+        self.note("try_wait");
+        Ok(self
+            .gate
+            .is_open()
+            .then(|| portable_pty::ExitStatus::with_exit_code(0)))
+    }
+
+    fn wait(&mut self) -> std::io::Result<portable_pty::ExitStatus> {
+        self.note("wait");
+        self.gate.wait_open(std::time::Duration::from_secs(10));
+        Ok(portable_pty::ExitStatus::with_exit_code(0))
+    }
+
+    fn process_id(&self) -> Option<u32> {
+        None
+    }
+
+    #[cfg(windows)]
+    fn as_raw_handle(&self) -> Option<std::os::windows::io::RawHandle> {
+        None
+    }
 }
 
 /// A PTY writer that blocks its first write until released, standing in
