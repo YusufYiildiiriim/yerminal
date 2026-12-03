@@ -261,10 +261,10 @@ async fn git_diff(path: String, file_path: String, staged: bool) -> Result<Strin
 }
 
 #[tauri::command]
-async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>) -> Result<Vec<CommitInfo>, String> {
+async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>, after: Option<String>) -> Result<Vec<CommitInfo>, String> {
     git_read(path.clone(), move || match branch.as_deref().filter(|name| !name.is_empty()) {
-        Some(name) => git::branch_history(&path, name, skip, limit),
-        None => git::history(&path, skip, limit),
+        Some(name) => git::branch_history(&path, name, after.as_deref(), skip, limit),
+        None => git::history(&path, after.as_deref(), skip, limit),
     }).await
 }
 

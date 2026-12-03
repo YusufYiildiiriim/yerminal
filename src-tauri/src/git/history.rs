@@ -1,20 +1,22 @@
-use git2::{BranchType, Repository};
+use git2::{BranchType, Oid, Repository};
 use super::branches::branch_labels;
 use super::repository::open_repository;
 use super::types::{CommitInfo, HistoryPage};
 
-pub fn history(path: &str, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
+/// One page of HEAD's history, newest first. `after` starts the page just past that commit (the
+/// last commit of the previous page); `skip` then drops more commits from there.
+pub fn history(path: &str, after: Option<&str>, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
     let repo = open_repository(path)?;
     let mut walk = repo
         .revwalk()
         .map_err(|error| format!("Could not open commit history: {error}"))?;
     walk.push_head()
         .map_err(|error| format!("Could not read repository HEAD: {error}"))?;
-    collect_history(&repo, walk, skip, limit)
+    collect_history(&repo, walk, after, skip, limit)
 }
 
 /// History reachable from one local or remote-tracking branch (e.g. "main", "origin/main").
-pub fn branch_history(path: &str, branch: &str, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
+pub fn branch_history(path: &str, branch: &str, after: Option<&str>, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
     let repo = open_repository(path)?;
     let found = repo
         .find_branch(branch, BranchType::Local)
@@ -30,7 +32,7 @@ pub fn branch_history(path: &str, branch: &str, skip: usize, limit: usize) -> Re
         .map_err(|error| format!("Could not open commit history: {error}"))?;
     walk.push(target)
         .map_err(|error| format!("Could not read branch {branch}: {error}"))?;
-    collect_history(&repo, walk, skip, limit)
+    collect_history(&repo, walk, after, skip, limit)
 }
 
 /// Commits the checked-out branch has that its upstream does not (`git log @{u}..HEAD`), newest first.
@@ -54,7 +56,7 @@ pub fn outgoing_commits(path: &str) -> Result<Vec<CommitInfo>, String> {
         .map_err(|error| format!("Could not read branch history: {error}"))?;
     walk.hide(upstream_target)
         .map_err(|error| format!("Could not compare with upstream: {error}"))?;
-    collect_history(&repo, walk, 0, OUTGOING_LIMIT)
+    collect_history(&repo, walk, None, 0, OUTGOING_LIMIT)
 }
 
 /// One page of the commits the checked-out branch has already pushed: history reachable from its upstream, newest first.
@@ -84,13 +86,36 @@ pub fn pushed_history(path: &str, skip: usize, limit: usize) -> Result<HistoryPa
         .map_err(|error| format!("Could not open commit history: {error}"))?;
     walk.push(target)
         .map_err(|error| format!("Could not read branch history: {error}"))?;
-    let commits = collect_history(&repo, walk, skip, limit)?;
+    let commits = collect_history(&repo, walk, None, skip, limit)?;
     Ok(HistoryPage { upstream, commits })
 }
 
-fn collect_history(repo: &Repository, mut walk: git2::Revwalk, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
+/// Walks in topological-then-time order (children before parents, so the graph stays stable).
+/// `after` is the cursor: the walk skips every commit up to and including it, without building
+/// their details. libgit2 cannot seek, so the walk still starts at the top; what the cursor fixes
+/// is paging drift, since commits added above the page no longer shift it.
+fn collect_history(
+    repo: &Repository,
+    mut walk: git2::Revwalk,
+    after: Option<&str>,
+    skip: usize,
+    limit: usize,
+) -> Result<Vec<CommitInfo>, String> {
     walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
         .map_err(|error| format!("Could not sort commit history: {error}"))?;
+    if let Some(cursor) = after {
+        let cursor = Oid::from_str(cursor).map_err(|_| "Invalid history cursor".to_owned())?;
+        let mut found = false;
+        for oid in walk.by_ref() {
+            if oid.map_err(|error| format!("Could not read commit: {error}"))? == cursor {
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return Err(format!("Cursor commit {cursor} is not in this history"));
+        }
+    }
     let branches = branch_labels(repo);
     let mut commits = Vec::new();
     for oid in walk.skip(skip).take(limit.clamp(1, 100)) {
