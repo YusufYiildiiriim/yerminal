@@ -1,0 +1,42 @@
+mod history;
+mod launch;
+mod profiles;
+mod reader;
+mod resources;
+mod session;
+#[cfg(test)]
+mod test_support;
+
+pub use history::{TerminalOutput, TerminalOutputSnapshot};
+pub use launch::validate_terminal_directory;
+pub use profiles::{agent_profile_list, load_agent_profiles, AgentProfile, AgentProfileInfo};
+pub use resources::{TerminalResourceMonitor, TerminalResourceUsage};
+pub use session::{write_to_session, SessionManager, TerminalInput, MAX_TERMINAL_INPUT_BYTES};
+
+use serde::Serialize;
+
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShellKind {
+    Powershell,
+    Bash,
+    Zsh,
+}
+
+impl ShellKind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Powershell => "PowerShell",
+            Self::Bash => "Bash",
+            Self::Zsh => "Zsh",
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub struct TerminalInfo {
+    pub id: String,
+    pub shell: String,
+    pub working_directory: String,
+}
+

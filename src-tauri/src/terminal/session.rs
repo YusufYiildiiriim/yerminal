@@ -1,0 +1,373 @@
+use std::{
+    collections::HashMap,
+    io::Write,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+
+use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use tauri::AppHandle;
+
+use super::history::{TerminalOutputHistory, TerminalOutputSnapshot};
+use super::launch::{resolve_program, resolve_shell, resolve_working_directory};
+use super::profiles::load_agent_profiles;
+use super::reader::{spawn_output_reader, OutputGate};
+use super::resources::{read_process_start_time, TerminalProcessRoot};
+use super::{ShellKind, TerminalInfo};
+
+pub(super) struct TerminalSession {
+    pub(super) process_id: Option<u32>,
+    pub(super) process_start_time: Option<u64>,
+    pub(super) shell: String,
+    pub(super) working_directory: String,
+    pub(super) writer: Mutex<Box<dyn Write + Send>>,
+    pub(super) master: Mutex<Box<dyn MasterPty + Send>>,
+    pub(super) child: Mutex<Box<dyn Child + Send + Sync>>,
+    pub(super) output_history: Arc<Mutex<TerminalOutputHistory>>,
+    pub(super) output_gate: Arc<OutputGate>,
+}
+
+pub const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
+
+fn validate_terminal_input(data: &str) -> Result<(), String> {
+    if data.len() > MAX_TERMINAL_INPUT_BYTES {
+        return Err("Terminal input chunk is too large".to_owned());
+    }
+    Ok(())
+}
+
+/// Writes `data` to a session behind the shared manager mutex. The session
+/// handle is taken under the lock and the guard is dropped before the
+/// (potentially blocking) PTY write, so one stalled terminal cannot freeze
+/// every other terminal command.
+pub fn write_to_session(
+    manager: &Mutex<SessionManager>,
+    session_id: &str,
+    data: &str,
+) -> Result<(), String> {
+    validate_terminal_input(data)?;
+    let input = manager
+        .lock()
+        .map_err(|_| "Terminal manager is unavailable".to_owned())?
+        .input(session_id)?;
+    input.write(data)
+}
+
+/// Write handle for one terminal session that does not borrow the
+/// `SessionManager`, so the global manager lock is not held while writing.
+pub struct TerminalInput(Arc<TerminalSession>);
+
+impl TerminalInput {
+    pub fn write(&self, data: &str) -> Result<(), String> {
+        validate_terminal_input(data)?;
+        let mut writer = self
+            .0
+            .writer
+            .lock()
+            .map_err(|_| "Terminal input is unavailable".to_owned())?;
+        writer
+            .write_all(data.as_bytes())
+            .and_then(|_| writer.flush())
+            .map_err(|error| format!("Could not write to terminal: {error}"))
+    }
+}
+
+/// Ids closed before their create ran. Create and close are async commands, so the
+/// IPC order is not kept; a tombstone makes the late create refuse to start.
+const MAX_EARLY_CLOSES: usize = 64;
+
+#[derive(Default)]
+pub struct SessionManager {
+    sessions: HashMap<String, Arc<TerminalSession>>,
+    early_closes: Vec<String>,
+}
+
+impl SessionManager {
+    /// Checked under the manager lock before a process is spawned. Consumes the tombstone.
+    fn reserve_start(&mut self, id: &str) -> Result<(), String> {
+        match self.early_closes.iter().position(|closed| closed == id) {
+            Some(index) => {
+                self.early_closes.remove(index);
+                Err("Terminal session was closed before it started".to_owned())
+            }
+            None => Ok(()),
+        }
+    }
+
+    pub fn create(
+        &mut self,
+        app: AppHandle,
+        id: String,
+        shell: ShellKind,
+        working_directory: Option<String>,
+        cols: u16,
+        rows: u16,
+    ) -> Result<TerminalInfo, String> {
+        if let Some(info) = self.existing_info(&id) {
+            return Ok(info);
+        }
+        self.reserve_start(&id)?;
+        let cwd = resolve_working_directory(working_directory)?;
+        let executable = resolve_shell(shell)?;
+        self.spawn_process(
+            app,
+            id,
+            executable,
+            Vec::new(),
+            shell.label().to_owned(),
+            cwd,
+            cols,
+            rows,
+        )
+    }
+
+    pub fn create_agent(
+        &mut self,
+        app: AppHandle,
+        id: String,
+        profile_id: &str,
+        working_directory: Option<String>,
+        cols: u16,
+        rows: u16,
+    ) -> Result<TerminalInfo, String> {
+        if let Some(info) = self.existing_info(&id) {
+            return Ok(info);
+        }
+        let profile = load_agent_profiles(&app)?
+            .into_iter()
+            .find(|profile| profile.id == profile_id)
+            .ok_or_else(|| format!("Unknown agent profile: {profile_id}"))?;
+        if let Some(info) = self.existing_info(&id) {
+            return Ok(info);
+        }
+        self.reserve_start(&id)?;
+        let cwd = resolve_working_directory(working_directory)?;
+        let executable = resolve_program(&profile.command)?;
+        self.spawn_process(
+            app,
+            id,
+            executable,
+            profile.args,
+            profile.name,
+            cwd,
+            cols,
+            rows,
+        )
+    }
+
+    /// Returns the running session registered under `id`. A session whose
+    /// process has exited is reaped instead, so `create` spawns a fresh one
+    /// rather than reattaching the UI to a dead terminal.
+    fn existing_info(&mut self, id: &str) -> Option<TerminalInfo> {
+        // Only a reported exit status proves the process is gone; a wait error
+        // or a poisoned lock keeps the session rather than killing a live shell.
+        let exited = self.sessions.get(id).is_some_and(|session| {
+            session
+                .child
+                .lock()
+                .map(|mut child| matches!(child.try_wait(), Ok(Some(_))))
+                .unwrap_or(false)
+        });
+        if exited {
+            let _ = self.close(id);
+            return None;
+        }
+        self.sessions.get(id).map(|session| TerminalInfo {
+            id: id.to_owned(),
+            shell: session.shell.clone(),
+            working_directory: session.working_directory.clone(),
+        })
+    }
+
+    pub fn output_snapshot(&self, id: &str) -> Result<TerminalOutputSnapshot, String> {
+        let session = self
+            .sessions
+            .get(id)
+            .ok_or_else(|| "Terminal session was not found".to_owned())?;
+        let history = session
+            .output_history
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(history.snapshot())
+    }
+
+    fn spawn_process(
+        &mut self,
+        app: AppHandle,
+        id: String,
+        executable: String,
+        args: Vec<String>,
+        label: String,
+        cwd: PathBuf,
+        cols: u16,
+        rows: u16,
+    ) -> Result<TerminalInfo, String> {
+        if id.is_empty()
+            || id.len() > 64
+            || !id
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        {
+            return Err("Invalid terminal session identifier".to_owned());
+        }
+        if self.sessions.contains_key(&id) {
+            return Err("Terminal session identifier already exists".to_owned());
+        }
+        let pty = native_pty_system();
+        let pair = pty
+            .openpty(PtySize {
+                rows: rows.clamp(2, 300),
+                cols: cols.clamp(2, 500),
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|error| format!("Could not create terminal: {error}"))?;
+
+        let mut command = CommandBuilder::new(&executable);
+        command.args(args);
+        command.cwd(&cwd);
+        command.env("TERM", "xterm-256color");
+        command.env("COLORTERM", "truecolor");
+        let reader = pair
+            .master
+            .try_clone_reader()
+            .map_err(|error| format!("Could not open terminal output: {error}"))?;
+        let writer = pair
+            .master
+            .take_writer()
+            .map_err(|error| format!("Could not open terminal input: {error}"))?;
+        let child = pair
+            .slave
+            .spawn_command(command)
+            .map_err(|error| format!("Could not start {executable}: {error}"))?;
+        let process_id = child.process_id();
+        let process_start_time = process_id.and_then(read_process_start_time);
+        drop(pair.slave);
+
+        let working_directory = cwd.to_string_lossy().into_owned();
+        let output_history = Arc::new(Mutex::new(TerminalOutputHistory::default()));
+        let output_gate = Arc::new(OutputGate::new());
+        let session = Arc::new(TerminalSession {
+            process_id,
+            process_start_time,
+            shell: label.clone(),
+            working_directory: working_directory.clone(),
+            writer: Mutex::new(writer),
+            master: Mutex::new(pair.master),
+            child: Mutex::new(child),
+            output_history: Arc::clone(&output_history),
+            output_gate: Arc::clone(&output_gate),
+        });
+        self.sessions.insert(id.clone(), Arc::clone(&session));
+        if let Err(error) =
+            spawn_output_reader(app, id.clone(), reader, output_history, output_gate)
+        {
+            let _ = self.close(&id);
+            return Err(error);
+        }
+
+        Ok(TerminalInfo {
+            id,
+            shell: label,
+            working_directory,
+        })
+    }
+
+    pub(crate) fn process_roots(
+        &self,
+        session_ids: &[String],
+    ) -> Result<Vec<TerminalProcessRoot>, String> {
+        if session_ids.len() > 128 {
+            return Err("Too many terminal sessions requested".to_owned());
+        }
+        Ok(session_ids
+            .iter()
+            .map(|id| {
+                let Some(session) = self.sessions.get(id) else {
+                    return TerminalProcessRoot {
+                        session_id: id.clone(),
+                        process_id: None,
+                        process_start_time: None,
+                        running: false,
+                    };
+                };
+                let running = session
+                    .child
+                    .lock()
+                    .map(|mut child| matches!(child.try_wait(), Ok(None)))
+                    .unwrap_or(false);
+                TerminalProcessRoot {
+                    session_id: id.clone(),
+                    process_id: session.process_id,
+                    process_start_time: session.process_start_time,
+                    running,
+                }
+            })
+            .collect())
+    }
+
+    /// Looks up a session's input handle so callers can release the manager
+    /// lock before performing the (potentially blocking) PTY write.
+    pub fn input(&self, id: &str) -> Result<TerminalInput, String> {
+        self.session(id).map(TerminalInput)
+    }
+
+    pub fn write(&self, id: &str, data: &str) -> Result<(), String> {
+        validate_terminal_input(data)?;
+        self.input(id)?.write(data)
+    }
+
+    pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
+        let session = self.session(id)?;
+        let master = session
+            .master
+            .lock()
+            .map_err(|_| "Terminal resize is unavailable".to_owned())?;
+        master
+            .resize(PtySize {
+                rows: rows.clamp(2, 300),
+                cols: cols.clamp(2, 500),
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|error| format!("Could not resize terminal: {error}"))
+    }
+
+    pub fn close(&mut self, id: &str) -> Result<(), String> {
+        let Some(session) = self.sessions.remove(id) else {
+            // Not started yet (its create may still be in flight or queued behind this close).
+            if self.early_closes.len() >= MAX_EARLY_CLOSES {
+                self.early_closes.remove(0);
+            }
+            self.early_closes.push(id.to_owned());
+            return Ok(());
+        };
+        // Silence the reader first: the id may be reused by a new session.
+        session.output_gate.deactivate();
+        if let Ok(mut child) = session.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        Ok(())
+    }
+
+    pub fn close_all(&mut self) {
+        for (_, session) in self.sessions.drain() {
+            session.output_gate.deactivate();
+            if let Ok(mut child) = session.child.lock() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+
+    fn session(&self, id: &str) -> Result<Arc<TerminalSession>, String> {
+        self.sessions
+            .get(id)
+            .cloned()
+            .ok_or_else(|| "Terminal session was not found".to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests;

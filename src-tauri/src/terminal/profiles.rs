@@ -1,0 +1,72 @@
+use std::fs;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+#[derive(Clone, Deserialize)]
+pub struct AgentProfile {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct AgentConfig {
+    agents: Vec<AgentProfile>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProfileInfo {
+    pub id: String,
+    pub name: String,
+}
+
+pub fn load_agent_profiles(app: &AppHandle) -> Result<Vec<AgentProfile>, String> {
+    let config_directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate app configuration folder: {error}"))?;
+    fs::create_dir_all(&config_directory)
+        .map_err(|error| format!("Could not create app configuration folder: {error}"))?;
+    let path = config_directory.join("agents.toml");
+    if !path.exists() {
+        fs::write(&path, include_str!("../../agents.toml"))
+            .map_err(|error| format!("Could not create default agent profiles: {error}"))?;
+    }
+    let content = fs::read_to_string(path)
+        .map_err(|error| format!("Could not read agent profiles: {error}"))?;
+    let profiles = toml::from_str::<AgentConfig>(&content)
+        .map_err(|error| format!("Could not parse agent profiles: {error}"))?
+        .agents;
+    if profiles.len() > 20
+        || profiles.iter().any(|profile| {
+            profile.id.is_empty()
+                || profile.id.len() > 64
+                || profile.command.is_empty()
+                || profile.args.len() > 32
+        })
+    {
+        return Err(
+            "Agent profiles exceed the supported limits or contain an invalid profile".to_owned(),
+        );
+    }
+    Ok(profiles)
+}
+
+pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, String> {
+    load_agent_profiles(app).map(|profiles| {
+        profiles
+            .into_iter()
+            .map(|profile| AgentProfileInfo {
+                id: profile.id,
+                name: profile.name,
+            })
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests;
