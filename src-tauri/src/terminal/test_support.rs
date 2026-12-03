@@ -183,6 +183,10 @@ struct LogSink {
 
 impl OutputSink for LogSink {
     fn deliver(&self, batch: TerminalOutputBatch) -> Result<(), String> {
+        // The exit message is logged by the reader's exit callback, not as output.
+        if batch.exited {
+            return Ok(());
+        }
         self.events
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

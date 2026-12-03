@@ -78,6 +78,9 @@ pub(super) struct OutputState {
     paused: bool,
     sending: bool,
     eof: bool,
+    /// The exit message is owed to the sink: end of output has been reached and
+    /// the tail is out, but the message is not yet delivered or dropped.
+    exit_pending: bool,
     closed: bool,
     flusher_started: bool,
 }
@@ -94,6 +97,7 @@ impl OutputState {
             paused: false,
             sending: false,
             eof: false,
+            exit_pending: false,
             closed: false,
             flusher_started: false,
         }
@@ -127,7 +131,8 @@ impl OutputState {
     /// Installs `sink` as the only output sink and returns the history
     /// snapshot. Pending output is dropped: the snapshot already holds it.
     pub(super) fn attach(&mut self, token: u32, sink: Arc<dyn OutputSink>) -> TerminalOutputSnapshot {
-        let snapshot = self.history.snapshot();
+        let mut snapshot = self.history.snapshot();
+        snapshot.exited = self.eof;
         self.sink = Some(Attached { token, sink });
         self.clear_flow();
         snapshot
@@ -189,6 +194,32 @@ impl OutputState {
         })
     }
 
+    /// Takes the exit message once the tail is out. With no sink attached nothing
+    /// is owed, so the obligation is dropped.
+    pub(super) fn take_exit(&mut self) -> Option<Outgoing> {
+        if !self.exit_pending || !self.eof || !self.pending.is_empty() || self.sending {
+            return None;
+        }
+        self.exit_pending = false;
+        let attached = self.sink.as_ref()?;
+        self.sending = true;
+        Some(Outgoing {
+            token: attached.token,
+            sink: Arc::clone(&attached.sink),
+            batch: TerminalOutputBatch {
+                bytes: 0,
+                data: String::new(),
+                exited: true,
+            },
+        })
+    }
+
+    /// Marks end of output: the tail is flushed, then the exit message is sent.
+    pub(super) fn end_of_output(&mut self) {
+        self.eof = true;
+        self.exit_pending = true;
+    }
+
     /// Records the outcome of a delivery. A failed delivery drops the sink it went to,
     /// unless that sink has already been replaced.
     pub(super) fn finish_send(&mut self, token: u32, delivered: bool) {
@@ -226,12 +257,12 @@ impl OutputState {
 
     /// The flusher stops once nothing more can be sent.
     fn is_finished(&self) -> bool {
-        self.closed || (self.eof && self.pending.is_empty())
+        self.closed || (self.eof && self.pending.is_empty() && !self.exit_pending)
     }
 
     /// `finish` may return: the tail has been sent, or the output closed.
     fn is_drained(&self) -> bool {
-        self.closed || (self.pending.is_empty() && !self.sending)
+        self.closed || (self.pending.is_empty() && !self.sending && !self.exit_pending)
     }
 
     fn pauses_reader(&self) -> bool {
@@ -293,8 +324,13 @@ impl SessionOutput {
                     }
                     let now = Instant::now();
                     let force = state.eof;
-                    if let Some(outgoing) = state.take_due(now, force) {
+                    if let Some(outgoing) = state.take_due(now, force).or_else(|| state.take_exit()) {
                         break outgoing;
+                    }
+                    // Taking the exit with no sink attached may have finished the output.
+                    if state.is_finished() {
+                        self.drained.notify_all();
+                        return;
                     }
                     state = match state.flush_deadline() {
                         Some(deadline) => {
@@ -363,7 +399,7 @@ impl SessionOutput {
     /// Marks the end of output and returns once the tail has been sent, or the output closed.
     pub(super) fn finish(&self) {
         let mut state = self.lock();
-        state.eof = true;
+        state.end_of_output();
         self.flusher.notify_all();
         while !state.is_drained() {
             state = self

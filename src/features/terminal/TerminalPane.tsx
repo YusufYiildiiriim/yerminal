@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { createTerminalInputQueue } from "./terminalInput";
 import { registerUrlLinks } from "./terminalLinks";
-import { attachTerminalOutput, type TerminalOutputAttachment } from "./terminalOutput";
+import { openTerminalOutput, type TerminalOutputAttachment } from "./terminalOutput";
 import "@xterm/xterm/css/xterm.css";
 
 type ShellKind = "powershell" | "bash" | "zsh";
@@ -137,7 +136,6 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
 
     let disposed = false;
     let outputAttachment: TerminalOutputAttachment | undefined;
-    let exitUnlisten: (() => void) | undefined;
     let ptyReady = false;
     let resizeInFlight = false;
     let inFlightPtySizeKey: string | null = null;
@@ -211,16 +209,6 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
         terminal.writeln("Rust and Cargo must be installed to start the Tauri application.");
         return;
       }
-      exitUnlisten = await listen<string>("terminal-exited", ({ payload }) => {
-        if (payload === sessionId) {
-          terminal.writeln("\r\n[process exited]");
-          onExitRef.current(sessionId);
-        }
-      });
-      if (disposed) {
-        exitUnlisten();
-        return;
-      }
       fit.fit();
       const initialSize = readTerminalSize();
       try {
@@ -238,11 +226,18 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       ptyReady = true;
       lastPtySize = initialSize.key;
       fitAndSchedulePtyResize();
+      // Opened before the attach resolves, so a pane disposed meanwhile still detaches its sink in order.
+      const output = openTerminalOutput({
+        sessionId,
+        terminal,
+        onExit: () => {
+          terminal.writeln("\r\n[process exited]");
+          onExitRef.current(sessionId);
+        },
+      });
+      outputAttachment = output;
       try {
-        const attachment = await attachTerminalOutput({ sessionId, terminal });
-        outputAttachment = attachment;
-        // Disposed while attaching: the cleanup ran before this sink existed.
-        if (disposed) attachment.dispose();
+        await output.ready;
       } catch (error) {
         console.warn(`Could not attach terminal output for ${sessionId}:`, error);
       }
@@ -281,7 +276,6 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       if (resizeSyncRef.current === fitAndSchedulePtyResize) resizeSyncRef.current = () => {};
       outputAttachment?.dispose();
-      exitUnlisten?.();
       hostRef.current?.removeEventListener("focusin", handleFocus);
       hostRef.current?.removeEventListener("contextmenu", handleContextMenu);
       terminal.dispose();

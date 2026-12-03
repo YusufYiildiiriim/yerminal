@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   attachTerminalOutput,
+  openTerminalOutput,
   type TerminalOutputBatch,
   type TerminalOutputDeps,
   type TerminalOutputSnapshot,
@@ -57,6 +58,8 @@ const snapshot = (events: string[] = [], exited = false): TerminalOutputSnapshot
   events: events.map((data, index) => ({ sessionId: "s", sequence: index + 1, data })),
 });
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const attachCalls = (m: ReturnType<typeof manualInvoke>) =>
   m.calls.filter(({ command }) => command === "attach_terminal_output").length;
 
@@ -103,6 +106,8 @@ describe("terminal output channel", () => {
 
     attachment.dispose();
     attachment.dispose();
+    // Detach is queued behind the session's attach, so it reaches the backend asynchronously.
+    await vi.waitFor(() => expect(m.calls.at(-1)?.command).toBe("detach_terminal_output"));
     const detaches = m.calls.filter(({ command }) => command === "detach_terminal_output");
     expect(detaches).toEqual([{ command: "detach_terminal_output", args: { sessionId: "s-dispose", channelId: 7 } }]);
 
@@ -158,24 +163,29 @@ describe("terminal output channel", () => {
     const m = manualInvoke();
     const first = pane(m.invoke, 1);
     const second = pane(m.invoke, 2);
-    const attachFirst = attachTerminalOutput({ sessionId: "s-strict", terminal: first.terminal, deps: first.deps });
-    const attachSecond = attachTerminalOutput({ sessionId: "s-strict", terminal: second.terminal, deps: second.deps });
+    // StrictMode: the first pane's effect is cleaned up before its attach resolves.
+    const firstAttachment = openTerminalOutput({ sessionId: "s-strict", terminal: first.terminal, deps: first.deps });
+    firstAttachment.dispose();
+    const secondAttachment = openTerminalOutput({ sessionId: "s-strict", terminal: second.terminal, deps: second.deps });
 
     await vi.waitFor(() => expect(attachCalls(m)).toBe(1));
-    // StrictMode: the first pane is disposed before its attach resolves.
+    expect(m.calls.map(({ command }) => command)).toEqual(["attach_terminal_output"]);
     m.answer("attach_terminal_output", snapshot());
-    const attachment = await attachFirst;
-    attachment.dispose();
 
-    // The second attach must wait for the first pane's detach to reach the backend.
+    // The first pane's detach must reach the backend before the second pane's attach.
     await vi.waitFor(() => expect(m.calls.at(-1)?.command).toBe("detach_terminal_output"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await sleep(20);
     expect(attachCalls(m)).toBe(1);
     m.answer("detach_terminal_output");
 
     await vi.waitFor(() => expect(attachCalls(m)).toBe(2));
     m.answer("attach_terminal_output", snapshot());
-    await attachSecond;
+    await secondAttachment.ready;
+    expect(m.calls.map(({ command }) => command)).toEqual([
+      "attach_terminal_output",
+      "detach_terminal_output",
+      "attach_terminal_output",
+    ]);
     expect(m.calls.filter(({ command }) => command === "attach_terminal_output").at(-1)?.args?.onOutput).toBe(second.channel);
 
     second.deliver({ bytes: 4, data: "live", exited: false });
