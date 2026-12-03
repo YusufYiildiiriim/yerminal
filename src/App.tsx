@@ -33,6 +33,7 @@ import { CodeWorkspace, type EditorFileTab, type EditorGroupState } from "./feat
 import { QuickOpenDialog, type QuickOpenFile } from "./features/editor/QuickOpenDialog";
 import type { EditorLayoutMode } from "./features/editor/floatingEditorLayout";
 import { ActionMenu, type ActionMenuItem } from "./features/workspace/ActionMenu";
+import { FolderPath } from "./features/workspace/FolderPath";
 import { PointerMenu, type PointerMenuItem, type PointerMenuTarget } from "./features/workspace/PointerMenu";
 import { FloatingTerminalDockGuides, FloatingTerminalModeToggle } from "./features/terminal/FloatingTerminalLayoutControls";
 import { useFloatingTerminalLayout, type TerminalDockEdge, type TerminalLayoutMode } from "./features/terminal/floatingTerminalLayout";
@@ -2234,7 +2235,6 @@ function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminal
         className="ws-box"
         items={[
           { label: "Rename workspace", onSelect: onRenameWorkspace, disabled: !activeWorkspaceId },
-          { label: "Add folders", onSelect: onAdd },
           { label: "Delete workspace", onSelect: onDeleteWorkspace, disabled: workspaces.length <= 1, title: workspaces.length <= 1 ? "Keep at least one workspace" : undefined },
         ]}
       >
@@ -2248,6 +2248,9 @@ function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminal
         <div className="sec-acts">
           <button className="ib workspace-editor-group-create" type="button" aria-label="New group" title="New editor group" onClick={onCreateEditorGroup}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+          <button className="ib workspace-add-folders" type="button" aria-label="Add folders" title="Add folders" onClick={onAdd}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h9A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" /><path d="M12 11v5M9.5 13.5h5" /></svg>
           </button>
           <button className="ib workspace-go-to-file" type="button" aria-label="Go to file" title="Go to file (Ctrl+P)" onClick={onGoToFile}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
@@ -2266,7 +2269,7 @@ function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminal
                 <button className="workspace-tree-toggle" aria-label={`${expanded ? "Collapse" : "Expand"} ${name}`} aria-expanded={expanded} onClick={() => toggleDirectory(folder, folder, null)} type="button"><ChevronGlyph open={expanded} /></button>
                 <button className="workspace-folder-select" onClick={() => { onActivate(folder); if (selected) toggleDirectory(folder, folder, null); }} type="button" aria-pressed={selected} title={folder}>
                   <span className="workspace-folder-icon" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false"><path d="M1.75 4.5a1 1 0 0 1 1-1h3.1l1.4 1.5h5.9a1 1 0 0 1 1 1v6.4H1.75z" /></svg></span>
-                  <span className="workspace-folder-label"><strong>{name}</strong><small title={folder}>{folder}</small></span>
+                  <span className="workspace-folder-label"><strong>{name}</strong><FolderPath path={folder} /></span>
                 </button>
                 <button className="workspace-folder-remove" aria-label={`Remove ${name} from this workspace`} title="Remove folder" onClick={() => onRemove(folder)} type="button">×</button>
               </div>

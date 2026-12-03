@@ -14,10 +14,11 @@ describe("FolderPath", () => {
   });
 
   it("puts a break opportunity after each backslash and none after the last segment", () => {
-    const { container } = render(<FolderPath path="C:\Users\Yusuf\projects\yerminal" />);
+    const { container } = render(<FolderPath path={"C:\\Users\\Yusuf\\projects\\yerminal"} />);
     const small = container.querySelector("small") as HTMLElement;
-    expect(small.querySelectorAll("wbr")).toHaveLength(3);
-    expect(small.innerHTML).toBe("C:\<wbr>Users\<wbr>Yusuf\<wbr>projects\<wbr>yerminal");
+    expect(small.textContent).toBe("C:\\Users\\Yusuf\\projects\\yerminal");
+    expect(small.querySelectorAll("wbr")).toHaveLength(4);
+    expect(small.innerHTML).toBe("C:\\<wbr>Users\\<wbr>Yusuf\\<wbr>projects\\<wbr>yerminal");
   });
 
   it("breaks after forward slashes too and keeps a trailing separator", () => {
