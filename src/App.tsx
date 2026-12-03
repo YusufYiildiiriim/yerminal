@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -19,7 +19,7 @@ import { CodeWorkspace, type EditorFileTab, type EditorGroupState } from "./feat
 import { QuickOpenDialog, type QuickOpenFile } from "./features/editor/QuickOpenDialog";
 import type { EditorLayoutMode } from "./features/editor/floatingEditorLayout";
 import { type TerminalDockEdge, type TerminalLayoutMode } from "./features/terminal/floatingTerminalLayout";
-import { ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
+import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { SettingsDialog, type SectionId } from "./features/settings/SettingsDialog";
 import { DEFAULT_TERMINAL_SCROLLBACK } from "./features/terminal/terminalScrollback";
 import { normalizeTerminalGpuRendering } from "./features/terminal/terminalGpuRendering";
@@ -28,8 +28,11 @@ import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
 import { useAppSettings } from "./features/settings/useAppSettings";
 import { WorkspaceViewLayout } from "./features/workspace/WorkspaceViewLayout";
 import { WorkspacePanel } from "./features/workspace/WorkspacePanel";
+import { PrimaryToolSwitch } from "./features/workspace/PrimaryToolSwitch";
+import { tools, TOOL_GROUPS, type ToolId, type ToolGroupId } from "./features/workspace/toolDefinitions";
+import { useToolPanel, SIDEBAR_POPUP_SELECTOR } from "./features/workspace/useToolPanel";
 import type { FolderContextMenuAction } from "./features/explorer/FolderContextMenu";
-import { SIDEBAR_DEFAULT_PERCENT, SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, preservedSidebarPercent, sidebarLimitPercent, workspaceWidthPx } from "./features/workspace/sidebarWidth";
+import { SIDEBAR_DEFAULT_PERCENT, SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, sidebarLimitPercent } from "./features/workspace/sidebarWidth";
 import { appendTerminalToLayout, closeTerminalGroup as closeTerminalGroupState, createInitialTerminalGroups, createTerminalGroup, moveTerminalBetweenGroups, openFolderInNewTerminal, removeTerminalFromGroups, renameTerminalGroup as renameTerminalGroupState, selectTerminalGroup as selectTerminalGroupState, type TerminalGroup } from "./features/terminal/terminalWorkspaceActions";
 import { WindowTitleBar } from "./shell/WindowTitleBar";
 import { useToast } from "./shell/useToast";
@@ -53,7 +56,6 @@ import "./styles/main-ux.css";
 
 
 
-type ToolId = "terminal" | "explorer" | "changes" | "graph";
 const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
 type EditorWorkspaceState = { tabs: EditorFileTab[]; groups: EditorGroupState[]; activeGroupId: string };
 type EditorSnapshot = { shortId: string; message: string; changeKind: string; author: string; timestamp: number };
@@ -71,11 +73,6 @@ function createEmptyEditorWorkspaceState(): EditorWorkspaceState {
 
 const WORKSPACE_STORAGE_KEY = "yerminal.workspace";
 const TERMINAL_WORKSPACES_STORAGE_KEY = "yerminal.terminal-workspaces";
-const TOOL_PANEL_AUTO_HIDE_KEY = "yerminal.tool-panel-auto-hide";
-// Popups opened from the sidebar (dialogs, menus, listboxes) count as part of it while auto-hide is on.
-const SIDEBAR_POPUP_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
-// Open modals whose backdrop is a plain element (the role sits on an inner node): presses on them never collapse the sidebar.
-const SIDEBAR_MODAL_SELECTOR = '[aria-modal="true"], .settings-overlay, .git-confirm-backdrop, .terminal-open-backdrop';
 const HELP_SHORTCUTS = [
   { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
   { keys: "Ctrl/⌘ + Shift + W", label: "Close active terminal" },
@@ -296,76 +293,10 @@ function preserveEditorLineEndings(content: string, original: string): string {
   return original.includes("\r\n") ? content.replace(/\r?\n/g, "\r\n") : content.replace(/\r\n/g, "\n");
 }
 
-const toolIconProps = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, focusable: false as const };
-const tools: { id: ToolId; label: string; icon: ReactElement }[] = [
-  { id: "terminal", label: "Terminal", icon: <svg {...toolIconProps}><path d="M4 6l5 5-5 5M11 18h9" /></svg> },
-  { id: "explorer", label: "Editor", icon: <svg {...toolIconProps}><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" /></svg> },
-  { id: "changes", label: "Git Changes", icon: <svg {...toolIconProps}><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10M18 9a4 4 0 0 1-4 4H6" /></svg> },
-  { id: "graph", label: "Git Graph", icon: <svg {...toolIconProps}><circle cx="5" cy="6" r="2" /><circle cx="5" cy="18" r="2" /><circle cx="19" cy="12" r="2" /><path d="M5 8v8M7 12h10" /></svg> },
-];
-
-type ToolGroupId = "workspace" | "git";
-const TOOL_GROUPS: { id: ToolGroupId; label: string; toolIds: ToolId[] }[] = [
-  { id: "workspace", label: "Editor / Terminal", toolIds: ["terminal", "explorer"] },
-  { id: "git", label: "Git", toolIds: ["changes", "graph"] },
-];
-
 function App() {
   const [activeTool, setActiveTool] = useState<ToolId>("terminal");
-  const [toolPanelAutoHide, setToolPanelAutoHide] = useState(() => {
-    try {
-      return localStorage.getItem(TOOL_PANEL_AUTO_HIDE_KEY) === "true";
-    } catch {
-      return false;
-    }
-  });
-  const toolsPanelRef = useRef<ImperativePanelHandle>(null);
-  // The pointerdown event that React saw inside the workspace sidebar (portals included), and whether the
-  // latest pointer press or keyboard input happened inside it. Focus moves caused by a press inside stay open.
-  const sidebarPressEventRef = useRef<Event | null>(null);
-  const sidebarPointerRef = useRef(false);
-  const [toolsPanelCollapsed, setToolsPanelCollapsed] = useState(false);
-  const toolClickRef = useRef<{ toolId: ToolId; initiallyCollapsed: boolean } | null>(null);
+  const { toolPanelAutoHide, setToolPanelAutoHide, toolsPanelRef, toolsPanelCollapsed, setToolsPanelCollapsed, toolClickRef, sidebarPressEventRef, sidebarPointerRef, sidebarPercentRef, sidebarCollapsedRef, sidebarReadyRef, sidebarPxRef, shellBodyRef, workspaceWidthRef, workspaceWidth } = useToolPanel();
   const lastToolByGroupRef = useRef<Record<ToolGroupId, ToolId>>({ workspace: "terminal", git: "changes" });
-  // The sidebar's px limits are percents of the workspace, and the open app dock takes part of the shell. Measure the
-  // workspace (shell minus dock) so the sidebar minimum stays in px when the dock opens or is resized.
-  const shellBodyRef = useRef<HTMLDivElement>(null);
-  const [workspaceWidth, setWorkspaceWidth] = useState(() => window.innerWidth);
-  // Sidebar width in px as the user last left it (drag end). Workspace changes re-apply it; the library's own proportional reflow does not overwrite it.
-  const sidebarPxRef = useRef<number | null>(null);
-  const workspaceWidthRef = useRef(workspaceWidth);
-  workspaceWidthRef.current = workspaceWidth;
-  // Measured before paint, so the first frame with the dock open already uses the workspace width.
-  useLayoutEffect(() => {
-    const body = shellBodyRef.current;
-    const workspace = body?.querySelector<HTMLElement>(":scope > .workspace");
-    if (!body || !workspace || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const dock = body.querySelector<HTMLElement>(":scope > .app-panel");
-      const next = workspaceWidthPx(body.getBoundingClientRect().width, dock?.getBoundingClientRect().width ?? 0);
-      workspaceWidthRef.current = next;
-      setWorkspaceWidth(next);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(body);
-    observer.observe(workspace);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-  // The sidebar's size and collapsed state come from the Panel callbacks, never from imperative reads: the Panel
-  // registers after the first layout effects, so calling getSize()/isCollapsed() there throws.
-  const sidebarPercentRef = useRef(SIDEBAR_DEFAULT_PERCENT);
-  const sidebarCollapsedRef = useRef(false);
-  // Set by the Panel's own onResize: the Panel has registered by then, so resize() is safe. Mount does not need it (the default size is already right).
-  const sidebarReadyRef = useRef(false);
-  // When the workspace width changes, the sidebar keeps its remembered px width (clamped), not its percent.
-  useLayoutEffect(() => {
-    const width = workspaceWidthRef.current;
-    // First measurement: the library's default (25 %) of the real workspace is the starting px width.
-    if (sidebarPxRef.current === null) sidebarPxRef.current = SIDEBAR_DEFAULT_PERCENT * width / 100;
-    if (!sidebarReadyRef.current || sidebarCollapsedRef.current) return;
-    toolsPanelRef.current?.resize(preservedSidebarPercent(sidebarPxRef.current, width));
-  }, [workspaceWidth]);
   const [activeMainView, setActiveMainView] = useState<"code" | "terminals">("terminals");
   const [terminalLayoutMode, setTerminalLayoutMode] = useState<TerminalLayoutMode>("tiled");
   const [editorLayoutMode, setEditorLayoutMode] = useState<EditorLayoutMode>("tiled");
@@ -468,13 +399,6 @@ function App() {
   const activeToolGroup = TOOL_GROUPS.find((group) => group.toolIds.includes(activeTool)) ?? TOOL_GROUPS[0];
   lastToolByGroupRef.current[activeToolGroup.id] = activeTool;
 
-  const primaryToolSwitch = <div className="tool-primary-switch" role="tablist" aria-label={activeToolGroup.label}>
-    {tools.filter((tool) => activeToolGroup.toolIds.includes(tool.id)).map((tool) => <button key={tool.id} role="tab" className={`tool-primary-switch-item${activeTool === tool.id ? " selected" : ""}`} type="button" aria-selected={activeTool === tool.id} title={`${tool.label} · Double-click to toggle panel`} onClick={(event) => handleToolClick(tool.id, event.detail)}>
-      <span className="tool-sidebar-icon" aria-hidden="true">{tool.icon}</span>
-      <span className="tool-primary-switch-label">{tool.label}</span>
-    </button>)}
-  </div>;
-
   const handleToolClick = (toolId: ToolId, clickCount: number) => {
     setActiveTool(toolId);
     setActiveMainView(toolId === "terminal" ? "terminals" : "code");
@@ -497,60 +421,8 @@ function App() {
     }
   };
 
+  const primaryToolSwitch = <PrimaryToolSwitch group={activeToolGroup} activeTool={activeTool} onToolClick={handleToolClick} />;
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(TOOL_PANEL_AUTO_HIDE_KEY, String(toolPanelAutoHide));
-    } catch {
-      // Keep the setting available for the current session when storage is unavailable.
-    }
-  }, [toolPanelAutoHide]);
-
-  useEffect(() => {
-    if (toolPanelAutoHide) {
-      toolsPanelRef.current?.collapse();
-      setToolsPanelCollapsed(true);
-    } else {
-      toolsPanelRef.current?.expand();
-      setToolsPanelCollapsed(false);
-    }
-  }, [toolPanelAutoHide]);
-
-  // With auto-hide on, the sidebar collapses on a pointer press outside it (and outside its popups and any open
-  // modal), and when the window loses focus (for example a click on the app dock). Presses inside it keep it open,
-  // and so do focus moves caused by them (selecting a terminal or file). Only a later outside press or window blur
-  // collapses it; typing does not. Runs in the bubble phase, after React has marked presses that started inside.
-  useEffect(() => {
-    if (!toolPanelAutoHide) return;
-    const collapseToolsPanel = () => {
-      toolsPanelRef.current?.collapse();
-      setToolsPanelCollapsed(true);
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const insideSidebar = sidebarPressEventRef.current === event;
-      sidebarPressEventRef.current = null;
-      sidebarPointerRef.current = insideSidebar;
-      if (insideSidebar) return;
-      if (event.target instanceof Element && event.target.closest(SIDEBAR_POPUP_SELECTOR)) return;
-      if (document.querySelector(SIDEBAR_MODAL_SELECTOR)) return;
-      collapseToolsPanel();
-    };
-    const onKeyDown = () => {
-      sidebarPointerRef.current = false;
-    };
-    const onWindowBlur = () => {
-      sidebarPointerRef.current = false;
-      collapseToolsPanel();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("blur", onWindowBlur);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("blur", onWindowBlur);
-    };
-  }, [toolPanelAutoHide]);
 
   const openEditorFile = useCallback(async (request: EditorFileRequest, targetWorkspaceId?: string) => {
     const workspaceId = targetWorkspaceId ?? activeTerminalWorkspace?.id;

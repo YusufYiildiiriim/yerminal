@@ -5,12 +5,13 @@ function listTsx(dir: string): string[] {
   return readdirSync(dir).sort().flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return listTsx(path);
-    return name.endsWith(".tsx") ? [path] : [];
+    const isSource = name.endsWith(".tsx") || (name.endsWith(".ts") && !name.endsWith(".d.ts"));
+    return isSource ? [path] : [];
   });
 }
 
 /**
- * Source text for markup-level tests: App.tsx first, then every feature and component .tsx file.
+ * Source text for markup-level tests: App.tsx first, then every feature and component .tsx/.ts file (hooks live in .ts).
  * App markup moves into feature files as App is split, so these tests read the whole UI source.
  */
 export function readAppSource(): string {
