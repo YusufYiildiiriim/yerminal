@@ -1,13 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { joinRepoPath } from "./features/git/gitPaths";
 import { GitGraphPanel } from "./features/git/GitGraphPanel";
 import { GitChanges } from "./features/git/GitChanges";
 import { TerminalResourceGraph } from "./features/terminal/TerminalResourceGraph";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
-import { choiceOutcome, hostedAppCount, planWindowClose, type CloseChoice } from "./features/app-panel/closeApps";
 import "./features/app-panel/app-panel.css";
 import { readDockPrefs, writeDockPrefs } from "./features/app-panel/dockPrefs";
 import { CodeWorkspace } from "./features/editor/CodeWorkspace";
@@ -47,26 +44,14 @@ import { useTerminalWorkspaces } from "./features/terminal/useTerminalWorkspaces
 import { useTerminalSessions } from "./features/terminal/useTerminalSessions";
 import { useWorkspaceFileActions } from "./features/workspace/useWorkspaceFileActions";
 import { readTerminalWorkspaceState, updateActiveTerminalGroup, type TerminalWorkspaceState } from "./features/terminal/terminalWorkspaceState";
-import { createEmptyEditorWorkspaceState, isEditorTabUnsaved, type EditorWorkspaceState } from "./features/editor/editorWorkspaceState";
+import { createEmptyEditorWorkspaceState, type EditorWorkspaceState } from "./features/editor/editorWorkspaceState";
 
 import { useEditorFiles } from "./features/editor/useEditorFiles";
 import { useEditorGroups } from "./features/editor/useEditorGroups";
+import { useWindowCloseGuard } from "./shell/useWindowCloseGuard";
+import { useKeyboardShortcuts } from "./shell/useKeyboardShortcuts";
 
-const HELP_SHORTCUTS = [
-  { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
-  { keys: "Ctrl/⌘ + Shift + W", label: "Close active terminal" },
-  { keys: "Ctrl/⌘ + Shift + H", label: "Split terminal horizontally" },
-  { keys: "Ctrl/⌘ + Shift + V", label: "Split terminal vertically" },
-  { keys: "Ctrl/⌘ + Shift + G", label: "Open Git Changes" },
-  { keys: "Ctrl/⌘ + Shift + B", label: "Open Git Graph" },
-  { keys: "Ctrl/⌘ + Tab", label: "Focus next terminal" },
-  { keys: "Ctrl/⌘ + Shift + Tab", label: "Focus previous terminal" },
-  { keys: "Alt + Shift + Arrow", label: "Resize a Free pane/group (focus a resize edge)" },
-  { keys: "Ctrl/⌘ + P", label: "Quick Open files" },
-  { keys: "Ctrl/⌘ + S", label: "Save active code file" },
-  { keys: "Tab", label: "Insert four spaces in the code editor" },
-  { keys: "Esc", label: "Close Help or commit details; cancel terminal rename" },
-] as const;
+import { HELP_SHORTCUTS } from "./features/settings/helpShortcuts";
 
 function App() {
   const [activeTool, setActiveTool] = useState<ToolId>("terminal");
@@ -89,7 +74,6 @@ function App() {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [appPanelOpen, setAppPanelOpen] = useState(() => readDockPrefs().open);
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
-  const [closePrompt, setClosePrompt] = useState<{ text: string; answer: (choice: CloseChoice) => void } | null>(null);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>("appearance");
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [terminalUsageOpen, setTerminalUsageOpen] = useState(false);
@@ -161,47 +145,7 @@ function App() {
 
   const primaryToolSwitch = <PrimaryToolSwitch group={activeToolGroup} activeTool={activeTool} onToolClick={handleToolClick} />;
 
-  // Native close requests do not pass through beforeunload, so guard them in Tauri too.
-  useEffect(() => {
-    if (!isTauri()) return;
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-    void (async () => {
-      try {
-        const appWindow = getCurrentWindow();
-        const stop = await appWindow.onCloseRequested(async (event) => {
-          const unsavedNames = [...new Set(Object.values(editorWorkspacesRef.current)
-            .flatMap((workspace) => workspace.tabs)
-            .filter((tab) => tab.isSaving || isEditorTabUnsaved(tab))
-            .map((tab) => tab.name))];
-          const runningTerminalCount = terminalsRef.current.filter((terminal) => !terminal.exited).length;
-          // One flow: terminals, unsaved files and hosted apps are asked about together.
-          const plan = planWindowClose({ unsavedNames, runningTerminals: runningTerminalCount, hostedApps: await hostedAppCount() });
-          if (plan.kind === "none") return;
-          event.preventDefault();
-          if (plan.kind === "plain") {
-            if (await window.confirm(plan.text)) await appWindow.destroy();
-            return;
-          }
-          const choice = await new Promise<CloseChoice>((resolve) => setClosePrompt({ text: plan.text, answer: resolve }));
-          setClosePrompt(null);
-          const outcome = choiceOutcome(choice);
-          if (!outcome.quit) return;
-          // Keep apps open: destroying the window releases them to the desktop (the Destroyed handler).
-          if (outcome.closeHosted) await invoke("app_panel_close_all").catch(() => undefined);
-          await appWindow.destroy();
-        });
-        if (cancelled) stop();
-        else unlisten = stop;
-      } catch {
-        // Without the listener the window still closes; beforeunload remains the fallback.
-      }
-    })();
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, []);
+  const { closePrompt } = useWindowCloseGuard({ editorWorkspacesRef, terminalsRef });
   const changeTerminalLayoutMode = useCallback((mode: TerminalLayoutMode) => {
     const workspace = activeTerminalWorkspace;
     if (mode === "floating" && workspace) {
@@ -241,57 +185,7 @@ function App() {
     if (terminalViews[key]) { setTerminalViews((current) => ({ ...current, [key]: terminalId })); focusTerminal(terminalId); }
     else focusTerminal(terminalId);
   };
-  useEffect(() => {
-    const handleShortcut = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      const target = event.target;
-      const isTerminalInput = target instanceof HTMLElement && target.matches(".xterm-helper-textarea");
-      const isEditorInput = target instanceof HTMLElement && Boolean(target.closest(".monaco-code-editor"));
-      const isTextEntry = target instanceof HTMLInputElement
-        || target instanceof HTMLTextAreaElement
-        || target instanceof HTMLSelectElement
-        || (target instanceof HTMLElement && target.isContentEditable);
-      const consumeShortcut = () => { event.preventDefault(); event.stopPropagation(); };
-      const hasAppModifier = event.ctrlKey || event.metaKey;
-      const isQuickOpenShortcut = hasAppModifier && !event.altKey && !event.shiftKey && key === "p";
-      if (isTextEntry && !isTerminalInput && !isEditorInput) {
-        if (isQuickOpenShortcut) consumeShortcut();
-        return;
-      }
-      const isKnownShortcut = hasAppModifier && !event.altKey && (
-        (key === "p" && !event.shiftKey)
-        || (event.shiftKey && ["t", "w", "h", "v", "g", "b", "tab"].includes(key))
-      );
-      if (event.repeat && key !== "tab") {
-        if (isKnownShortcut) consumeShortcut();
-        return;
-      }
-      if (isQuickOpenShortcut) {
-        consumeShortcut();
-        if (!settingsOpen && !quickOpenOpen) setQuickOpenOpen(true);
-        return;
-      }
-      if (!(event.ctrlKey || event.metaKey)) return;
-      if (terminalOpenPrompt) { consumeShortcut(); return; }
-      if (event.shiftKey && key === "t") { consumeShortcut(); void startTerminal(); }
-      else if (event.shiftKey && key === "w" && activeTerminalId) { consumeShortcut(); void closeTerminal(activeTerminalId); }
-      else if (event.shiftKey && key === "h") { consumeShortcut(); void splitActiveTerminal("horizontal"); }
-      else if (event.shiftKey && key === "v") { consumeShortcut(); void splitActiveTerminal("vertical"); }
-      else if (event.shiftKey && key === "g") { consumeShortcut(); setActiveTool("changes"); setActiveMainView("code"); }
-      else if (event.shiftKey && key === "b") { consumeShortcut(); setActiveTool("graph"); setActiveMainView("code"); }
-      else if (key === "tab" && activeGroupTerminals.length > 1) {
-        consumeShortcut();
-        const index = activeGroupTerminals.findIndex((terminal) => terminal.id === activeTerminalId);
-        const direction = event.shiftKey ? -1 : 1;
-        const next = (index + direction + activeGroupTerminals.length) % activeGroupTerminals.length;
-        const nextId = activeGroupTerminals[next].id;
-        focusTerminal(nextId);
-        if (focusedTerminalView && activeTerminalWorkspace) setTerminalViews((current) => ({ ...current, [activeViewKey]: nextId }));
-      }
-    };
-    window.addEventListener("keydown", handleShortcut, true);
-    return () => window.removeEventListener("keydown", handleShortcut, true);
-  }, [activeTerminalId, activeTerminalWorkspace, activeGroupTerminals, closeTerminal, focusTerminal, focusedTerminalView, quickOpenOpen, settingsOpen, splitActiveTerminal, startTerminal, terminalOpenPrompt]);
+  useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews });
 
   const activeTerminal = useMemo(
     () => terminals.find((terminal) => terminal.id === activeTerminalId),
