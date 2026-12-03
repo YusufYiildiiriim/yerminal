@@ -8,6 +8,7 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use tauri::AppHandle;
 
 use super::history::TerminalOutputSnapshot;
+use super::job::ProcessJob;
 use super::input::InputQueue;
 use super::launch::{resolve_program, resolve_shell, resolve_working_directory};
 use super::output::{OutputSink, SessionOutput};
@@ -31,6 +32,7 @@ pub(super) struct TerminalSession {
     pub(super) child: Mutex<Box<dyn Child + Send + Sync>>,
     pub(super) output: Arc<SessionOutput>,
     pub(super) output_gate: Arc<OutputGate>,
+    pub(super) job: Option<ProcessJob>,
 }
 
 pub const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
@@ -270,6 +272,7 @@ impl SessionManager {
             child: Mutex::new(child),
             output: Arc::clone(&output),
             output_gate: Arc::clone(&output_gate),
+            job: None,
         });
         self.sessions.insert(id.clone(), Arc::clone(&session));
         if let Err(error) = spawn_output_reader(app, id.clone(), reader, output, output_gate) {

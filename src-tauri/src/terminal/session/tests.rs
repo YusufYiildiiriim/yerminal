@@ -4,6 +4,10 @@ use crate::terminal::test_support::{
     collect_reader_events, fake_session, fake_session_with, BlockingWriter, ExitGate, FakeChild,
     GatedChild, InterleavedReader,
 };
+#[cfg(windows)]
+use crate::terminal::job::ProcessJob;
+#[cfg(windows)]
+use crate::terminal::test_support::{fake_session_with_job, ProcessTree};
 use std::time::{Duration, Instant};
 
 type GateLog = Arc<Mutex<Vec<String>>>;
@@ -423,6 +427,33 @@ fn process_roots_report_unknown_sessions_and_limit_batch_size() {
     let too_many: Vec<String> = (0..129).map(|index| format!("unknown-{index}")).collect();
     let error = manager.process_roots(&too_many).unwrap_err();
     assert!(error.contains("Too many terminal sessions"), "{error}");
+}
+
+#[cfg(windows)]
+#[test]
+fn close_session_kills_the_job_tree_started_from_the_terminal() {
+    let mut tree = ProcessTree::start();
+    let job = ProcessJob::for_session(Some(tree.shell_pid())).expect("shell gets a job");
+    let session = fake_session_with_job(
+        FakeChild {
+            exited: false,
+            try_wait_fails: false,
+        },
+        None,
+        Some(job),
+    );
+    let mut manager = SessionManager::default();
+    manager.sessions.insert("tree".to_owned(), session);
+    let manager = Mutex::new(manager);
+    assert!(
+        tree.grandchild_started(Duration::from_secs(5)),
+        "grandchild ping never started"
+    );
+    close_session(&manager, "tree").expect("close session");
+    assert!(
+        tree.all_gone(Duration::from_secs(5)),
+        "shell or grandchild survived close_session"
+    );
 }
 
 // Note: a portable-pty ConPTY smoke test (spawn `cmd /C echo`, read through

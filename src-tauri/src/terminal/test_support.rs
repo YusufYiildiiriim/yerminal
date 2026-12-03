@@ -8,7 +8,15 @@ use portable_pty::{native_pty_system, Child, PtySize};
 use super::input::InputQueue;
 use super::output::{OutputSink, SessionOutput, TerminalOutputBatch};
 use super::reader::{run_output_reader, OutputGate};
+use super::job::ProcessJob;
 use super::session::TerminalSession;
+#[cfg(windows)]
+use std::{
+    process::{Child as ProcessChild, Command, Stdio},
+    time::{Duration, Instant},
+};
+#[cfg(windows)]
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 #[derive(Debug)]
 pub(super) struct FakeChild {
@@ -71,6 +79,14 @@ pub(super) fn fake_session_with(
     child: impl Child + Sync + 'static,
     writer: Option<Box<dyn Write + Send>>,
 ) -> Arc<TerminalSession> {
+    fake_session_with_job(child, writer, None)
+}
+
+pub(super) fn fake_session_with_job(
+    child: impl Child + Sync + 'static,
+    writer: Option<Box<dyn Write + Send>>,
+    job: Option<ProcessJob>,
+) -> Arc<TerminalSession> {
     let pair = native_pty_system()
         .openpty(PtySize::default())
         .expect("open test pty");
@@ -88,6 +104,7 @@ pub(super) fn fake_session_with(
         child: Mutex::new(Box::new(child)),
         output: SessionOutput::new("fake"),
         output_gate: Arc::new(OutputGate::new()),
+        job,
     })
 }
 
@@ -346,6 +363,121 @@ impl<F: FnMut()> Read for InterleavedReader<F> {
         };
         buffer[..chunk.len()].copy_from_slice(chunk);
         Ok(chunk.len())
+    }
+}
+
+/// A real `cmd` shell with a `ping` grandchild, for Windows job tests. Dropping
+/// it kills the shell and every `ping` it started.
+#[cfg(windows)]
+pub(super) struct ProcessTree {
+    shell: ProcessChild,
+    grandchildren: Vec<u32>,
+}
+
+#[cfg(windows)]
+impl ProcessTree {
+    pub(super) fn start() -> Self {
+        let shell = Command::new("cmd")
+            .args(["/C", "ping -n 30 127.0.0.1 >nul"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start cmd shell");
+        Self {
+            shell,
+            grandchildren: Vec::new(),
+        }
+    }
+
+    pub(super) fn shell_pid(&self) -> u32 {
+        self.shell.id()
+    }
+
+    /// Polls until a `ping` child of the shell appears and records it for cleanup.
+    pub(super) fn grandchild_started(&mut self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        loop {
+            let pings = ping_children(self.shell.id());
+            if !pings.is_empty() {
+                self.grandchildren.extend(pings);
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Polls until the shell and every recorded grandchild have exited.
+    pub(super) fn all_gone(&mut self, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        loop {
+            let shell_gone = matches!(self.shell.try_wait(), Ok(Some(_)));
+            let grandchildren_gone = self.grandchildren.iter().all(|pid| !process_alive(*pid));
+            if shell_gone && grandchildren_gone {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ProcessTree {
+    fn drop(&mut self) {
+        // Snapshot the children while the shell is still alive to name them.
+        let mut pids = self.grandchildren.clone();
+        pids.extend(ping_children(self.shell.id()));
+        let _ = self.shell.kill();
+        let _ = self.shell.wait();
+        for pid in pids {
+            kill_process(pid);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn snapshot() -> System {
+    let mut system = System::new().expect("read process table");
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    system
+}
+
+#[cfg(windows)]
+fn ping_children(parent: u32) -> Vec<u32> {
+    snapshot()
+        .processes()
+        .iter()
+        .filter(|(_, process)| {
+            process.parent() == Some(Pid::from_u32(parent))
+                && process
+                    .name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .contains("ping")
+        })
+        .map(|(pid, _)| pid.as_u32())
+        .collect()
+}
+
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    snapshot().process(Pid::from_u32(pid)).is_some()
+}
+
+#[cfg(windows)]
+fn kill_process(pid: u32) {
+    if let Some(process) = snapshot().process(Pid::from_u32(pid)) {
+        process.kill();
     }
 }
 

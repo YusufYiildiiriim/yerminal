@@ -1,5 +1,6 @@
 mod history;
 mod input;
+mod job;
 mod launch;
 mod output;
 mod profiles;
