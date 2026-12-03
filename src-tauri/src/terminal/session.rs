@@ -35,6 +35,16 @@ pub(super) struct TerminalSession {
     pub(super) job: Option<ProcessJob>,
 }
 
+impl TerminalSession {
+    /// Kills every process started from this terminal, not only the shell.
+    /// Non-blocking, so it may run before the manager lock is released.
+    pub(super) fn terminate_tree(&self) {
+        if let Some(job) = &self.job {
+            job.terminate();
+        }
+    }
+}
+
 pub const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
 
 fn validate_terminal_input(data: &str) -> Result<(), String> {
@@ -256,6 +266,9 @@ impl SessionManager {
             .spawn_command(command)
             .map_err(|error| format!("Could not start {executable}: {error}"))?;
         let process_id = child.process_id();
+        // Every process the shell starts from now on joins this job; a missing
+        // job only loses the tree kill, so it never fails the start.
+        let job = ProcessJob::for_session(process_id);
         let process_start_time = process_id.and_then(read_process_start_time);
         drop(pair.slave);
 
@@ -272,7 +285,7 @@ impl SessionManager {
             child: Mutex::new(child),
             output: Arc::clone(&output),
             output_gate: Arc::clone(&output_gate),
-            job: None,
+            job,
         });
         self.sessions.insert(id.clone(), Arc::clone(&session));
         if let Err(error) = spawn_output_reader(app, id.clone(), reader, output, output_gate) {

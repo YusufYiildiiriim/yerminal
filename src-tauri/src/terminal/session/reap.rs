@@ -46,6 +46,7 @@ impl PendingKill {
             .name(format!("pty-reap-{id}"))
             .spawn(move || kill_and_wait(&session));
         if spawned.is_err() {
+            self.0.terminate_tree();
             if let Ok(mut child) = self.0.child.lock() {
                 let _ = child.kill();
             }
@@ -54,6 +55,7 @@ impl PendingKill {
 }
 
 fn kill_and_wait(session: &TerminalSession) {
+    session.terminate_tree();
     if let Ok(mut child) = session.child.lock() {
         let _ = child.kill();
         let _ = child.wait();
@@ -65,6 +67,7 @@ fn kill_and_wait(session: &TerminalSession) {
 /// out, so one stuck child cannot hang the exit.
 pub(super) fn reap_all_bounded(pending: Vec<PendingKill>, timeout: Duration) {
     for pending in &pending {
+        pending.0.terminate_tree();
         if let Ok(mut child) = pending.0.child.lock() {
             let _ = child.kill();
         }
