@@ -41,7 +41,7 @@ fn logged(log: &GateLog, prefix: &str) -> Vec<String> {
 }
 
 #[test]
-fn closing_a_session_does_not_hold_the_manager_lock_while_its_child_is_reaped() {
+fn close_session_returns_while_the_child_is_still_blocked_and_keeps_the_manager_usable() {
     let gate = Arc::new(ExitGate::default());
     let log = GateLog::default();
     let mut manager = SessionManager::default();
@@ -58,15 +58,19 @@ fn closing_a_session_does_not_hold_the_manager_lock_while_its_child_is_reaped() 
             None,
         ),
     );
-    let manager = Mutex::new(manager);
+    let manager = Arc::new(Mutex::new(manager));
 
-    let pending = manager
-        .lock()
-        .unwrap()
-        .close("slow")
-        .expect("close slow session")
-        .expect("the removed session is handed back for reaping");
-    pending.reap_in_background("slow");
+    // Close runs on another thread, as the close command does. While the child
+    // is still blocked, close must return and the manager must stay usable.
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let closer = Arc::clone(&manager);
+    std::thread::spawn(move || {
+        let _ = done_tx.send(close_session(&closer, "slow"));
+    });
+    let closed = done_rx
+        .recv_timeout(Duration::from_secs(1))
+        .expect("close returned while the child was still blocked");
+    closed.expect("close slow session");
     assert!(
         eventually(Duration::from_secs(5), || !logged(&log, "wait").is_empty()),
         "the reaper reached the child's blocking wait"

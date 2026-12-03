@@ -19,7 +19,7 @@ use super::{ShellKind, TerminalInfo};
 mod reap;
 #[cfg(test)]
 use reap::reap_all_bounded;
-pub use reap::{reap_all_on_exit, PendingKill};
+pub use reap::{close_session, reap_all_on_exit, PendingKill};
 
 pub(super) struct TerminalSession {
     pub(super) process_id: Option<u32>,

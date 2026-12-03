@@ -4,12 +4,25 @@
 //! while the global manager mutex is held: that would freeze every other terminal.
 
 use std::{
-    sync::Arc,
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
 
-use super::TerminalSession;
+use super::{SessionManager, TerminalSession};
+
+/// Closes `id` through the shared manager lock, reaping its child in the background.
+/// RED stub: it reaps inline, so the caller waits for the child while the command runs.
+pub fn close_session(manager: &Mutex<SessionManager>, id: &str) -> Result<(), String> {
+    let pending = manager
+        .lock()
+        .map_err(|_| "Terminal manager is unavailable".to_owned())?
+        .close(id)?;
+    if let Some(pending) = pending {
+        pending.reap_inline();
+    }
+    Ok(())
+}
 
 /// Time app exit may spend on children that refuse to die.
 const EXIT_REAP_TIMEOUT: Duration = Duration::from_secs(2);
@@ -34,6 +47,13 @@ impl PendingKill {
         if spawned.is_err() {
             kill_and_wait(&self.0);
         }
+    }
+}
+
+impl PendingKill {
+    /// RED stub only: kills and waits in the calling thread.
+    pub(super) fn reap_inline(self) {
+        kill_and_wait(&self.0);
     }
 }
 
