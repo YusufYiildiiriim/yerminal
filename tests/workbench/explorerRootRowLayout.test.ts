@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -80,7 +81,7 @@ describe("explorer root row: name and path on separate lines", () => {
   });
 
   it("renders the root path through FolderPath, which breaks after separators", () => {
-    const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+    const app = readAppSource();
     expect(app).toMatch(/<FolderPath path=\{folder\} \/>/);
     const component = readFileSync(join(srcDir, "features", "workspace", "FolderPath.tsx"), "utf8");
     expect(component).toMatch(/<small title=\{path\}>/);

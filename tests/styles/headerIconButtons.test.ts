@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -111,7 +112,7 @@ describe("terminal groups header icon contrast", () => {
 });
 
 describe("terminal groups header icon buttons: labels and tooltips", () => {
-  const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+  const app = readAppSource();
   const headerStart = app.indexOf("workspace-section-header workspace-terminal-groups-header");
   const headerEnd = app.indexOf("</header>", headerStart);
   const header = app.slice(headerStart, headerEnd);

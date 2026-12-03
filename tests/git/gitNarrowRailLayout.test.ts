@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -30,7 +31,7 @@ function narrowContainers(): string {
   return [...css.matchAll(/@container\s*\(max-width:\s*\d+px\)\s*\{([\s\S]*?)\n\}/g)].map((match) => match[1]).join("\n");
 }
 
-const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+const app = readAppSource();
 const outgoing = readFileSync(join(srcDir, "features", "git", "OutgoingCommits.tsx"), "utf8");
 const history = readFileSync(join(srcDir, "features", "git", "HistorySection.tsx"), "utf8");
 const sidebar = readFileSync(join(srcDir, "features", "workspace", "sidebarWidth.ts"), "utf8");

@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,7 +26,7 @@ function ruleBody(selector: string): string {
   return bodies.join(";");
 }
 
-const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+const app = readAppSource();
 const sync = readFileSync(join(srcDir, "features", "git", "SyncBar.tsx"), "utf8");
 
 describe("Git Changes layout A: row actions show on hover and keyboard focus", () => {
