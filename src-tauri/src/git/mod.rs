@@ -23,7 +23,7 @@ pub use diff::diff;
 pub use history::{branch_history, history, outgoing_commits, pushed_history};
 pub use merge::{merge_abort, merge_branch, merge_message};
 pub use repository::repository_info;
-pub use stage::{discard_worktree_file, discard_worktree_files, stage_file, unstage_file};
+pub use stage::{discard_worktree_file, discard_worktree_files, stage_file, stage_paths, unstage_file, unstage_paths};
 pub use status::status;
 pub use types::{BranchInfo, CommitFileChange, CommitFileContent, CommitInfo, DiffVersions, FileChange, HistoryPage, MergeOutcome, RepositoryInfo};
 pub use versions::{commit_file_versions, diff_versions};

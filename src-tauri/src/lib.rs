@@ -231,6 +231,16 @@ async fn git_unstage_file(path: String, file_path: String) -> Result<(), String>
 }
 
 #[tauri::command]
+async fn git_stage_paths(path: String, file_paths: Vec<String>) -> Result<(), String> {
+    git_write(move || git::stage_paths(&path, &file_paths)).await
+}
+
+#[tauri::command]
+async fn git_unstage_paths(path: String, file_paths: Vec<String>) -> Result<(), String> {
+    git_write(move || git::unstage_paths(&path, &file_paths)).await
+}
+
+#[tauri::command]
 async fn git_discard_worktree_file(path: String, file_path: String) -> Result<(), String> {
     git_write(move || git::discard_worktree_file(&path, &file_path)).await
 }
@@ -498,6 +508,8 @@ pub fn run() {
             git_status,
             git_stage_file,
             git_unstage_file,
+            git_stage_paths,
+            git_unstage_paths,
             git_discard_worktree_file,
             git_discard_worktree_files,
             git_commit_staged,
