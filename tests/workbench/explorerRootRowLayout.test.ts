@@ -47,11 +47,18 @@ describe("explorer root row: name and path on separate lines", () => {
     expect(path).toMatch(/line-height:\s*1\.[3-9]/);
   });
 
-  it("renders the path in the muted text token with an ellipsis", () => {
+  it("renders the path in the muted text token and lets it wrap instead of clipping", () => {
     const path = ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-label small");
     expect(path).toMatch(/color:\s*var\(--text-muted\)/);
-    expect(path).toMatch(/text-overflow:\s*ellipsis/);
-    expect(path).toMatch(/white-space:\s*nowrap/);
+    expect(path).toMatch(/white-space:\s*normal/);
+    expect(path).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(path).not.toMatch(/white-space:\s*nowrap/);
+    expect(path).not.toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("aligns the chevron, name line and remove button at the top of a wrapped root row", () => {
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row")).toMatch(/align-items:\s*flex-start/);
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-remove")).toMatch(/margin-top:\s*2px/);
   });
 
   it("keeps the name on the --fs-md token and uses no literal font size", () => {
@@ -59,9 +66,12 @@ describe("explorer root row: name and path on separate lines", () => {
     expect(name).toMatch(/font-size:\s*var\(--fs-md\)/);
   });
 
-  it("gives the path element the full folder path as its title", () => {
+  it("renders the root path through FolderPath, which breaks after separators", () => {
     const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
-    expect(app).toMatch(/<small title=\{folder\}>\{folder\}<\/small>/);
+    expect(app).toMatch(/<FolderPath path=\{folder\} \/>/);
+    const component = readFileSync(join(srcDir, "features", "workspace", "FolderPath.tsx"), "utf8");
+    expect(component).toMatch(/<small title=\{path\}>/);
+    expect(component).toMatch(/<wbr \/>/);
   });
 
   it("keeps the divider between open folder roots", () => {

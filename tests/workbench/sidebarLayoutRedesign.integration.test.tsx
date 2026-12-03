@@ -120,6 +120,26 @@ describe("Sidebar and header layout redesign", () => {
     expect(within(panel).getByRole("button", { name: "New group" })).toBeInTheDocument();
   });
 
+  it("places Add folders in the Explorer header between New group and Go to file", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: "Editor" }));
+    const panel = document.querySelector(".tools-panel") as HTMLElement;
+    const explorer = within(panel).getByRole("region", { name: "Explorer" });
+    const actions = explorer.querySelector(".sec-acts") as HTMLElement;
+    const labels = within(actions).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(labels).toEqual(["New group", "Add folders", "Go to file"]);
+    expect(within(explorer).getByRole("button", { name: "Add folders" })).toHaveAttribute("title", "Add folders");
+  });
+
+  it("runs the add-folder flow from the Explorer header Add folders button", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: "Editor" }));
+    await user.click(screen.getByRole("button", { name: "Add folders" }));
+    expect(await screen.findByText("Launch the desktop app to add workspace folders.")).toBeInTheDocument();
+  });
+
   it("opens Quick Open from the Explorer Go to file button", async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -193,7 +213,7 @@ describe("Sidebar and header layout redesign", () => {
     expect(within(switcher).queryByRole("button", { name: "Delete workspace" })).not.toBeInTheDocument();
   });
 
-  it("opens the workspace actions menu with three items, closes it on Escape and returns focus to the trigger", async () => {
+  it("opens the workspace actions menu with two items, closes it on Escape and returns focus to the trigger", async () => {
     const user = userEvent.setup();
     render(<App />);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
@@ -203,7 +223,7 @@ describe("Sidebar and header layout redesign", () => {
     await user.click(trigger);
     const menu = within(panel).getByRole("menu", { name: "Workspace actions" });
     const items = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Rename workspace", "Add folders", "Delete workspace"]);
+    expect(items).toEqual(["Rename workspace", "Delete workspace"]);
     expect(within(menu).getByRole("menuitem", { name: "Delete workspace" })).toBeDisabled();
 
     await user.keyboard("{Escape}");
