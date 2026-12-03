@@ -206,3 +206,6 @@ pub fn rename_branch(path: &str, old_name: &str, new_name: &str) -> Result<(), S
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod facts_tests;
