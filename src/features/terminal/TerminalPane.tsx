@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
+import { createTerminalInputQueue } from "./terminalInput";
 import { registerUrlLinks } from "./terminalLinks";
 import "@xterm/xterm/css/xterm.css";
 
@@ -264,10 +265,12 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       }
       pendingOutput.length = 0;
       replayingOutput = false;
+      const queueInput = createTerminalInputQueue(
+        (chunk) => invoke<void>("write_terminal", { sessionId, data: chunk }),
+        (error) => terminal.writeln(`\r\n[terminal input error: ${String(error)}]`),
+      );
       terminal.onData((data) => {
-        void invoke("write_terminal", { sessionId, data }).catch((error: unknown) => {
-          terminal.writeln(`\r\n[terminal input error: ${String(error)}]`);
-        });
+        void queueInput(data);
       });
       fitAndSchedulePtyResize();
     };

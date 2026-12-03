@@ -6,6 +6,7 @@ use std::{
 use portable_pty::{native_pty_system, Child, PtySize};
 
 use super::history::TerminalOutputHistory;
+use super::input::InputQueue;
 use super::reader::{run_output_reader, OutputGate, ReaderEvent};
 use super::session::TerminalSession;
 
@@ -82,7 +83,7 @@ pub(super) fn fake_session_with(
         process_start_time: None,
         shell: "Fake".to_owned(),
         working_directory: "fake-cwd".to_owned(),
-        writer: Mutex::new(writer),
+        pty_input: InputQueue::spawn(writer).expect("start test input worker"),
         master: Mutex::new(pair.master),
         child: Mutex::new(Box::new(child)),
         output_history: Arc::new(Mutex::new(TerminalOutputHistory::default())),

@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    io::Write,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
@@ -9,6 +8,7 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use tauri::AppHandle;
 
 use super::history::{TerminalOutputHistory, TerminalOutputSnapshot};
+use super::input::InputQueue;
 use super::launch::{resolve_program, resolve_shell, resolve_working_directory};
 use super::profiles::load_agent_profiles;
 use super::reader::{spawn_output_reader, OutputGate};
@@ -20,7 +20,7 @@ pub(super) struct TerminalSession {
     pub(super) process_start_time: Option<u64>,
     pub(super) shell: String,
     pub(super) working_directory: String,
-    pub(super) writer: Mutex<Box<dyn Write + Send>>,
+    pub(super) pty_input: InputQueue,
     pub(super) master: Mutex<Box<dyn MasterPty + Send>>,
     pub(super) child: Mutex<Box<dyn Child + Send + Sync>>,
     pub(super) output_history: Arc<Mutex<TerminalOutputHistory>>,
@@ -60,15 +60,7 @@ pub struct TerminalInput(Arc<TerminalSession>);
 impl TerminalInput {
     pub fn write(&self, data: &str) -> Result<(), String> {
         validate_terminal_input(data)?;
-        let mut writer = self
-            .0
-            .writer
-            .lock()
-            .map_err(|_| "Terminal input is unavailable".to_owned())?;
-        writer
-            .write_all(data.as_bytes())
-            .and_then(|_| writer.flush())
-            .map_err(|error| format!("Could not write to terminal: {error}"))
+        self.0.pty_input.enqueue(data.as_bytes())
     }
 }
 
@@ -236,6 +228,8 @@ impl SessionManager {
             .master
             .take_writer()
             .map_err(|error| format!("Could not open terminal input: {error}"))?;
+        // Dropped (and its thread ends) if spawning the process fails below.
+        let pty_input = InputQueue::spawn(writer)?;
         let child = pair
             .slave
             .spawn_command(command)
@@ -252,7 +246,7 @@ impl SessionManager {
             process_start_time,
             shell: label.clone(),
             working_directory: working_directory.clone(),
-            writer: Mutex::new(writer),
+            pty_input,
             master: Mutex::new(pair.master),
             child: Mutex::new(child),
             output_history: Arc::clone(&output_history),
@@ -344,6 +338,7 @@ impl SessionManager {
         };
         // Silence the reader first: the id may be reused by a new session.
         session.output_gate.deactivate();
+        session.pty_input.shutdown();
         if let Ok(mut child) = session.child.lock() {
             let _ = child.kill();
             let _ = child.wait();
@@ -354,6 +349,7 @@ impl SessionManager {
     pub fn close_all(&mut self) {
         for (_, session) in self.sessions.drain() {
             session.output_gate.deactivate();
+            session.pty_input.shutdown();
             if let Ok(mut child) = session.child.lock() {
                 let _ = child.kill();
                 let _ = child.wait();
