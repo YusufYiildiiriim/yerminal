@@ -404,3 +404,37 @@ fn measures_messages_for_64_byte_reads() {
     eprintln!("terminal output messages for 4 MiB in 64-byte reads: before {before}, after {after}");
     assert!(after * 50 < before, "batching sends {after} messages for {before} reads");
 }
+
+#[test]
+fn exit_message_follows_the_tail_on_the_sink() {
+    let output = SessionOutput::new("s1");
+    output.spawn_flusher().expect("start flusher");
+    let (sink, received) = recording_sink();
+    output.attach(1, sink);
+
+    run_reader_loop(&mut Cursor::new(b"tail".to_vec()), &output, || {});
+
+    let batches = received.lock().unwrap().clone();
+    let (exit, data) = batches.split_last().expect("the sink receives messages");
+    assert!(exit.exited, "the last message is the exit: {batches:?}");
+    assert!(data.iter().all(|batch| !batch.exited), "{batches:?}");
+    let text: String = data.iter().map(|batch| batch.data.as_str()).collect();
+    assert_eq!(text, "tail");
+}
+
+#[test]
+fn a_sink_attached_after_end_of_output_learns_the_session_exited() {
+    let output = SessionOutput::new("s1");
+    output.spawn_flusher().expect("start flusher");
+    run_reader_loop(&mut Cursor::new(b"gone".to_vec()), &output, || {});
+
+    let (sink, received) = recording_sink();
+    let snapshot = output.attach(1, sink);
+
+    assert!(snapshot.exited, "the snapshot reports the end of output");
+    assert_eq!(snapshot_text(&snapshot), "gone");
+    assert!(
+        received.lock().unwrap().is_empty(),
+        "no exit message is sent to a sink attached after the end"
+    );
+}

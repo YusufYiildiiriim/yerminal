@@ -38,6 +38,8 @@ pub struct TerminalOutputBatch {
     /// Bytes of `data`; the frontend acknowledges exactly this many.
     pub bytes: usize,
     pub data: String,
+    /// True for the final message of a session: end of output, sent after the tail.
+    pub exited: bool,
 }
 
 /// Receives batches for one attached output. A sink that fails is dropped.
@@ -181,6 +183,7 @@ impl OutputState {
             sink: Arc::clone(&attached.sink),
             batch: TerminalOutputBatch {
                 bytes: data.len(),
+                exited: false,
                 data,
             },
         })

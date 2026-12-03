@@ -15,6 +15,8 @@ pub struct TerminalOutput {
 pub struct TerminalOutputSnapshot {
     pub through_sequence: u64,
     pub events: Vec<TerminalOutput>,
+    /// The reader has reached end of output (the session process ended).
+    pub exited: bool,
 }
 
 #[derive(Default)]
@@ -46,6 +48,7 @@ impl TerminalOutputHistory {
         TerminalOutputSnapshot {
             through_sequence: self.next_sequence,
             events: self.events.iter().cloned().collect(),
+            exited: false,
         }
     }
 }
