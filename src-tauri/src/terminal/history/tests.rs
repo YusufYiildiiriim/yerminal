@@ -38,13 +38,27 @@ fn output_history_evicts_old_events_within_retention_limit() {
 
     let retained_bytes: usize = snapshot.events.iter().map(|event| event.data.len()).sum();
     assert!(
-        retained_bytes <= 2 * 1024 * 1024,
-        "retained {retained_bytes} bytes exceeds 2 MiB"
+        retained_bytes <= 1024 * 1024,
+        "retained {retained_bytes} bytes exceeds 1 MiB"
     );
 
     let newest = snapshot.events.last().expect("history keeps recent events");
     assert_eq!(newest.sequence, 1500);
     assert!(newest.data.starts_with("event-1499-"));
     assert!(newest.data.ends_with("xxxxxxxxxx"));
+}
+
+#[test]
+fn output_history_keeps_newest_event_even_when_it_alone_exceeds_the_cap() {
+    let mut history = TerminalOutputHistory::default();
+
+    history.append("session-a".to_owned(), "old\n".to_owned());
+    let big = "y".repeat(1024 * 1024 + 4096);
+    history.append("session-a".to_owned(), big.clone());
+
+    let snapshot = history.snapshot();
+    assert_eq!(snapshot.events.len(), 1);
+    assert_eq!(snapshot.events[0].sequence, 2);
+    assert_eq!(snapshot.events[0].data, big);
 }
 
