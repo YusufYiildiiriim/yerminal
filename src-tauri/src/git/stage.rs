@@ -197,3 +197,6 @@ fn apply_discard_step(repo: &Repository, step: &DiscardStep) -> Result<(), Strin
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod batch_tests;
