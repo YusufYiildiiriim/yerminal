@@ -11,15 +11,15 @@ use std::{
 
 use super::{SessionManager, TerminalSession};
 
-/// Closes `id` through the shared manager lock, reaping its child in the background.
-/// RED stub: it reaps inline, so the caller waits for the child while the command runs.
+/// Closes `id` through the shared manager lock. The lock is released before the
+/// child is killed and reaped, so a slow-dying process never freezes other commands.
 pub fn close_session(manager: &Mutex<SessionManager>, id: &str) -> Result<(), String> {
     let pending = manager
         .lock()
         .map_err(|_| "Terminal manager is unavailable".to_owned())?
         .close(id)?;
     if let Some(pending) = pending {
-        pending.reap_inline();
+        pending.reap_in_background(id);
     }
     Ok(())
 }
@@ -38,22 +38,18 @@ impl PendingKill {
     }
 
     /// Kills and reaps the child on a named background thread, so the caller
-    /// returns at once. If no thread can be started the reap runs inline.
+    /// returns at once. Never waits in the calling thread: callers may hold the
+    /// manager lock. If no thread can be started, only the kill is requested.
     pub fn reap_in_background(self, id: &str) {
         let session = Arc::clone(&self.0);
         let spawned = thread::Builder::new()
             .name(format!("pty-reap-{id}"))
             .spawn(move || kill_and_wait(&session));
         if spawned.is_err() {
-            kill_and_wait(&self.0);
+            if let Ok(mut child) = self.0.child.lock() {
+                let _ = child.kill();
+            }
         }
-    }
-}
-
-impl PendingKill {
-    /// RED stub only: kills and waits in the calling thread.
-    pub(super) fn reap_inline(self) {
-        kill_and_wait(&self.0);
     }
 }
 

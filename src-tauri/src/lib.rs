@@ -149,15 +149,7 @@ fn close_terminal(
     manager: State<'_, Mutex<SessionManager>>,
     session_id: String,
 ) -> Result<(), String> {
-    // The manager lock is released before the child is killed and reaped.
-    let pending = manager
-        .lock()
-        .map_err(|_| "Terminal manager is unavailable".to_owned())?
-        .close(&session_id)?;
-    if let Some(pending) = pending {
-        pending.reap_in_background(&session_id);
-    }
-    Ok(())
+    terminal::close_session(&manager, &session_id)
 }
 
 #[tauri::command(async)]
