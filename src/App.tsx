@@ -1,9 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { DiffVersions } from "./features/git/diffEditorModel";
 import { joinRepoPath } from "./features/git/gitPaths";
-import type { CommitFileChange, CommitInfo } from "./features/git/gitTypes";
 import { GitGraphPanel } from "./features/git/GitGraphPanel";
 import { GitChanges } from "./features/git/GitChanges";
 import { TerminalResourceGraph } from "./features/terminal/TerminalResourceGraph";
@@ -12,9 +10,8 @@ import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
 import { choiceOutcome, hostedAppCount, planWindowClose, type CloseChoice } from "./features/app-panel/closeApps";
 import "./features/app-panel/app-panel.css";
 import { readDockPrefs, writeDockPrefs } from "./features/app-panel/dockPrefs";
-import { CodeWorkspace, type EditorFileTab, type EditorGroupState } from "./features/editor/CodeWorkspace";
+import { CodeWorkspace } from "./features/editor/CodeWorkspace";
 import { QuickOpenDialog, type QuickOpenFile } from "./features/editor/QuickOpenDialog";
-import type { EditorLayoutMode } from "./features/editor/floatingEditorLayout";
 import { type TerminalLayoutMode } from "./features/terminal/floatingTerminalLayout";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { SettingsDialog, type SectionId } from "./features/settings/SettingsDialog";
@@ -50,11 +47,10 @@ import { useTerminalWorkspaces } from "./features/terminal/useTerminalWorkspaces
 import { useTerminalSessions } from "./features/terminal/useTerminalSessions";
 import { useWorkspaceFileActions } from "./features/workspace/useWorkspaceFileActions";
 import { readTerminalWorkspaceState, updateActiveTerminalGroup, type TerminalWorkspaceState } from "./features/terminal/terminalWorkspaceState";
-import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey, isEditorTabUnsaved, normalizeEditorNewlines, preserveEditorLineEndings, withoutEditorTabs, type EditorWorkspaceState } from "./features/editor/editorWorkspaceState";
+import { createEmptyEditorWorkspaceState, isEditorTabUnsaved, type EditorWorkspaceState } from "./features/editor/editorWorkspaceState";
 
-const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
-type EditorSnapshot = { shortId: string; message: string; changeKind: string; author: string; timestamp: number };
-type EditorFileRequest = { id: string; root: string; path: string; name: string; size?: number; sourceCommitId?: string; sourceLabel?: string; snapshot?: EditorSnapshot; view?: "text" | "diff"; diffStaged?: boolean };
+import { useEditorFiles } from "./features/editor/useEditorFiles";
+import { useEditorGroups } from "./features/editor/useEditorGroups";
 
 const HELP_SHORTCUTS = [
   { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
@@ -78,16 +74,10 @@ function App() {
   const lastToolByGroupRef = useRef<Record<ToolGroupId, ToolId>>({ workspace: "terminal", git: "changes" });
   const [activeMainView, setActiveMainView] = useState<"code" | "terminals">("terminals");
   const [terminalLayoutMode, setTerminalLayoutMode] = useState<TerminalLayoutMode>("tiled");
-  const [editorLayoutMode, setEditorLayoutMode] = useState<EditorLayoutMode>("tiled");
   const [terminalViews, setTerminalViews] = useState<Record<string, string | null>>({});
   const [terminalWorkspaceState, setTerminalWorkspaceState] = useState<TerminalWorkspaceState>(() => readTerminalWorkspaceState());
   const [editorWorkspaces, setEditorWorkspaces] = useState<Record<string, EditorWorkspaceState>>({});
   const editorOperationIdsRef = useRef(new Map<string, number>());
-  const nextEditorOperationIdRef = useRef(0);
-  const savingEditorFilesRef = useRef(new Set<string>());
-  const pendingEditorSavesRef = useRef(new Map<string, Promise<void>>());
-  const autoSaveTimersRef = useRef(new Map<string, { content: string; timer: ReturnType<typeof setTimeout> | null }>());
-  const autoSaveQueuedRef = useRef(new Set<string>());
 
   const [terminals, setTerminals] = useState<TerminalSession[]>([]);
   const terminalsRef = useRef(terminals);
@@ -107,7 +97,6 @@ function App() {
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [settings, setSettings] = useAppSettings();
   const floatingModeSetterRef = useRef<((mode: TerminalLayoutMode) => void) | null>(null);
-  const editorModeSetterRef = useRef<((mode: EditorLayoutMode) => void) | null>(null);
   const {
     activeTerminalWorkspace, updateTerminalWorkspace, addTerminalGroup, chooseTerminalGroup, moveTerminalToGroup, closeTerminalGroup,
     dockTerminalToTiledLayout, renameTerminalGroup, focusTerminal, moveTerminal, resizeLayoutSplit, activateWorkspace, createWorkspace,
@@ -142,6 +131,8 @@ function App() {
   const activeTerminalId = activeTerminalWorkspace?.activeTerminalId ?? null;
   const layout = activeTerminalWorkspace?.layout ?? null;
   const activeEditorWorkspace = editorWorkspaces[activeTerminalWorkspace?.id ?? ""] ?? createEmptyEditorWorkspaceState();
+  const { editorLayoutMode, createEditorGroup, registerEditorLayoutControl, changeEditorLayoutMode, activateEditorGroup, moveEditorTab, closeEditorGroup, selectEditorTab } = useEditorGroups({ activeTerminalWorkspace, setEditorWorkspaces, setActiveMainView });
+  const { openEditorFile, openCommitFileInEditor, updateEditorFileContent, saveEditorFile, closeEditorTab, editorWorkspacesRef } = useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setEditorWorkspaces, editorOperationIdsRef, settings, repoPath, setActiveMainView, setActiveTool });
 
   const activeToolGroup = TOOL_GROUPS.find((group) => group.toolIds.includes(activeTool)) ?? TOOL_GROUPS[0];
   lastToolByGroupRef.current[activeToolGroup.id] = activeTool;
@@ -169,268 +160,6 @@ function App() {
   };
 
   const primaryToolSwitch = <PrimaryToolSwitch group={activeToolGroup} activeTool={activeTool} onToolClick={handleToolClick} />;
-
-  const openEditorFile = useCallback(async (request: EditorFileRequest, targetWorkspaceId?: string) => {
-    const workspaceId = targetWorkspaceId ?? activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    const tabId = request.id;
-    const operationKey = editorOperationKey(workspaceId, tabId);
-    const resourceKey = editorResourceKey(request.path);
-    setActiveMainView("code");
-    setActiveTool((tool) => (tool === "terminal" ? "explorer" : tool));
-    const workspace = editorWorkspaces[workspaceId] ?? createEmptyEditorWorkspaceState();
-    const existing = workspace.tabs.find((tab) => tab.id === tabId);
-    const isDiffRequest = request.view === "diff";
-    // Diff tabs reload on every open so the patch never goes stale.
-    const shouldLoad = !existing || existing.status === "error" || (isDiffRequest && existing.view === "diff");
-    const operationId = shouldLoad ? ++nextEditorOperationIdRef.current : null;
-    if (operationId !== null) editorOperationIdsRef.current.set(operationKey, operationId);
-    setEditorWorkspaces((current) => {
-      const currentWorkspace = current[workspaceId] ?? workspace;
-      const currentTab = currentWorkspace.tabs.find((tab) => tab.id === tabId);
-      const currentGroup = currentWorkspace.groups.find((group) => group.tabIds.includes(tabId));
-      const targetGroupId = currentGroup?.id ?? currentWorkspace.activeGroupId;
-      const groups = currentWorkspace.groups.map((group) => {
-        if (group.id !== targetGroupId) return group;
-        return {
-          ...group,
-          tabIds: currentTab ? group.tabIds : [...group.tabIds, tabId],
-          activeTabId: tabId,
-        };
-      });
-      const tabs = currentTab
-        ? currentWorkspace.tabs.map((tab) => tab.id === tabId && (tab.status === "error" || (isDiffRequest && tab.view === "diff")) ? { ...tab, status: "loading" as const, error: null } : tab)
-        : [...currentWorkspace.tabs, { id: tabId, root: request.root, path: request.path, name: request.name, status: "loading" as const, content: null, savedContent: null, error: null, sourceLabel: request.sourceLabel ?? null, sourceCommitId: request.sourceCommitId ?? null, snapshot: request.snapshot ?? null, view: request.view, diffStaged: request.diffStaged ?? null, isSaving: false, saveError: null }];
-      return { ...current, [workspaceId]: { ...currentWorkspace, tabs, groups, activeGroupId: targetGroupId } };
-    });
-    if (!shouldLoad || operationId === null) return;
-
-    const isCurrentOperation = () => editorOperationIdsRef.current.get(operationKey) === operationId;
-    const updateTab = (update: (tab: EditorFileTab) => EditorFileTab) => {
-      if (!isCurrentOperation()) return;
-      setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace) return current;
-      return { ...current, [workspaceId]: { ...workspace, tabs: workspace.tabs.map((tab) => tab.id === tabId ? update(tab) : tab) } };
-      });
-    };
-
-    if (request.size !== undefined && request.size > WORKSPACE_FILE_PREVIEW_LIMIT) {
-      updateTab((tab) => ({ ...tab, status: "error", error: "This file exceeds the 1 MiB preview limit." }));
-      return;
-    }
-    if (!isTauri()) {
-      updateTab((tab) => ({ ...tab, status: "error", error: "File preview is available in the desktop app." }));
-      return;
-    }
-
-    if (request.view === "diff") {
-      try {
-        const patchRequest = request.sourceCommitId
-          ? invoke<string>("git_commit_file_diff", { path: request.root, commitId: request.sourceCommitId, filePath: request.path })
-          : invoke<string>("git_diff", { path: request.root, filePath: request.path, staged: request.diffStaged });
-        // Full texts feed the Monaco diff; if they cannot be read the tab keeps the patch view.
-        const versionsRequest = request.sourceCommitId
-          ? invoke<DiffVersions>("git_commit_file_versions", { path: request.root, commitId: request.sourceCommitId, filePath: request.path })
-          : invoke<DiffVersions>("git_diff_versions", { path: request.root, filePath: request.path, staged: request.diffStaged === true });
-        const [diff, versions] = await Promise.all([patchRequest, versionsRequest.catch((): null => null)]);
-        if (!isCurrentOperation()) return;
-        if (diff.length > WORKSPACE_FILE_PREVIEW_LIMIT) {
-          updateTab((tab) => ({ ...tab, status: "error", error: "This diff exceeds the 1 MiB preview limit." }));
-          return;
-        }
-        updateTab((tab) => request.sourceCommitId
-          ? ({ ...tab, status: "ready", content: diff, savedContent: diff, diffVersions: versions, sourceLabel: request.sourceLabel ?? "Commit changes", sourceCommitId: request.sourceCommitId, snapshot: request.snapshot ?? null, saveError: null })
-          : ({ ...tab, status: "ready", content: diff, savedContent: diff, diffVersions: versions, sourceLabel: request.diffStaged ? "Index snapshot" : "Working tree snapshot", sourceCommitId: null, snapshot: null, saveError: null }));
-      } catch (reason) {
-        // The backend reports an oversized patch as a raw "too large" error; show the same state as the length check.
-        const message = String(reason);
-        const error = message.toLowerCase().includes("too large") ? "This diff exceeds the 1 MiB preview limit." : message;
-        updateTab((tab) => ({ ...tab, status: "error", error }));
-      }
-      return;
-    }
-
-    try {
-      const pendingSave = pendingEditorSavesRef.current.get(resourceKey);
-      if (pendingSave) await pendingSave.catch(() => undefined);
-      if (!isCurrentOperation()) return;
-      const result = request.sourceCommitId
-        ? await invoke<{ content: string; sourceLabel: string }>("git_commit_file_content", { path: request.root, commitId: request.sourceCommitId, filePath: request.path })
-        : { content: await invoke<string>("read_workspace_text_file", { root: request.root, path: request.path }), sourceLabel: "Workspace file" };
-      updateTab((tab) => ({ ...tab, status: "ready", content: result.content, savedContent: result.content, sourceLabel: result.sourceLabel, sourceCommitId: request.sourceCommitId ?? null, snapshot: request.snapshot ?? null, saveError: null }));
-    } catch (reason) {
-      const message = String(reason);
-      const normalized = message.toLowerCase();
-      const error = normalized.includes("binary")
-        ? "Binary file preview is unavailable."
-        : normalized.includes("utf-8")
-          ? "This file isn't UTF-8 text and can't be previewed."
-          : normalized.includes("too large")
-            ? "This file exceeds the 1 MiB preview limit."
-            : message;
-      updateTab((tab) => ({ ...tab, status: "error", error }));
-    }
-  }, [activeTerminalWorkspace?.id, editorWorkspaces]);
-
-  const openCommitFileInEditor = useCallback((commit: CommitInfo, file: CommitFileChange, root: string = repoPath) => {
-    void openEditorFile({ id: `commitdiff:${root}:${commit.id}:${file.path}`, view: "diff", root, path: file.path, name: file.path.split(/[\\/]/).pop() ?? file.path, sourceCommitId: commit.id, sourceLabel: `${commit.shortId} · ${file.kind}`, snapshot: { shortId: commit.shortId, message: commit.message, changeKind: file.kind, author: commit.author, timestamp: commit.timestamp } });
-    setActiveMainView("code");
-  }, [openEditorFile, repoPath]);
-  const updateEditorFileContent = useCallback((tabId: string, content: string) => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace) return current;
-      return {
-        ...current,
-        [workspaceId]: {
-          ...workspace,
-          tabs: workspace.tabs.map((tab) => tab.id === tabId && !tab.sourceCommitId && tab.view !== "diff"
-            ? { ...tab, content, saveError: null }
-            : tab),
-        },
-      };
-    });
-  }, [activeTerminalWorkspace?.id]);
-  const saveEditorFile = useCallback(async (tabId: string, targetWorkspaceId?: string) => {
-    const workspaceId = targetWorkspaceId ?? activeTerminalWorkspace?.id;
-    if (!workspaceId || !isTauri()) return;
-    const tab = editorWorkspaces[workspaceId]?.tabs.find((candidate) => candidate.id === tabId);
-    if (!tab || tab.status !== "ready" || tab.sourceCommitId || tab.view === "diff" || tab.content === null || tab.savedContent === null) return;
-    if (normalizeEditorNewlines(tab.content) === normalizeEditorNewlines(tab.savedContent)) return;
-
-    const operationKey = editorOperationKey(workspaceId, tabId);
-    const resourceKey = editorResourceKey(tab.path);
-    if (savingEditorFilesRef.current.has(resourceKey)) return;
-    const operationId = ++nextEditorOperationIdRef.current;
-    editorOperationIdsRef.current.set(operationKey, operationId);
-    savingEditorFilesRef.current.add(resourceKey);
-    const contentToSave = preserveEditorLineEndings(tab.content, tab.savedContent);
-    const expectedContent = tab.savedContent;
-    const isCurrentOperation = () => editorOperationIdsRef.current.get(operationKey) === operationId;
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace) return current;
-      return { ...current, [workspaceId]: { ...workspace, tabs: workspace.tabs.map((item) => item.id === tabId ? { ...item, isSaving: true, saveError: null } : item) } };
-    });
-
-    let pendingSave: Promise<void> | null = null;
-    try {
-      pendingSave = invoke<void>("write_workspace_text_file", { root: tab.root, path: tab.path, content: contentToSave, expectedContent });
-      pendingEditorSavesRef.current.set(resourceKey, pendingSave);
-      await pendingSave;
-      if (!isCurrentOperation()) return;
-      setEditorWorkspaces((current) => {
-        const workspace = current[workspaceId];
-        if (!workspace) return current;
-        return {
-          ...current,
-          [workspaceId]: {
-            ...workspace,
-            tabs: workspace.tabs.map((item) => item.id === tabId ? { ...item, savedContent: contentToSave, isSaving: false, saveError: null } : item),
-          },
-        };
-      });
-    } catch (reason) {
-      if (!isCurrentOperation()) return;
-      const message = String(reason);
-      const normalized = message.toLowerCase();
-      const saveError = normalized.includes("changed on disk")
-        ? "The file changed on disk. Your edits remain here; copy them before closing the tab and reopening the latest version."
-        : normalized.includes("outside")
-          ? "This file is outside the included workspace folder and cannot be saved."
-          : normalized.includes("binary") || normalized.includes("utf-8")
-            ? "This file is not supported for text editing."
-            : normalized.includes("too large")
-              ? "This file exceeds the 1 MiB editing limit."
-              : message;
-      setEditorWorkspaces((current) => {
-        const workspace = current[workspaceId];
-        if (!workspace) return current;
-        return { ...current, [workspaceId]: { ...workspace, tabs: workspace.tabs.map((item) => item.id === tabId ? { ...item, isSaving: false, saveError } : item) } };
-      });
-    } finally {
-      savingEditorFilesRef.current.delete(resourceKey);
-      if (pendingSave && pendingEditorSavesRef.current.get(resourceKey) === pendingSave) {
-        pendingEditorSavesRef.current.delete(resourceKey);
-      }
-    }
-  }, [activeTerminalWorkspace?.id, editorWorkspaces]);
-  const saveEditorFileRef = useRef(saveEditorFile);
-  saveEditorFileRef.current = saveEditorFile;
-
-  useEffect(() => {
-    const timers = autoSaveTimersRef.current;
-    if (!settings.autoSave || !isTauri()) {
-      for (const entry of timers.values()) if (entry.timer) clearTimeout(entry.timer);
-      timers.clear();
-      autoSaveQueuedRef.current.clear();
-      return;
-    }
-
-    const dirtyFiles = new Map<string, { workspaceId: string; tabId: string; path: string; content: string; isSaving: boolean }>();
-    for (const [workspaceId, workspace] of Object.entries(editorWorkspaces)) {
-      for (const tab of workspace.tabs) {
-        if (tab.status !== "ready" || tab.sourceCommitId || tab.view === "diff" || tab.content === null || tab.savedContent === null) continue;
-        if (normalizeEditorNewlines(tab.content) === normalizeEditorNewlines(tab.savedContent)) continue;
-        dirtyFiles.set(editorOperationKey(workspaceId, tab.id), { workspaceId, tabId: tab.id, path: tab.path, content: tab.content, isSaving: tab.isSaving });
-      }
-    }
-
-    for (const [key, entry] of timers) {
-      if (dirtyFiles.has(key)) continue;
-      if (entry.timer) clearTimeout(entry.timer);
-      timers.delete(key);
-      autoSaveQueuedRef.current.delete(key);
-    }
-    for (const key of autoSaveQueuedRef.current) if (!dirtyFiles.has(key)) autoSaveQueuedRef.current.delete(key);
-    for (const [key, file] of dirtyFiles) {
-      const existing = timers.get(key);
-      const retryQueued = autoSaveQueuedRef.current.has(key);
-      if (retryQueued && file.isSaving) continue;
-      if (retryQueued) autoSaveQueuedRef.current.delete(key);
-      if (existing?.content === file.content && !retryQueued) continue;
-      if (existing?.timer) clearTimeout(existing.timer);
-      const entry = { content: file.content, timer: null as ReturnType<typeof setTimeout> | null };
-      entry.timer = setTimeout(() => {
-        entry.timer = null;
-        const resourceKey = editorResourceKey(file.path);
-        if (savingEditorFilesRef.current.has(resourceKey)) {
-          autoSaveQueuedRef.current.add(key);
-          return;
-        }
-        void saveEditorFileRef.current(file.tabId, file.workspaceId);
-      }, 1000);
-      timers.set(key, entry);
-    }
-  }, [editorWorkspaces, settings.autoSave]);
-
-  useEffect(() => () => {
-    for (const entry of autoSaveTimersRef.current.values()) if (entry.timer) clearTimeout(entry.timer);
-    autoSaveTimersRef.current.clear();
-    autoSaveQueuedRef.current.clear();
-  }, []);
-
-  const hasUnsavedEditorTabs = useMemo(
-    () => Object.values(editorWorkspaces).some((workspace) => workspace.tabs.some((tab) => tab.isSaving || isEditorTabUnsaved(tab))),
-    [editorWorkspaces],
-  );
-
-  useEffect(() => {
-    if (!hasUnsavedEditorTabs) return;
-    const blockUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // Legacy browsers only show the prompt when returnValue is set.
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", blockUnload);
-    return () => window.removeEventListener("beforeunload", blockUnload);
-  }, [hasUnsavedEditorTabs]);
-
-  const editorWorkspacesRef = useRef(editorWorkspaces);
-  editorWorkspacesRef.current = editorWorkspaces;
 
   // Native close requests do not pass through beforeunload, so guard them in Tauri too.
   useEffect(() => {
@@ -473,110 +202,6 @@ function App() {
       unlisten?.();
     };
   }, []);
-  const createEditorGroup = useCallback(() => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    setActiveMainView("code");
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId] ?? createEmptyEditorWorkspaceState();
-      let nextIndex = workspace.groups.length + 1;
-      while (workspace.groups.some((group) => group.name === "Editor " + nextIndex)) nextIndex += 1;
-      const group: EditorGroupState = { id: "editor-group-" + crypto.randomUUID(), name: "Editor " + nextIndex, tabIds: [], activeTabId: null };
-      return { ...current, [workspaceId]: { ...workspace, groups: [...workspace.groups, group], activeGroupId: group.id } };
-    });
-  }, [activeTerminalWorkspace?.id]);
-
-  const registerEditorLayoutControl = useCallback((mode: EditorLayoutMode, setMode: (mode: EditorLayoutMode) => void) => {
-    editorModeSetterRef.current = setMode;
-    setEditorLayoutMode((current) => current === mode ? current : mode);
-  }, []);
-
-  const changeEditorLayoutMode = useCallback((mode: EditorLayoutMode) => {
-    editorModeSetterRef.current?.(mode);
-  }, []);
-
-  const activateEditorGroup = useCallback((groupId: string) => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace || workspace.activeGroupId === groupId || !workspace.groups.some((group) => group.id === groupId)) return current;
-      return { ...current, [workspaceId]: { ...workspace, activeGroupId: groupId } };
-    });
-  }, [activeTerminalWorkspace?.id]);
-
-  const moveEditorTab = useCallback((tabId: string, targetGroupId: string) => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace || !workspace.groups.some((group) => group.id === targetGroupId)) return current;
-      const groups = workspace.groups.map((group) => {
-        if (group.id === targetGroupId) {
-          return { ...group, tabIds: group.tabIds.includes(tabId) ? group.tabIds : [...group.tabIds, tabId], activeTabId: tabId };
-        }
-        const tabIds = group.tabIds.filter((id) => id !== tabId);
-        return { ...group, tabIds, activeTabId: group.activeTabId === tabId ? tabIds[tabIds.length - 1] ?? null : group.activeTabId };
-      });
-      return { ...current, [workspaceId]: { ...workspace, groups, activeGroupId: targetGroupId } };
-    });
-  }, [activeTerminalWorkspace?.id]);
-
-  const closeEditorGroup = useCallback((groupId: string) => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace || workspace.groups.length <= 1) return current;
-      const closingIndex = workspace.groups.findIndex((group) => group.id === groupId);
-      if (closingIndex < 0) return current;
-      const destinationIndex = closingIndex > 0 ? closingIndex - 1 : 1;
-      const closingGroup = workspace.groups[closingIndex];
-      const destination = workspace.groups[destinationIndex];
-      const groups = workspace.groups
-        .filter((group) => group.id !== groupId)
-        .map((group) => group.id === destination.id
-          ? { ...group, tabIds: [...group.tabIds, ...closingGroup.tabIds.filter((id) => !group.tabIds.includes(id))], activeTabId: closingGroup.activeTabId ?? group.activeTabId }
-          : group);
-      return { ...current, [workspaceId]: { ...workspace, groups, activeGroupId: workspace.activeGroupId === groupId ? destination.id : workspace.activeGroupId } };
-    });
-  }, [activeTerminalWorkspace?.id]);
-
-  const selectEditorTab = useCallback((groupId: string, tabId: string) => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace) return current;
-      const targetGroup = workspace.groups.find((group) => group.id === groupId && group.tabIds.includes(tabId));
-      if (!targetGroup) return current;
-      return {
-        ...current,
-        [workspaceId]: {
-          ...workspace,
-          activeGroupId: groupId,
-          groups: workspace.groups.map((group) => group.id === groupId ? { ...group, activeTabId: tabId } : group),
-        },
-      };
-    });
-  }, [activeTerminalWorkspace?.id]);
-  const closeEditorTab = useCallback(async (tabId: string) => {
-    const workspaceId = activeTerminalWorkspace?.id;
-    if (!workspaceId) return;
-    const tab = editorWorkspaces[workspaceId]?.tabs.find((item) => item.id === tabId);
-    const name = tab?.name ?? "this file";
-    // A tab whose write is still in flight may look clean while the disk is about to change.
-    const prompt = tab?.isSaving
-      ? `${name} is still saving. Close it anyway? The save will finish in the background.`
-      : tab && isEditorTabUnsaved(tab) ? `Discard unsaved changes to ${name}?` : null;
-    if (prompt && !(await window.confirm(prompt))) return;
-    editorOperationIdsRef.current.delete(editorOperationKey(workspaceId, tabId));
-    setEditorWorkspaces((current) => {
-      const workspace = current[workspaceId];
-      if (!workspace) return current;
-      return { ...current, [workspaceId]: withoutEditorTabs(workspace, new Set([tabId])) };
-    });
-  }, [activeTerminalWorkspace?.id, editorWorkspaces]);
   const changeTerminalLayoutMode = useCallback((mode: TerminalLayoutMode) => {
     const workspace = activeTerminalWorkspace;
     if (mode === "floating" && workspace) {
