@@ -67,7 +67,7 @@ describe("terminal open with defaults on (no prompt)", () => {
     tauri.invoke.mockReset();
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "list_workspace_directory") return [];
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "terminal_resource_usage") return [];
       return undefined;
     });
@@ -106,7 +106,7 @@ describe("terminal open when the defaults setting was never saved (prompt)", () 
     tauri.open.mockResolvedValue(null);
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "list_workspace_directory") return [];
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "terminal_resource_usage") return [];
       return undefined;
     });
@@ -131,7 +131,7 @@ describe("terminal open with defaults off (prompt)", () => {
     tauri.open.mockResolvedValue(null);
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "list_workspace_directory") return [];
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "terminal_resource_usage") return [];
       return undefined;
     });
@@ -177,7 +177,7 @@ describe("terminal open with defaults off (prompt)", () => {
       if (command === "list_workspace_directory") {
         return args?.root === root ? [{ name: "src", path: srcFolder, isDir: true, size: null }] : [];
       }
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "terminal_resource_usage") return [];
       return undefined;
     });
@@ -276,7 +276,7 @@ describe("group row add button asks only for the folder (#44)", () => {
     tauri.invoke.mockReset();
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "list_workspace_directory") return [];
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "terminal_resource_usage") return [];
       return undefined;
     });

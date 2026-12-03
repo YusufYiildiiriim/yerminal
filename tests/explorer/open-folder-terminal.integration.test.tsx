@@ -63,7 +63,7 @@ describe("Explorer Open in Terminal integration", () => {
       if (command === "list_workspace_directory") {
         return [{ name: "src", path: `${String(args?.root ?? "")}\\src`, isDir: true, size: null }];
       }
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "terminal_resource_usage") return [];
       return undefined;
     });

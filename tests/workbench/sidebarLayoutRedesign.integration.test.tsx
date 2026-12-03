@@ -42,7 +42,7 @@ describe("Sidebar and header layout redesign", () => {
     }));
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockImplementation(async (command: string) => {
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       return undefined;
     });
   });

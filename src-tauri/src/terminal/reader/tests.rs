@@ -4,7 +4,8 @@ use crate::terminal::test_support::collect_reader_events;
 #[test]
 fn output_reader_emits_output_then_exit_while_active() {
     let gate = OutputGate::new();
-    let events = collect_reader_events(&mut std::io::Cursor::new(b"hi".to_vec()), &gate);
+    let output = SessionOutput::new("s1");
+    let events = collect_reader_events(&mut std::io::Cursor::new(b"hi".to_vec()), &output, &gate);
     assert_eq!(events, vec!["output:hi".to_owned(), "exited".to_owned()]);
 }
 

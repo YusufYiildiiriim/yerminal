@@ -67,7 +67,7 @@ describe("sidebar terminal name rename (double-click)", () => {
       activeId: "workspace-1",
     }));
     tauri.invoke.mockReset();
-    tauri.invoke.mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    tauri.invoke.mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   it("double-clicking a sidebar terminal name opens an inline field, and Enter saves the new name", async () => {

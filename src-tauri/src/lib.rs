@@ -12,10 +12,10 @@ pub mod workspace_watch;
 use git_remote::RemoteState;
 use git::{BranchInfo, MergeOutcome, CommitFileChange, CommitFileContent, CommitInfo, FileChange, RepositoryInfo};
 use std::sync::{Arc, Mutex};
-use tauri::{Manager, State};
+use tauri::{ipc::Channel, Manager, State};
 use terminal::{
-    AgentProfileInfo, SessionManager, ShellKind, TerminalInfo, TerminalOutputSnapshot,
-    TerminalResourceMonitor, TerminalResourceUsage,
+    AgentProfileInfo, SessionManager, ShellKind, TerminalInfo, TerminalOutputBatch,
+    TerminalOutputSnapshot, TerminalResourceMonitor, TerminalResourceUsage,
 };
 use workspace_fs::WorkspaceEntry;
 
@@ -57,15 +57,47 @@ async fn agent_usage_snapshot(
     .map_err(|_| "Agent usage task failed".to_owned())?
 }
 
+/// Attaches `on_output` as the session's output channel and returns the history
+/// the webview must replay before the batches. `channel_id` identifies the sink
+/// for detach and ack, so a late call from a replaced pane is ignored.
 #[tauri::command(async)]
-fn terminal_output_snapshot(
+fn attach_terminal_output(
     manager: State<'_, Mutex<SessionManager>>,
     session_id: String,
+    on_output: Channel<TerminalOutputBatch>,
 ) -> Result<TerminalOutputSnapshot, String> {
+    let token = on_output.id();
     manager
         .lock()
         .map_err(|_| "Terminal manager is unavailable".to_owned())?
-        .output_snapshot(&session_id)
+        .attach_output(&session_id, token, Arc::new(on_output))
+}
+
+#[tauri::command(async)]
+fn detach_terminal_output(
+    manager: State<'_, Mutex<SessionManager>>,
+    session_id: String,
+    channel_id: u32,
+) -> Result<(), String> {
+    manager
+        .lock()
+        .map_err(|_| "Terminal manager is unavailable".to_owned())?
+        .detach_output(&session_id, channel_id);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn ack_terminal_output(
+    manager: State<'_, Mutex<SessionManager>>,
+    session_id: String,
+    channel_id: u32,
+    bytes: usize,
+) -> Result<(), String> {
+    manager
+        .lock()
+        .map_err(|_| "Terminal manager is unavailable".to_owned())?
+        .ack_output(&session_id, channel_id, bytes);
+    Ok(())
 }
 
 /// Used before a restored terminal starts: a missing folder is reported, not spawned.
@@ -462,7 +494,9 @@ pub fn run() {
             app_panel::app_panel_set_mode,
             app_panel::app_panel_snapshot,
             app_panel::app_panel_state,
-            terminal_output_snapshot,
+            attach_terminal_output,
+            detach_terminal_output,
+            ack_terminal_output,
             git_repository_info,
             git_status,
             git_stage_file,

@@ -6,19 +6,19 @@ use std::{
 
 use tauri::{AppHandle, Emitter};
 
-use super::history::{TerminalOutput, TerminalOutputHistory};
+use super::output::{run_reader_loop, SessionOutput};
 
 /// Decodes a byte stream that arrives in arbitrary chunks as UTF-8. A
 /// multi-byte character split across two reads is carried over (at most 3
 /// bytes) instead of being replaced with U+FFFD; genuinely invalid bytes are
 /// still replaced.
 #[derive(Default)]
-struct Utf8ChunkDecoder {
+pub(super) struct Utf8ChunkDecoder {
     pending: Vec<u8>,
 }
 
 impl Utf8ChunkDecoder {
-    fn decode(&mut self, chunk: &[u8]) -> String {
+    pub(super) fn decode(&mut self, chunk: &[u8]) -> String {
         let mut bytes = std::mem::take(&mut self.pending);
         bytes.extend_from_slice(chunk);
         let mut output = String::with_capacity(bytes.len());
@@ -51,16 +51,16 @@ impl Utf8ChunkDecoder {
     }
 
     /// Flushes bytes left over when the stream ends.
-    fn finish(&mut self) -> String {
+    pub(super) fn finish(&mut self) -> String {
         let pending = std::mem::take(&mut self.pending);
         String::from_utf8_lossy(&pending).into_owned()
     }
 }
 
-/// Lets a session's output reader emit events only while the session is still
-/// registered. `close` deactivates the gate while holding its lock, so once it
-/// returns a superseded reader can no longer emit `terminal-output` or
-/// `terminal-exited` under a session id that a fresh session now owns.
+/// Lets a session's output reader emit `terminal-exited` only while the session
+/// is still registered. `close` deactivates the gate while holding its lock, so
+/// once it returns a superseded reader can no longer emit under a session id
+/// that a fresh session now owns.
 #[derive(Debug)]
 pub(super) struct OutputGate {
     active: Mutex<bool>,
@@ -92,71 +92,32 @@ impl OutputGate {
     }
 }
 
-pub(super) enum ReaderEvent {
-    Output(TerminalOutput),
-    Exited,
-}
-
-/// Reads PTY output until EOF, recording it in the session history and
-/// passing each event to `emit` while the gate is active.
+/// Reads PTY output into `output` until EOF, then calls `emit_exit` while the gate is active.
 pub(super) fn run_output_reader(
-    session_id: &str,
     reader: &mut dyn Read,
-    output_history: &Mutex<TerminalOutputHistory>,
+    output: &SessionOutput,
     gate: &OutputGate,
-    mut emit: impl FnMut(ReaderEvent),
+    emit_exit: impl FnOnce(),
 ) {
-    let mut buffer = [0_u8; 8192];
-    let mut decoder = Utf8ChunkDecoder::default();
-    let mut emit_output = |data: String| {
-        if data.is_empty() {
-            return;
-        }
-        gate.emit_if_active(|| {
-            let event = output_history
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .append(session_id.to_owned(), data);
-            emit(ReaderEvent::Output(event));
-        });
-    };
-    loop {
-        match reader.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(length) => emit_output(decoder.decode(&buffer[..length])),
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => break,
-        }
-    }
-    emit_output(decoder.finish());
-    drop(emit_output);
-    gate.emit_if_active(|| emit(ReaderEvent::Exited));
+    run_reader_loop(reader, output, || {
+        gate.emit_if_active(emit_exit);
+    });
 }
 
 pub(super) fn spawn_output_reader(
     app: AppHandle,
     session_id: String,
     mut reader: Box<dyn Read + Send>,
-    output_history: Arc<Mutex<TerminalOutputHistory>>,
+    output: Arc<SessionOutput>,
     gate: Arc<OutputGate>,
 ) -> Result<(), String> {
+    output.spawn_flusher()?;
     thread::Builder::new()
         .name(format!("pty-output-{session_id}"))
         .spawn(move || {
-            run_output_reader(
-                &session_id,
-                reader.as_mut(),
-                &output_history,
-                &gate,
-                |event| match event {
-                    ReaderEvent::Output(event) => {
-                        let _ = app.emit("terminal-output", event);
-                    }
-                    ReaderEvent::Exited => {
-                        let _ = app.emit("terminal-exited", session_id.clone());
-                    }
-                },
-            );
+            run_output_reader(reader.as_mut(), &output, &gate, || {
+                let _ = app.emit("terminal-exited", session_id.clone());
+            });
         })
         .map(|_| ())
         .map_err(|error| format!("Could not start terminal output worker: {error}"))

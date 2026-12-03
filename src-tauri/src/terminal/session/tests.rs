@@ -1,4 +1,5 @@
 use super::*;
+use crate::terminal::output::{OutputSink, TerminalOutputBatch};
 use crate::terminal::test_support::{
     collect_reader_events, fake_session, fake_session_with, BlockingWriter, FakeChild,
     InterleavedReader,
@@ -23,10 +24,12 @@ fn close_before_create_for_the_same_id_does_not_leave_a_live_session() {
 fn unknown_session_operations_report_missing_sessions() {
     let mut manager = SessionManager::default();
 
-    let snapshot_error = manager.output_snapshot("ghost").unwrap_err();
+    let attach_error = manager
+        .attach_output("ghost", 1, Arc::new(NullSink))
+        .unwrap_err();
     assert!(
-        snapshot_error.contains("Terminal session was not found"),
-        "{snapshot_error}"
+        attach_error.contains("Terminal session was not found"),
+        "{attach_error}"
     );
 
     let write_error = manager.write("ghost", "hello").unwrap_err();
@@ -45,22 +48,33 @@ fn unknown_session_operations_report_missing_sessions() {
     manager.close("ghost").expect("early close is accepted");
 }
 
+/// A sink for tests that only need an attached output.
+struct NullSink;
+
+impl OutputSink for NullSink {
+    fn deliver(&self, _batch: TerminalOutputBatch) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 #[test]
 fn superseded_reader_does_not_emit_after_its_session_is_closed() {
     let mut manager = SessionManager::default();
     let dead = fake_session(true);
     let gate = Arc::clone(&dead.output_gate);
+    let output = Arc::clone(&dead.output);
     manager.sessions.insert("s1".to_owned(), dead);
     assert!(manager.existing_info("s1").is_none(), "exited session is reaped");
 
     // Trailing output and the exit notification of the reaped session
     // must not reach a new session that reuses the id.
-    let events = collect_reader_events(&mut std::io::Cursor::new(b"late".to_vec()), &gate);
+    let events = collect_reader_events(&mut std::io::Cursor::new(b"late".to_vec()), &output, &gate);
     assert!(events.is_empty(), "{events:?}");
 
     // Closing while the reader is blocked mid-stream stops later events.
     let live = fake_session(false);
     let gate = Arc::clone(&live.output_gate);
+    let output = Arc::clone(&live.output);
     let manager = Mutex::new(SessionManager::default());
     manager
         .lock()
@@ -73,8 +87,11 @@ fn superseded_reader_does_not_emit_after_its_session_is_closed() {
             manager.lock().unwrap().close("s1").expect("close session");
         },
     };
-    let events = collect_reader_events(&mut reader, &gate);
-    assert_eq!(events, vec!["output:before".to_owned()]);
+    let events = collect_reader_events(&mut reader, &output, &gate);
+    // Output still pending at close is dropped with the session, so only the
+    // guarantee that nothing after the close is delivered is checked.
+    assert!(!events.iter().any(|event| event.contains("after")), "{events:?}");
+    assert!(!events.iter().any(|event| event == "exited"), "{events:?}");
 }
 
 #[test]

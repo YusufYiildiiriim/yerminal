@@ -5,9 +5,9 @@ use std::{
 
 use portable_pty::{native_pty_system, Child, PtySize};
 
-use super::history::TerminalOutputHistory;
 use super::input::InputQueue;
-use super::reader::{run_output_reader, OutputGate, ReaderEvent};
+use super::output::{OutputSink, SessionOutput, TerminalOutputBatch};
+use super::reader::{run_output_reader, OutputGate};
 use super::session::TerminalSession;
 
 #[derive(Debug)]
@@ -86,7 +86,7 @@ pub(super) fn fake_session_with(
         pty_input: InputQueue::spawn(writer).expect("start test input worker"),
         master: Mutex::new(pair.master),
         child: Mutex::new(Box::new(child)),
-        output_history: Arc::new(Mutex::new(TerminalOutputHistory::default())),
+        output: SessionOutput::new("fake"),
         output_gate: Arc::new(OutputGate::new()),
     })
 }
@@ -176,16 +176,48 @@ impl<W: Write> Drop for DropNotice<W> {
     }
 }
 
-pub(super) fn collect_reader_events(reader: &mut dyn Read, gate: &OutputGate) -> Vec<String> {
-    let history = Mutex::new(TerminalOutputHistory::default());
-    let mut events = Vec::new();
-    run_output_reader("s1", reader, &history, gate, |event| {
-        events.push(match event {
-            ReaderEvent::Output(output) => format!("output:{}", output.data),
-            ReaderEvent::Exited => "exited".to_owned(),
-        })
+/// Records output and exit notifications in delivery order, as the frontend sees them.
+struct LogSink {
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+impl OutputSink for LogSink {
+    fn deliver(&self, batch: TerminalOutputBatch) -> Result<(), String> {
+        self.events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(format!("output:{}", batch.data));
+        Ok(())
+    }
+}
+
+/// Runs a reader over `output` with a recording sink attached and returns the
+/// events in delivery order, exit included.
+pub(super) fn collect_reader_events(
+    reader: &mut dyn Read,
+    output: &Arc<SessionOutput>,
+    gate: &OutputGate,
+) -> Vec<String> {
+    output.spawn_flusher().expect("start test flusher");
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let _ = output.attach(
+        1,
+        Arc::new(LogSink {
+            events: Arc::clone(&events),
+        }),
+    );
+    let exit_events = Arc::clone(&events);
+    run_output_reader(reader, output, gate, move || {
+        exit_events
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push("exited".to_owned());
     });
-    events
+    let collected = events
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    collected
 }
 
 /// Yields one chunk, then runs `on_second_read` (simulating `close`

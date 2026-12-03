@@ -44,7 +44,7 @@ describe("terminal groups", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   it("isolates group tabs and preserves live PTYs while switching, moving, and closing groups", async () => {
@@ -291,7 +291,7 @@ describe("terminal right-click menus", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   async function twoGroups(user: ReturnType<typeof userEvent.setup>) {
@@ -350,7 +350,7 @@ describe("remembered terminal view per group", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   const visiblePanes = () => [...document.querySelectorAll<HTMLElement>(".terminal-pane-frame")].filter((pane) => pane.style.display !== "none");

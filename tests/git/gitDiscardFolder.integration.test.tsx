@@ -27,7 +27,7 @@ function setup(changes: Change[], view: "list" | "tree" = "tree") {
   }));
   tauri.invoke.mockReset();
   tauri.invoke.mockImplementation(async (command: string) => {
-    if (command === "terminal_output_snapshot") return { events: [] };
+    if (command === "attach_terminal_output") return { events: [] };
     if (command === "git_repository_info") return { root, branch: "main", state: "clean" };
     if (command === "git_status") return changes;
     if (command === "git_history") return [];

@@ -59,7 +59,7 @@ describe("terminal pane header", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
     tauri.confirm.mockResolvedValue(true);
   });
 

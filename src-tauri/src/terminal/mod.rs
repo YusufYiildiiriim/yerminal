@@ -10,6 +10,7 @@ mod session;
 mod test_support;
 
 pub use history::{TerminalOutput, TerminalOutputSnapshot};
+pub use output::TerminalOutputBatch;
 pub use launch::validate_terminal_directory;
 pub use profiles::{agent_profile_list, load_agent_profiles, AgentProfile, AgentProfileInfo};
 pub use resources::{TerminalResourceMonitor, TerminalResourceUsage};

@@ -7,9 +7,10 @@ use std::{
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::AppHandle;
 
-use super::history::{TerminalOutputHistory, TerminalOutputSnapshot};
+use super::history::TerminalOutputSnapshot;
 use super::input::InputQueue;
 use super::launch::{resolve_program, resolve_shell, resolve_working_directory};
+use super::output::{OutputSink, SessionOutput};
 use super::profiles::load_agent_profiles;
 use super::reader::{spawn_output_reader, OutputGate};
 use super::resources::{read_process_start_time, TerminalProcessRoot};
@@ -23,7 +24,7 @@ pub(super) struct TerminalSession {
     pub(super) pty_input: InputQueue,
     pub(super) master: Mutex<Box<dyn MasterPty + Send>>,
     pub(super) child: Mutex<Box<dyn Child + Send + Sync>>,
-    pub(super) output_history: Arc<Mutex<TerminalOutputHistory>>,
+    pub(super) output: Arc<SessionOutput>,
     pub(super) output_gate: Arc<OutputGate>,
 }
 
@@ -171,16 +172,29 @@ impl SessionManager {
         })
     }
 
-    pub fn output_snapshot(&self, id: &str) -> Result<TerminalOutputSnapshot, String> {
-        let session = self
-            .sessions
-            .get(id)
-            .ok_or_else(|| "Terminal session was not found".to_owned())?;
-        let history = session
-            .output_history
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        Ok(history.snapshot())
+    /// Makes `sink` the session's only output channel and returns the history
+    /// it must replay first. Output after the snapshot goes to the sink only.
+    pub fn attach_output(
+        &self,
+        id: &str,
+        token: u32,
+        sink: Arc<dyn OutputSink>,
+    ) -> Result<TerminalOutputSnapshot, String> {
+        Ok(self.session(id)?.output.attach(token, sink))
+    }
+
+    /// Detaches the sink identified by `token`. A sink that was already replaced,
+    /// or a session that is gone, is left alone.
+    pub fn detach_output(&self, id: &str, token: u32) {
+        if let Some(session) = self.sessions.get(id) {
+            session.output.detach(token);
+        }
+    }
+
+    pub fn ack_output(&self, id: &str, token: u32, bytes: usize) {
+        if let Some(session) = self.sessions.get(id) {
+            session.output.ack(token, bytes);
+        }
     }
 
     fn spawn_process(
@@ -239,7 +253,7 @@ impl SessionManager {
         drop(pair.slave);
 
         let working_directory = cwd.to_string_lossy().into_owned();
-        let output_history = Arc::new(Mutex::new(TerminalOutputHistory::default()));
+        let output = SessionOutput::new(&id);
         let output_gate = Arc::new(OutputGate::new());
         let session = Arc::new(TerminalSession {
             process_id,
@@ -249,13 +263,11 @@ impl SessionManager {
             pty_input,
             master: Mutex::new(pair.master),
             child: Mutex::new(child),
-            output_history: Arc::clone(&output_history),
+            output: Arc::clone(&output),
             output_gate: Arc::clone(&output_gate),
         });
         self.sessions.insert(id.clone(), Arc::clone(&session));
-        if let Err(error) =
-            spawn_output_reader(app, id.clone(), reader, output_history, output_gate)
-        {
+        if let Err(error) = spawn_output_reader(app, id.clone(), reader, output, output_gate) {
             let _ = self.close(&id);
             return Err(error);
         }
@@ -338,6 +350,7 @@ impl SessionManager {
         };
         // Silence the reader first: the id may be reused by a new session.
         session.output_gate.deactivate();
+        session.output.close();
         session.pty_input.shutdown();
         if let Ok(mut child) = session.child.lock() {
             let _ = child.kill();
@@ -349,6 +362,7 @@ impl SessionManager {
     pub fn close_all(&mut self) {
         for (_, session) in self.sessions.drain() {
             session.output_gate.deactivate();
+            session.output.close();
             session.pty_input.shutdown();
             if let Ok(mut child) = session.child.lock() {
                 let _ = child.kill();

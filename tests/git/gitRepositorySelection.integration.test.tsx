@@ -36,7 +36,7 @@ function setup(folders: string[]) {
   tauri.invoke.mockReset();
   tauri.invoke.mockImplementation(async (command: string, args?: { path?: string; name?: string }) => {
     const path = args?.path ?? "";
-    if (command === "terminal_output_snapshot") return { events: [] };
+    if (command === "attach_terminal_output") return { events: [] };
     if (command === "git_repository_info") return removed.has(path) ? null : infos.get(path)?.promise;
     if (command === "git_history") return [];
     if (command === "git_branches") return [{ name: "main", isRemote: false, isHead: true, ahead: null, behind: null }, { name: "develop", isRemote: false, isHead: false, ahead: null, behind: null }];
