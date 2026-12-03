@@ -1,6 +1,7 @@
 mod history;
 mod input;
 mod launch;
+mod output;
 mod profiles;
 mod reader;
 mod resources;
