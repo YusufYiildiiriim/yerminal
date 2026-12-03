@@ -18,8 +18,8 @@ describe("FolderPath", () => {
     const { container } = render(<FolderPath path={"\\\\server\\share\\dir"} />);
     const small = container.querySelector("small") as HTMLElement;
     expect(small.textContent).toBe("\\\\server\\share\\dir");
-    expect(small.querySelectorAll("wbr")).toHaveLength(2);
-    expect(small.innerHTML).toBe("\\\\server\\<wbr>share\\<wbr>dir");
+    expect(small.querySelectorAll("wbr")).toHaveLength(3);
+    expect(small.innerHTML).toBe("\\\\<wbr>server\\<wbr>share\\<wbr>dir");
   });
 
   it("puts a break opportunity after each backslash and none after the last segment", () => {
