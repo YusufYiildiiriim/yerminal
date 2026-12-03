@@ -6,6 +6,7 @@ import { Terminal } from "@xterm/xterm";
 import { createTerminalInputQueue } from "./terminalInput";
 import { registerUrlLinks } from "./terminalLinks";
 import { openTerminalOutput, type TerminalOutputAttachment } from "./terminalOutput";
+import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "./terminalScrollback";
 import "@xterm/xterm/css/xterm.css";
 
 type ShellKind = "powershell" | "bash" | "zsh";
@@ -37,7 +38,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       cursorBlink: true,
       fontFamily: '"Cascadia Code", Consolas, monospace',
       fontSize: 13,
-      scrollback: 10000,
+      scrollback: DEFAULT_TERMINAL_SCROLLBACK,
       // ConPTY re-emits lines itself on resize; tell xterm so it does not also reflow them (garbled or erased lines).
       ...(/Windows/i.test(navigator.userAgent) ? { windowsPty: { backend: "conpty" as const, buildNumber: 22621 } } : {}),
       allowProposedApi: false,
@@ -72,6 +73,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       const fontSize = Number.parseFloat(value("--terminal-font-size", "13"));
       terminal.options.fontFamily = value("--terminal-font-family", '"Cascadia Code", Consolas, monospace');
       terminal.options.fontSize = Number.isFinite(fontSize) ? Math.min(32, Math.max(8, fontSize)) : 13;
+      terminal.options.scrollback = normalizeTerminalScrollback(Number(value("--terminal-scrollback", "")));
       terminal.options.theme = {
         ...terminal.options.theme,
         background: value("--theme-terminal", "#101114"),

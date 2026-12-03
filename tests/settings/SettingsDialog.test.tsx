@@ -41,7 +41,7 @@ describe("SettingsDialog", () => {
     await user.click(screen.getByRole("checkbox", { name: "Auto Save" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, autoSave: false });
 
-    await user.selectOptions(screen.getByRole("combobox"), "all");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Quick Open scope" }), "all");
     expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, quickOpenScope: "all" });
 
     await user.click(screen.getByRole("button", { name: /Explorer/ }));

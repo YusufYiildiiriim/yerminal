@@ -2,6 +2,9 @@ use std::collections::VecDeque;
 
 use serde::Serialize;
 
+/// Bytes of output kept per session for replay on pane remount (was 2 MiB). The newest event is always kept, even if it alone exceeds this.
+const MAX_HISTORY_BYTES: usize = 1024 * 1024;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalOutput {
@@ -36,7 +39,7 @@ impl TerminalOutputHistory {
         };
         self.retained_bytes = self.retained_bytes.saturating_add(event.data.len());
         self.events.push_back(event.clone());
-        while self.retained_bytes > 2 * 1024 * 1024 && self.events.len() > 1 {
+        while self.retained_bytes > MAX_HISTORY_BYTES && self.events.len() > 1 {
             if let Some(removed) = self.events.pop_front() {
                 self.retained_bytes = self.retained_bytes.saturating_sub(removed.data.len());
             }
