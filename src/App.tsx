@@ -39,6 +39,7 @@ import { useFloatingTerminalLayout, type TerminalDockEdge, type TerminalLayoutMo
 import { ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { clampFontSize, SettingsDialog, type AppSettings, type SectionId } from "./features/settings/SettingsDialog";
 import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "./features/terminal/terminalScrollback";
+import { DEFAULT_TERMINAL_GPU_RENDERING, normalizeTerminalGpuRendering } from "./features/terminal/terminalGpuRendering";
 import { ReleaseNotesDialog } from "./features/releaseNotes/ReleaseNotesDialog";
 import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
 import { applyInterfaceSize, normalizeInterfaceSize } from "./features/settings/interfaceSize";
@@ -333,7 +334,7 @@ const TOOL_GROUPS: { id: ToolGroupId; label: string; toolIds: ToolId[] }[] = [
 ];
 
 const SETTINGS_KEY = "yerminal.app-settings.v1";
-const DEFAULT_SETTINGS: AppSettings = { theme: "obsidian", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK };
+const DEFAULT_SETTINGS: AppSettings = { theme: "obsidian", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING };
 function readAppSettings(): AppSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
@@ -356,6 +357,7 @@ function readAppSettings(): AppSettings {
       terminalDefaultGroup: typeof raw.terminalDefaultGroup === "string" ? raw.terminalDefaultGroup.trim().slice(0, 80) : "",
       terminalRestoreOnStartup: raw.terminalRestoreOnStartup !== false,
       terminalScrollback: normalizeTerminalScrollback(raw.terminalScrollback),
+      terminalGpuRendering: normalizeTerminalGpuRendering(raw.terminalGpuRendering),
     };
   } catch { return DEFAULT_SETTINGS; }
 }
@@ -1838,7 +1840,7 @@ function App() {
     : activeEditorTab ? `Editor · ${activeEditorTab.name}` : "Editor";
 
   return (
-    <main className="app-shell" data-theme={settings.theme} style={{ "--editor-font-family": settings.editorFontFamily, "--editor-font-size": settings.editorFontSize + "px", "--terminal-font-family": settings.terminalFontFamily, "--terminal-font-size": settings.terminalFontSize + "px", "--terminal-scrollback": String(settings.terminalScrollback ?? DEFAULT_TERMINAL_SCROLLBACK) } as CSSProperties}>
+    <main className="app-shell" data-theme={settings.theme} style={{ "--editor-font-family": settings.editorFontFamily, "--editor-font-size": settings.editorFontSize + "px", "--terminal-font-family": settings.terminalFontFamily, "--terminal-font-size": settings.terminalFontSize + "px", "--terminal-scrollback": String(settings.terminalScrollback ?? DEFAULT_TERMINAL_SCROLLBACK), "--terminal-gpu-rendering": normalizeTerminalGpuRendering(settings.terminalGpuRendering) ? "on" : "off" } as CSSProperties}>
       <WindowTitleBar breadcrumb={titlebarBreadcrumb} appsOpen={appPanelOpen} onToggleApps={() => setAppPanel(!appPanelOpen)} />
 
       <div className="shell-body" ref={shellBodyRef}>

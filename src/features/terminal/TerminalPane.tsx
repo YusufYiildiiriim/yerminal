@@ -7,6 +7,7 @@ import { createTerminalInputQueue } from "./terminalInput";
 import { registerUrlLinks } from "./terminalLinks";
 import { openTerminalOutput, type TerminalOutputAttachment } from "./terminalOutput";
 import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "./terminalScrollback";
+import { webglRenderers, type TerminalRendererHandle } from "./terminalRenderer";
 import "@xterm/xterm/css/xterm.css";
 
 type ShellKind = "powershell" | "bash" | "zsh";
@@ -65,6 +66,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
         brightWhite: "#f1f1f4",
       },
     });
+    let gpuRenderingWanted = true;
     const applyAppearance = () => {
       const host = hostRef.current;
       if (!host) return;
@@ -74,6 +76,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       terminal.options.fontFamily = value("--terminal-font-family", '"Cascadia Code", Consolas, monospace');
       terminal.options.fontSize = Number.isFinite(fontSize) ? Math.min(32, Math.max(8, fontSize)) : 13;
       terminal.options.scrollback = normalizeTerminalScrollback(Number(value("--terminal-scrollback", "")));
+      gpuRenderingWanted = value("--terminal-gpu-rendering", "on") !== "off";
       terminal.options.theme = {
         ...terminal.options.theme,
         background: value("--theme-terminal", "#101114"),
@@ -257,6 +260,23 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       terminal.writeln(`\r\n[terminal initialization error: ${String(error)}]`);
     });
 
+    // WebGL is requested once per enabled period. A failed or lost addon is not retried until the setting is toggled again.
+    let webglRequested = false;
+    let renderer: TerminalRendererHandle | null = null;
+    const syncRenderer = () => {
+      if (disposed) return;
+      if (!gpuRenderingWanted) {
+        renderer?.dispose();
+        renderer = null;
+        webglRequested = false;
+        return;
+      }
+      if (webglRequested) return;
+      webglRequested = true;
+      renderer = webglRenderers.attach(terminal);
+    };
+    syncRenderer();
+
     const resizeObserver = new ResizeObserver(() => {
       if (!visibleRef.current || disposed || !hostHasSize()) return;
       fitAndSchedulePtyResize();
@@ -266,6 +286,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
     const appearanceObserver = new MutationObserver(() => {
       if (disposed) return;
       applyAppearance();
+      syncRenderer();
       if (visibleRef.current) fitAndSchedulePtyResize();
     });
     if (appearanceRoot) appearanceObserver.observe(appearanceRoot, { attributes: true, attributeFilter: ["style", "data-theme"] });
@@ -280,6 +301,8 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       outputAttachment?.dispose();
       hostRef.current?.removeEventListener("focusin", handleFocus);
       hostRef.current?.removeEventListener("contextmenu", handleContextMenu);
+      renderer?.dispose();
+      renderer = null;
       terminal.dispose();
       terminalRef.current = null;
       fitRef.current = null;
