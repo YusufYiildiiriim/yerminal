@@ -121,3 +121,6 @@ fn collect_history(repo: &Repository, mut walk: git2::Revwalk, skip: usize, limi
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod cursor_tests;

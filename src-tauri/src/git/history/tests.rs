@@ -113,7 +113,7 @@ fn history_paginates_clamps_and_labels_branches() {
     add_file(dir.path(), "c.txt", "c\n");
     let _third = stage_and_commit(&path, "c.txt", "third commit");
 
-    let commits = history(&path, 0, 2).expect("history page");
+    let commits = history(&path, None, 0, 2).expect("history page");
     assert_eq!(commits.len(), 2);
     assert_eq!(commits[0].message, "third commit");
     assert_eq!(commits[1].message, "second commit");
@@ -126,13 +126,13 @@ fn history_paginates_clamps_and_labels_branches() {
     assert_eq!(commits[0].branches, vec![branch]);
     assert!(commits[1].branches.is_empty());
 
-    let skipped = history(&path, 2, 10).expect("skipped history");
+    let skipped = history(&path, None, 2, 10).expect("skipped history");
     assert_eq!(skipped.len(), 1);
     assert_eq!(skipped[0].message, "first commit");
     assert!(skipped[0].parents.is_empty());
 
-    assert_eq!(history(&path, 0, 0).expect("clamped low").len(), 1);
-    assert_eq!(history(&path, 0, 1000).expect("clamped high").len(), 3);
+    assert_eq!(history(&path, None, 0, 0).expect("clamped low").len(), 1);
+    assert_eq!(history(&path, None, 0, 1000).expect("clamped high").len(), 3);
 
     let _ = dir;
 }
@@ -146,7 +146,7 @@ fn history_lists_every_branch_pointing_at_a_commit() {
     let commit = repo.find_commit(git2::Oid::from_str(&oid).unwrap()).unwrap();
     repo.branch("feature/x", &commit, false).expect("create branch");
 
-    let commits = history(&path, 0, 10).expect("history");
+    let commits = history(&path, None, 0, 10).expect("history");
     let mut branches = commits[0].branches.clone();
     branches.sort();
     let mut expected = vec![
@@ -160,7 +160,7 @@ fn history_lists_every_branch_pointing_at_a_commit() {
 #[test]
 fn history_requires_commits() {
     let (_dir, path) = init_repo();
-    let error = history(&path, 0, 10).unwrap_err();
+    let error = history(&path, None, 0, 10).unwrap_err();
     assert!(error.contains("HEAD"), "{error}");
 }
 
@@ -177,11 +177,11 @@ fn branch_history_walks_from_the_named_branch_only() {
 ");
     stage_and_commit(&path, "b.txt", "head only commit");
 
-    let feature = branch_history(&path, "feature", 0, 10).expect("feature history");
+    let feature = branch_history(&path, "feature", None, 0, 10).expect("feature history");
     assert_eq!(feature.iter().map(|c| c.message.as_str()).collect::<Vec<_>>(), vec!["base commit"]);
-    let head = history(&path, 0, 10).expect("head history");
+    let head = history(&path, None, 0, 10).expect("head history");
     assert_eq!(head[0].message, "head only commit");
-    assert!(branch_history(&path, "missing", 0, 10).is_err());
+    assert!(branch_history(&path, "missing", None, 0, 10).is_err());
     let _ = dir;
 }
 
@@ -198,7 +198,7 @@ fn history_labels_remote_tracking_branches_but_not_origin_head() {
     repo.reference("refs/remotes/origin/HEAD", commit.id(), true, "remote")
         .expect("create origin HEAD ref");
 
-    let commits = history(&path, 0, 10).expect("history");
+    let commits = history(&path, None, 0, 10).expect("history");
     assert!(commits[0].branches.contains(&"origin/develop".to_owned()), "{:?}", commits[0].branches);
     assert!(!commits[0].branches.iter().any(|name| name.ends_with("/HEAD")), "{:?}", commits[0].branches);
     let _ = dir;

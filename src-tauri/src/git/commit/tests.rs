@@ -15,7 +15,7 @@ fn commit_staged_creates_history_with_message() {
     assert_eq!(oid.len(), 40);
     assert!(oid.chars().all(|character| character.is_ascii_hexdigit()));
 
-    let commits = history(&path, 0, 10).expect("history");
+    let commits = history(&path, None, 0, 10).expect("history");
     assert_eq!(commits.len(), 1);
     assert_eq!(commits[0].id, oid);
     assert_eq!(commits[0].message, "test commit message");
@@ -57,7 +57,7 @@ fn commit_staged_on_an_unborn_branch_depends_on_the_index() {
     add_file(dir.path(), "first.txt", "first\n");
     stage_file(&path, "first.txt").expect("stage first file");
     commit_staged(&path, "first commit").expect("staged file commits on unborn branch");
-    assert_eq!(history(&path, 0, 10).expect("history").len(), 1);
+    assert_eq!(history(&path, None, 0, 10).expect("history").len(), 1);
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn commit_staged_rejects_commits_during_other_operations() {
     );
     let error = commit_staged(&path, "during merge").unwrap_err();
     assert!(error.contains("Finish the current Git operation"), "{error}");
-    assert_eq!(history(&path, 0, 10).unwrap().len(), 1);
+    assert_eq!(history(&path, None, 0, 10).unwrap().len(), 1);
 }
 
 #[test]
@@ -115,5 +115,5 @@ fn commit_staged_rejects_when_nothing_is_staged_after_a_commit() {
     add_file(dir.path(), "file.txt", "two\n");
     let unstaged_only = commit_staged(&path, "worktree only").unwrap_err();
     assert!(unstaged_only.contains("no staged changes"), "{unstaged_only}");
-    assert_eq!(history(&path, 0, 10).unwrap().len(), 1);
+    assert_eq!(history(&path, None, 0, 10).unwrap().len(), 1);
 }
