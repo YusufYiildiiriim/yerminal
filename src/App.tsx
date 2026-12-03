@@ -5,7 +5,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { DiffVersions } from "./features/git/diffEditorModel";
-import { classifyToast, type ToastKind } from "./toastKind";
 import { joinRepoPath } from "./features/git/gitPaths";
 import type { CommitFileChange, CommitInfo } from "./features/git/gitTypes";
 import { GitGraphPanel } from "./features/git/GitGraphPanel";
@@ -33,6 +32,8 @@ import type { FolderContextMenuAction } from "./features/explorer/FolderContextM
 import { SIDEBAR_DEFAULT_PERCENT, SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, preservedSidebarPercent, sidebarLimitPercent, workspaceWidthPx } from "./features/workspace/sidebarWidth";
 import { appendTerminalToLayout, closeTerminalGroup as closeTerminalGroupState, createInitialTerminalGroups, createTerminalGroup, moveTerminalBetweenGroups, openFolderInNewTerminal, removeTerminalFromGroups, renameTerminalGroup as renameTerminalGroupState, selectTerminalGroup as selectTerminalGroupState, type TerminalGroup } from "./features/terminal/terminalWorkspaceActions";
 import { WindowTitleBar } from "./shell/WindowTitleBar";
+import { useToast } from "./shell/useToast";
+import { ToastNotice } from "./shell/ToastNotice";
 import { TerminalWorkspaceLayout } from "./features/terminal/TerminalWorkspaceLayout";
 import { buildTerminalLayout, removeTerminal, splitTerminal, swapTerminalPositions, terminalViewKey, updateSplitRatio } from "./features/terminal/terminalLayoutTree";
 import type { LayoutNode, ShellKind, TerminalSession, TerminalWorkspace } from "./features/terminal/terminalTypes";
@@ -419,7 +420,7 @@ function App() {
   const terminalNameInputRef = useRef<HTMLInputElement>(null);
   const terminalDirectoryTargetsRef = useRef(new Map<string, string>());
   const terminalDirectoryWritesRef = useRef(new Map<string, Promise<void>>());
-  const [toast, setToast] = useState<{ message: string; kind: ToastKind } | null>(null);
+  const { toast, showToast, dismissToast } = useToast();
   const [workspaceFolderRefresh, setWorkspaceFolderRefresh] = useState<{ root: string; path: string; nonce: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
@@ -439,7 +440,6 @@ function App() {
   const initializedWorkspaceIdsRef = useRef(new Set<string>());
   const floatingModeSetterRef = useRef<((mode: TerminalLayoutMode) => void) | null>(null);
   const editorModeSetterRef = useRef<((mode: EditorLayoutMode) => void) | null>(null);
-  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTerminalWorkspace = terminalWorkspaceState.workspaces.find((workspace) => workspace.id === terminalWorkspaceState.activeId) ?? terminalWorkspaceState.workspaces[0];
   const activeViewKey = terminalViewKey(activeTerminalWorkspace?.id ?? "", activeTerminalWorkspace?.activeGroupId ?? "");
   const selectedTerminalView = terminalViews[activeViewKey] ?? null;
@@ -1048,21 +1048,6 @@ function App() {
     floatingModeSetterRef.current = setMode;
   }, []);
 
-  const dismissToast = useCallback(() => {
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    toastTimeoutRef.current = null;
-    setToast(null);
-  }, []);
-
-  const showToast = useCallback((message: string) => {
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-    setToast({ message, kind: classifyToast(message) });
-    toastTimeoutRef.current = setTimeout(() => {
-      toastTimeoutRef.current = null;
-      setToast(null);
-    }, 5000);
-  }, []);
-
   const renameTerminalGroup = useCallback((workspaceId: string, groupId: string, name: string) => {
     const workspace = terminalWorkspaceState.workspaces.find((item) => item.id === workspaceId);
     if (!workspace) return;
@@ -1102,10 +1087,6 @@ function App() {
     const block = (event: MouseEvent) => event.preventDefault();
     document.addEventListener("contextmenu", block);
     return () => document.removeEventListener("contextmenu", block);
-  }, []);
-
-  useEffect(() => () => {
-    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
   }, []);
 
   useEffect(() => {
@@ -1881,7 +1862,7 @@ function App() {
       {closePrompt && <CloseAppsDialog text={closePrompt.text} onChoose={closePrompt.answer} />}
       {releaseNotesOpen && <ReleaseNotesDialog onClose={() => setReleaseNotesOpen(false)} />}
       {settingsOpen && <SettingsDialog initialSection={settingsInitialSection} settings={settings} shortcuts={HELP_SHORTCUTS} onSettingsChange={setSettings} onClose={closeSettings} />}
-      {toast && <div className={`app-toast app-toast--${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"} aria-live={toast.kind === "error" ? "assertive" : "polite"} aria-atomic="true"><span>{toast.message}</span><button aria-label="Dismiss notification" onClick={dismissToast} type="button">×</button></div>}
+      {toast && <ToastNotice toast={toast} onDismiss={dismissToast} />}
     </main>
   );
 }
