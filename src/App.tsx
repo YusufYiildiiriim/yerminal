@@ -21,18 +21,17 @@ import { QuickOpenDialog, type QuickOpenFile } from "./features/editor/QuickOpen
 import type { EditorLayoutMode } from "./features/editor/floatingEditorLayout";
 import { type TerminalDockEdge, type TerminalLayoutMode } from "./features/terminal/floatingTerminalLayout";
 import { ImperativePanelHandle, Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
-import { clampFontSize, SettingsDialog, type AppSettings, type SectionId } from "./features/settings/SettingsDialog";
-import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "./features/terminal/terminalScrollback";
-import { DEFAULT_TERMINAL_GPU_RENDERING, normalizeTerminalGpuRendering } from "./features/terminal/terminalGpuRendering";
+import { SettingsDialog, type SectionId } from "./features/settings/SettingsDialog";
+import { DEFAULT_TERMINAL_SCROLLBACK } from "./features/terminal/terminalScrollback";
+import { normalizeTerminalGpuRendering } from "./features/terminal/terminalGpuRendering";
 import { ReleaseNotesDialog } from "./features/releaseNotes/ReleaseNotesDialog";
 import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
-import { applyInterfaceSize, normalizeInterfaceSize } from "./features/settings/interfaceSize";
+import { useAppSettings } from "./features/settings/useAppSettings";
 import { WorkspaceViewLayout } from "./features/workspace/WorkspaceViewLayout";
 import { WorkspacePanel } from "./features/workspace/WorkspacePanel";
 import type { FolderContextMenuAction } from "./features/explorer/FolderContextMenu";
 import { SIDEBAR_DEFAULT_PERCENT, SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, preservedSidebarPercent, sidebarLimitPercent, workspaceWidthPx } from "./features/workspace/sidebarWidth";
 import { appendTerminalToLayout, closeTerminalGroup as closeTerminalGroupState, createInitialTerminalGroups, createTerminalGroup, moveTerminalBetweenGroups, openFolderInNewTerminal, removeTerminalFromGroups, renameTerminalGroup as renameTerminalGroupState, selectTerminalGroup as selectTerminalGroupState, type TerminalGroup } from "./features/terminal/terminalWorkspaceActions";
-import { DEFAULT_LANGUAGES, normalizeEnabledLanguages } from "./features/editor/editorLanguages";
 import { WindowTitleBar } from "./shell/WindowTitleBar";
 import { TerminalWorkspaceLayout } from "./features/terminal/TerminalWorkspaceLayout";
 import { buildTerminalLayout, removeTerminal, splitTerminal, swapTerminalPositions, terminalViewKey, updateSplitRatio } from "./features/terminal/terminalLayoutTree";
@@ -310,34 +309,6 @@ const TOOL_GROUPS: { id: ToolGroupId; label: string; toolIds: ToolId[] }[] = [
   { id: "git", label: "Git", toolIds: ["changes", "graph"] },
 ];
 
-const SETTINGS_KEY = "yerminal.app-settings.v1";
-const DEFAULT_SETTINGS: AppSettings = { theme: "obsidian", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING };
-function readAppSettings(): AppSettings {
-  try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
-    return {
-      theme: raw.theme === "nordic" || raw.theme === "foundry" ? raw.theme : "obsidian",
-      editorFontFamily: typeof raw.editorFontFamily === "string" && raw.editorFontFamily.trim() ? raw.editorFontFamily : DEFAULT_SETTINGS.editorFontFamily,
-      terminalFontFamily: typeof raw.terminalFontFamily === "string" && raw.terminalFontFamily.trim() ? raw.terminalFontFamily : DEFAULT_SETTINGS.terminalFontFamily,
-      editorFontSize: typeof raw.editorFontSize === "number" && Number.isFinite(raw.editorFontSize) ? clampFontSize(raw.editorFontSize) : DEFAULT_SETTINGS.editorFontSize,
-      terminalFontSize: typeof raw.terminalFontSize === "number" && Number.isFinite(raw.terminalFontSize) ? clampFontSize(raw.terminalFontSize) : DEFAULT_SETTINGS.terminalFontSize,
-      quickOpenScope: raw.quickOpenScope === "all" ? "all" : "active",
-      collapseOtherFolders: raw.collapseOtherFolders === true,
-      autoSave: raw.autoSave === true,
-      agentUsageEnabled: raw.agentUsageEnabled === true,
-      editorMinimap: raw.editorMinimap !== false,
-      enabledLanguages: normalizeEnabledLanguages(raw.enabledLanguages),
-      languageSetupComplete: raw.languageSetupComplete === true,
-      interfaceSize: normalizeInterfaceSize(raw.interfaceSize),
-      terminalUseDefaults: raw.terminalUseDefaults === true,
-      terminalDefaultPath: typeof raw.terminalDefaultPath === "string" ? raw.terminalDefaultPath.trim().slice(0, 500) : "",
-      terminalDefaultGroup: typeof raw.terminalDefaultGroup === "string" ? raw.terminalDefaultGroup.trim().slice(0, 80) : "",
-      terminalRestoreOnStartup: raw.terminalRestoreOnStartup !== false,
-      terminalScrollback: normalizeTerminalScrollback(raw.terminalScrollback),
-      terminalGpuRendering: normalizeTerminalGpuRendering(raw.terminalGpuRendering),
-    };
-  } catch { return DEFAULT_SETTINGS; }
-}
 function App() {
   const [activeTool, setActiveTool] = useState<ToolId>("terminal");
   const [toolPanelAutoHide, setToolPanelAutoHide] = useState(() => {
@@ -464,7 +435,7 @@ function App() {
   const [terminalUsageOpen, setTerminalUsageOpen] = useState(false);
 
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
-  const [settings, setSettings] = useState<AppSettings>(readAppSettings);
+  const [settings, setSettings] = useAppSettings();
   const initializedWorkspaceIdsRef = useRef(new Set<string>());
   const floatingModeSetterRef = useRef<((mode: TerminalLayoutMode) => void) | null>(null);
   const editorModeSetterRef = useRef<((mode: EditorLayoutMode) => void) | null>(null);
@@ -580,17 +551,6 @@ function App() {
       window.removeEventListener("blur", onWindowBlur);
     };
   }, [toolPanelAutoHide]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = settings.theme;
-    root.style.setProperty("--editor-font-family", settings.editorFontFamily);
-    root.style.setProperty("--editor-font-size", settings.editorFontSize + "px");
-    root.style.setProperty("--terminal-font-family", settings.terminalFontFamily);
-    root.style.setProperty("--terminal-font-size", settings.terminalFontSize + "px");
-    applyInterfaceSize(root, settings.interfaceSize ?? "default");
-    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* Retain settings in memory. */ }
-  }, [settings]);
 
   const openEditorFile = useCallback(async (request: EditorFileRequest, targetWorkspaceId?: string) => {
     const workspaceId = targetWorkspaceId ?? activeTerminalWorkspace?.id;
