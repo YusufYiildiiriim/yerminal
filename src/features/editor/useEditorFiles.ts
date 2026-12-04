@@ -45,7 +45,7 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
     const isDiffRequest = request.view === "diff";
     // Diff tabs reload on every open so the patch never goes stale.
     const shouldLoad = !existing || existing.status === "error" || (isDiffRequest && existing.view === "diff");
-    if (!existing) retainEditorTab(tabId);
+    if (!existing) retainEditorTab(tabId, workspaceId);
     const operationId = shouldLoad ? ++nextEditorOperationIdRef.current : null;
     if (operationId !== null) editorOperationIdsRef.current.set(operationKey, operationId);
     setEditorWorkspaces((current) => {
@@ -314,7 +314,7 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
       : tab && isEditorTabUnsaved(tab) ? `Discard unsaved changes to ${name}?` : null;
     if (prompt && !(await window.confirm(prompt))) return;
     editorOperationIdsRef.current.delete(editorOperationKey(workspaceId, tabId));
-    releaseEditorTabModel(tabId);
+    releaseEditorTabModel(tabId, workspaceId);
     setEditorWorkspaces((current) => {
       const workspace = current[workspaceId];
       if (!workspace) return current;
