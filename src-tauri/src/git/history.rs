@@ -1,18 +1,18 @@
+use std::sync::Arc;
 use git2::{BranchType, Oid, Repository};
 use super::branches::branch_labels;
 use super::repository::open_repository;
 use super::types::{CommitInfo, HistoryPage};
+use walk_cache::WalkKey;
+
+mod walk_cache;
 
 /// One page of HEAD's history, newest first. `after` starts the page just past that commit (the
 /// last commit of the previous page); `skip` then drops more commits from there.
 pub fn history(path: &str, after: Option<&str>, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
     let repo = open_repository(path)?;
-    let mut walk = repo
-        .revwalk()
-        .map_err(|error| format!("Could not open commit history: {error}"))?;
-    walk.push_head()
-        .map_err(|error| format!("Could not read repository HEAD: {error}"))?;
-    collect_history(&repo, walk, after, skip, limit)
+    let walk = head_walk(&repo, path)?;
+    collect_history(&repo, walk.iter().copied().map(Ok), after, skip, limit)
 }
 
 /// History reachable from one local or remote-tracking branch (e.g. "main", "origin/main").
@@ -27,9 +27,7 @@ pub fn branch_history(path: &str, branch: &str, after: Option<&str>, skip: usize
         .peel_to_commit()
         .map_err(|error| format!("Could not read branch {branch}: {error}"))?
         .id();
-    let mut walk = repo
-        .revwalk()
-        .map_err(|error| format!("Could not open commit history: {error}"))?;
+    let mut walk = sorted_walk(&repo)?;
     walk.push(target)
         .map_err(|error| format!("Could not read branch {branch}: {error}"))?;
     collect_history(&repo, walk, after, skip, limit)
@@ -49,9 +47,7 @@ pub fn outgoing_commits(path: &str) -> Result<Vec<CommitInfo>, String> {
     let (Some(local_target), Some(upstream_target)) = (local.get().target(), upstream.get().target()) else {
         return Ok(Vec::new());
     };
-    let mut walk = repo
-        .revwalk()
-        .map_err(|error| format!("Could not open commit history: {error}"))?;
+    let mut walk = sorted_walk(&repo)?;
     walk.push(local_target)
         .map_err(|error| format!("Could not read branch history: {error}"))?;
     walk.hide(upstream_target)
@@ -81,33 +77,74 @@ pub fn pushed_history(path: &str, skip: usize, limit: usize) -> Result<HistoryPa
     let Some(target) = target else {
         return Ok(HistoryPage { upstream, commits: Vec::new() });
     };
-    let mut walk = repo
-        .revwalk()
-        .map_err(|error| format!("Could not open commit history: {error}"))?;
+    let mut walk = sorted_walk(&repo)?;
     walk.push(target)
         .map_err(|error| format!("Could not read branch history: {error}"))?;
     let commits = collect_history(&repo, walk, None, skip, limit)?;
     Ok(HistoryPage { upstream, commits })
 }
 
-/// Walks in topological-then-time order (children before parents, so the graph stays stable).
-/// `after` is the cursor: the walk skips every commit up to and including it, without building
-/// their details. libgit2 cannot seek, so the walk still starts at the top; what the cursor fixes
-/// is paging drift, since commits added above the page no longer shift it.
+/// The sorted walk of HEAD's history, reused across pages. It is read again only when HEAD or the
+/// upstream oid differs from a cached walk for this repository.
+pub(super) fn head_walk(repo: &Repository, path: &str) -> Result<Arc<Vec<Oid>>, String> {
+    let head = repo
+        .head()
+        .map_err(|error| format!("Could not read repository HEAD: {error}"))?;
+    let head_oid = head
+        .target()
+        .ok_or_else(|| "Could not read repository HEAD: HEAD has no commit".to_owned())?;
+    let key = WalkKey {
+        path: path.to_owned(),
+        head: head_oid,
+        upstream: upstream_oid(repo),
+    };
+    if let Some(walk) = walk_cache::shared().get(&key) {
+        return Ok(walk);
+    }
+    let mut walk = sorted_walk(repo)?;
+    walk.push(head_oid)
+        .map_err(|error| format!("Could not read repository HEAD: {error}"))?;
+    let oids = walk
+        .map(|oid| oid.map_err(|error| format!("Could not read commit: {error}")))
+        .collect::<Result<Vec<Oid>, String>>()?;
+    Ok(walk_cache::shared().put(key, oids))
+}
+
+/// Target of the checked-out branch's upstream, or None when HEAD is detached or has no upstream.
+fn upstream_oid(repo: &Repository) -> Option<Oid> {
+    let head = repo.head().ok()?;
+    if !head.is_branch() {
+        return None;
+    }
+    git2::Branch::wrap(head).upstream().ok()?.get().target()
+}
+
+/// A revwalk in topological-then-time order (children before parents, so the graph stays stable).
+fn sorted_walk(repo: &Repository) -> Result<git2::Revwalk<'_>, String> {
+    let mut walk = repo
+        .revwalk()
+        .map_err(|error| format!("Could not open commit history: {error}"))?;
+    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
+        .map_err(|error| format!("Could not sort commit history: {error}"))?;
+    Ok(walk)
+}
+
+/// Builds one page from an already sorted walk. `after` is the cursor: the page skips every commit
+/// up to and including it, without building their details. Commit ids are scanned, not read, so a
+/// cursor costs one pass over ids, and a cached walk makes that pass free of revwalk work.
 fn collect_history(
     repo: &Repository,
-    mut walk: git2::Revwalk,
+    walk: impl Iterator<Item = Result<Oid, git2::Error>>,
     after: Option<&str>,
     skip: usize,
     limit: usize,
 ) -> Result<Vec<CommitInfo>, String> {
-    walk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::TIME)
-        .map_err(|error| format!("Could not sort commit history: {error}"))?;
+    let mut walk = walk.map(|oid| oid.map_err(|error| format!("Could not read commit: {error}")));
     if let Some(cursor) = after {
         let cursor = Oid::from_str(cursor).map_err(|_| "Invalid history cursor".to_owned())?;
         let mut found = false;
         for oid in walk.by_ref() {
-            if oid.map_err(|error| format!("Could not read commit: {error}"))? == cursor {
+            if oid? == cursor {
                 found = true;
                 break;
             }
@@ -119,7 +156,7 @@ fn collect_history(
     let branches = branch_labels(repo);
     let mut commits = Vec::new();
     for oid in walk.skip(skip).take(limit.clamp(1, 100)) {
-        let oid = oid.map_err(|error| format!("Could not read commit: {error}"))?;
+        let oid = oid?;
         let commit = repo
             .find_commit(oid)
             .map_err(|error| format!("Could not read commit {oid}: {error}"))?;
