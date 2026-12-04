@@ -125,10 +125,11 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
 
   const runFolderAction = async (action: "stage" | "unstage", filePaths: string[]) => {
     if (!repoPath || !repoInfo || fileAction || filePaths.length === 0) return;
-    const command = action === "stage" ? "git_stage_file" : "git_unstage_file";
+    // One batched backend call per folder or group action; the single-file row keeps its own command.
+    const command = action === "stage" ? "git_stage_paths" : "git_unstage_paths";
     setFileAction({ path: "*", action });
     try {
-      for (const filePath of filePaths) await invoke<void>(command, { path: repoPath, filePath });
+      await invoke<void>(command, { path: repoPath, filePaths });
     } catch (reason) {
       onError(String(reason));
     } finally {
