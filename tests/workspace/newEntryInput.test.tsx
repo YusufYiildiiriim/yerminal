@@ -119,6 +119,15 @@ describe("NewEntryInput", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps the field open with its text when the input itself scrolls", () => {
+    const props = renderInput();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "a-very-long-file-name-that-scrolls.md" } });
+    fireEvent.scroll(input);
+    expect(props.onCancel).not.toHaveBeenCalled();
+    expect(input).toHaveValue("a-very-long-file-name-that-scrolls.md");
+  });
+
   it("cancels when the page scrolls, like the context menu", () => {
     const props = renderInput();
     fireEvent.scroll(document.body);
