@@ -77,10 +77,8 @@ pub fn pushed_history(path: &str, skip: usize, limit: usize) -> Result<HistoryPa
     let Some(target) = target else {
         return Ok(HistoryPage { upstream, commits: Vec::new() });
     };
-    let mut walk = sorted_walk(&repo)?;
-    walk.push(target)
-        .map_err(|error| format!("Could not read branch history: {error}"))?;
-    let commits = collect_history(&repo, walk, None, skip, limit)?;
+    let walk = cached_walk(&repo, path, target, upstream_oid(&repo))?;
+    let commits = collect_history(&repo, walk.iter().copied().map(Ok), None, skip, limit)?;
     Ok(HistoryPage { upstream, commits })
 }
 
@@ -93,17 +91,23 @@ pub(super) fn head_walk(repo: &Repository, path: &str) -> Result<Arc<Vec<Oid>>, 
     let head_oid = head
         .target()
         .ok_or_else(|| "Could not read repository HEAD: HEAD has no commit".to_owned())?;
+    cached_walk(repo, path, head_oid, upstream_oid(repo))
+}
+
+/// The sorted walk from `start`, cached per repository under (`start`, `upstream`). A walk is read
+/// again only when that pair changes, so moving HEAD or the upstream starts a new walk.
+pub(super) fn cached_walk(repo: &Repository, path: &str, start: Oid, upstream: Option<Oid>) -> Result<Arc<Vec<Oid>>, String> {
     let key = WalkKey {
         path: path.to_owned(),
-        head: head_oid,
-        upstream: upstream_oid(repo),
+        head: start,
+        upstream,
     };
     if let Some(walk) = walk_cache::shared().get(&key) {
         return Ok(walk);
     }
     let mut walk = sorted_walk(repo)?;
-    walk.push(head_oid)
-        .map_err(|error| format!("Could not read repository HEAD: {error}"))?;
+    walk.push(start)
+        .map_err(|error| format!("Could not read branch history: {error}"))?;
     let oids = walk
         .map(|oid| oid.map_err(|error| format!("Could not read commit: {error}")))
         .collect::<Result<Vec<Oid>, String>>()?;
