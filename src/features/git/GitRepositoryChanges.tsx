@@ -9,7 +9,9 @@ import { HistorySection } from "./HistorySection";
 import { MergeConflicts } from "./MergeConflicts";
 import { OutgoingCommits } from "./OutgoingCommits";
 import { SyncBar } from "./SyncBar";
-import { baseName, buildChangeTree, type ChangeTreeNode } from "./changeTree";
+import { CommitBox } from "./CommitBox";
+import { VirtualRows } from "./VirtualRows";
+import { baseName, buildChangeTree, flattenTree, type FlatTreeRow } from "./changeTree";
 import type { CommitFileChange, CommitInfo } from "./gitTypes";
 import { readCollapsedRepos, repoExpansionKey, setRepoExpanded, writeCollapsedRepos } from "./repoExpansion";
 import type { StatusFailKind } from "./statusRefreshScheduler";
@@ -23,7 +25,8 @@ type DiscardTarget = { label: string; paths: string[]; single: boolean };
 export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenDiff, onOpenFile, onOpenCommitFile, onError }: { repoInfo: RepositoryInfo; refreshNonce: number; onBranchChanged: () => void; onOpenDiff: (root: string, change: FileChange, staged: boolean) => void; onOpenFile: (root: string, relativePath: string) => void; onOpenCommitFile: (root: string, commit: CommitInfo, file: CommitFileChange) => void; onError: (message: string) => void }) {
   const repoPath = repoInfo.root;
   const [changes, setChanges] = useState<FileChange[]>([]);
-  const [commitMessage, setCommitMessage] = useState("");
+  /** The commit draft lives in a ref: typing never re-renders this component or its change rows. */
+  const draftRef = useRef("");
   const [fileAction, setFileAction] = useState<{ path: string; action: string } | null>(null);
   const [discardTarget, setDiscardTarget] = useState<DiscardTarget | null>(null);
   const [isCommitting, setIsCommitting] = useState(false);
@@ -163,24 +166,27 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
     return next;
   });
 
-  const commitStaged = async () => {
-    if (!repoPath || !repoInfo || stagedChanges.length === 0 || !commitMessage.trim() || isCommitting) return;
+  /** Commits the staged changes; resolves true when the commit was made, so the box can clear its message. */
+  const commitStaged = async (message: string): Promise<boolean> => {
+    if (!repoPath || !repoInfo || stagedChanges.length === 0 || !message.trim() || isCommitting) return false;
     setIsCommitting(true);
     try {
-      const commitId = await invoke<string>("git_commit_staged", { path: repoPath, message: commitMessage });
-      setCommitMessage("");
+      const commitId = await invoke<string>("git_commit_staged", { path: repoPath, message });
+      draftRef.current = "";
       forceDependentsRef.current = true;
       await refresh();
       onError(`Created commit ${commitId.slice(0, 7)}`);
+      return true;
     } catch (reason) {
       onError(String(reason));
+      return false;
     } finally {
       setIsCommitting(false);
     }
   };
 
   useEffect(() => { void refresh(); }, [refresh, refreshNonce]);
-  useEffect(() => { setCommitMessage(""); setDiscardTarget(null); }, [repoPath]);
+  useEffect(() => { draftRef.current = ""; setDiscardTarget(null); }, [repoPath]);
 
   const renderChangeRow = (change: FileChange, staged: boolean, depth = -1) => <div className="change-row" key={`${staged ? "staged" : "unstaged"}:${change.path}`}>
     <button className="change-main-row" onClick={() => onOpenDiff(repoInfo.root, change, staged)} type="button" title={change.path} style={depth >= 0 ? { paddingLeft: 13 + depth * 12 } : undefined}>
@@ -197,27 +203,34 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
     </div>
   </div>;
 
-  const renderTree = (nodes: ChangeTreeNode<FileChange>[], staged: boolean, depth: number): React.ReactNode => nodes.map((node) => {
-    if (node.kind === "file") return renderChangeRow(node.change, staged, depth);
+  const renderDirRow = (node: Extract<FlatTreeRow<FileChange>, { kind: "dir" }>["node"], staged: boolean, depth: number) => {
     const key = `${staged ? "s" : "u"}:${node.path}`;
     const open = !collapsedDirs.has(key);
     const verb = staged ? "Unstage" : "Stage";
-    return <div className="change-dir" key={key}>
-      <div className="change-dir-row" style={{ paddingLeft: 8 + depth * 12 }}>
-        <button className="change-dir-toggle" type="button" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} folder ${node.path}`} title={node.path} onClick={() => toggleDir(key)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
-          <span className="change-dir-name">{node.name}</span>
-          <span className="change-dir-count">{node.files.length}</span>
-        </button>
-        <div className="change-dir-actions">
-          <button className={`change-action ${staged ? "unstage" : "stage"}`} type="button" aria-label={`${verb} all changes in ${node.path}`} title={`${verb} all changes in this folder`} disabled={Boolean(fileAction)} onClick={() => void runFolderAction(staged ? "unstage" : "stage", node.files.map((file) => file.path))}><span aria-hidden="true">{staged ? "−" : "+"}</span></button>
-          {!staged && <button className="change-action discard" type="button" aria-label={`Discard all changes in ${node.path}`} title="Discard all changes in this folder" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: node.path, paths: node.files.map((file) => file.path), single: false })}><span aria-hidden="true">↶</span></button>}
-        </div>
+    return <div className="change-dir-row" style={{ paddingLeft: 8 + depth * 12 }}>
+      <button className="change-dir-toggle" type="button" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} folder ${node.path}`} title={node.path} onClick={() => toggleDir(key)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+        <span className="change-dir-name">{node.name}</span>
+        <span className="change-dir-count">{node.files.length}</span>
+      </button>
+      <div className="change-dir-actions">
+        <button className={`change-action ${staged ? "unstage" : "stage"}`} type="button" aria-label={`${verb} all changes in ${node.path}`} title={`${verb} all changes in this folder`} disabled={Boolean(fileAction)} onClick={() => void runFolderAction(staged ? "unstage" : "stage", node.files.map((file) => file.path))}><span aria-hidden="true">{staged ? "−" : "+"}</span></button>
+        {!staged && <button className="change-action discard" type="button" aria-label={`Discard all changes in ${node.path}`} title="Discard all changes in this folder" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: node.path, paths: node.files.map((file) => file.path), single: false })}><span aria-hidden="true">↶</span></button>}
       </div>
-      {open && renderTree(node.children, staged, depth + 1)}
     </div>;
-  });
-  const renderChangeGroup = (items: FileChange[], staged: boolean) => changeView === "tree" ? renderTree(buildChangeTree(items), staged, 0) : items.map((change) => renderChangeRow(change, staged));
+  };
+  /** The rows a change group shows, in display order: a flat list, or the folder tree with collapsed folders folded. */
+  const groupRows = (items: FileChange[], staged: boolean): FlatTreeRow<FileChange>[] => changeView === "tree"
+    ? flattenTree(buildChangeTree(items), (node) => !collapsedDirs.has(`${staged ? "s" : "u"}:${node.path}`))
+    : items.map((change) => ({ kind: "file", depth: -1, change }));
+  const renderChangeGroup = (items: FileChange[], staged: boolean) => {
+    const rows = groupRows(items, staged);
+    const keyOf = (row: FlatTreeRow<FileChange>) => row.kind === "dir" ? `dir:${staged ? "s" : "u"}:${row.node.path}` : `file:${staged ? "s" : "u"}:${row.change.path}`;
+    return <VirtualRows count={rows.length} rowKey={(index) => keyOf(rows[index])} renderRow={(index) => {
+      const row = rows[index];
+      return row.kind === "dir" ? renderDirRow(row.node, staged, row.depth) : renderChangeRow(row.change, staged, row.depth);
+    }} />;
+  };
 
   const repoName = repoInfo.root.split(/[\\/]/).filter(Boolean).pop() ?? repoInfo.root;
   const toggleExpanded = () => {
@@ -244,10 +257,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
         <span>Could not read changes</span>
         <button type="button" onClick={() => void refresh()}>Try again</button>
       </div>}
-      {statusLoaded && stagedChanges.length > 0 && <section className="git-commit-box" aria-label="Commit staged changes">
-        <textarea aria-label="Commit message" placeholder="Message (required)" rows={2} maxLength={65536} value={commitMessage} onChange={(event) => setCommitMessage(event.currentTarget.value)} />
-        <button className="git-commit-button" onClick={() => void commitStaged()} disabled={isCommitting || Boolean(fileAction) || stagedChanges.length === 0 || !commitMessage.trim()} type="button"><span aria-hidden="true">✓</span><span className="git-commit-label">{isCommitting ? "Committing…" : "Commit staged"}</span><small>{stagedChanges.length}</small></button>
-      </section>}
+      {statusLoaded && stagedChanges.length > 0 && <CommitBox key={repoPath} draft={draftRef.current} stagedCount={stagedChanges.length} busy={isCommitting || Boolean(fileAction)} committing={isCommitting} onDraftChange={(message) => { draftRef.current = message; }} onCommit={commitStaged} />}
       {statusLoaded && stagedChanges.length === 0 && changes.length > 0 && <div className="git-commit-min">Stage a change to commit</div>}
       {statusLoaded && <MergeConflicts repoPath={repoPath} merging={current.state === "merge in progress"} conflicts={conflictedPaths} onChanged={onBranchChanged} onError={onError} onOpenFile={(relativePath) => onOpenFile(repoInfo.root, relativePath)} />}
       <div className="git-cards">
