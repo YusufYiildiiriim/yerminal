@@ -251,3 +251,14 @@ fn walk_cache_keeps_only_the_most_recently_used_walks() {
     assert!(cache.get(&key(3)).is_some());
     assert_eq!(cache.len(), 2);
 }
+
+#[test]
+fn upstream_walk_is_cached_per_upstream_tip() {
+    let (dir, path) = merged_fixture();
+    let repo = Repository::open(dir.path()).expect("open repository");
+    let tip = repo.head().expect("head").target().expect("head oid");
+    let first = cached_walk(&repo, &path, tip, Some(tip)).expect("upstream walk");
+    let again = cached_walk(&repo, &path, tip, Some(tip)).expect("upstream walk again");
+    assert!(Arc::ptr_eq(&first, &again), "same upstream reuses the walk");
+    assert_eq!(ids(&pushed_history(&path, 0, 4).expect("pushed page").commits), ids(&history(&path, None, 0, 4).expect("head page")), "pushed page reads the same walk");
+}
