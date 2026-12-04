@@ -6,7 +6,7 @@ import type { AppSettings } from "../settings/SettingsDialog";
 import type { ToolId } from "../workspace/toolDefinitions";
 import type { TerminalWorkspace } from "../terminal/terminalTypes";
 import type { EditorFileTab } from "./CodeWorkspace";
-import { releaseEditorTabModel } from "./editorModelStore";
+import { releaseEditorTabModel, retainEditorTab } from "./editorModelStore";
 import { detectEditorLanguage } from "./editorLanguages";
 import { syncOpenTypeScriptTabs } from "./monacoRuntime";
 import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey, isEditorTabUnsaved, normalizeEditorNewlines, preserveEditorLineEndings, withoutEditorTabs, type EditorWorkspaceState } from "./editorWorkspaceState";
@@ -45,6 +45,7 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
     const isDiffRequest = request.view === "diff";
     // Diff tabs reload on every open so the patch never goes stale.
     const shouldLoad = !existing || existing.status === "error" || (isDiffRequest && existing.view === "diff");
+    if (!existing) retainEditorTab(tabId);
     const operationId = shouldLoad ? ++nextEditorOperationIdRef.current : null;
     if (operationId !== null) editorOperationIdsRef.current.set(operationKey, operationId);
     setEditorWorkspaces((current) => {

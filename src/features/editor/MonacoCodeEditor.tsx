@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor/editor";
 import type { EditorLanguageId } from "./editorLanguages";
 import { loadMonaco, type MonacoRuntime } from "./monacoRuntime";
-import { acquireEditorTabModel, getEditorTabViewState, setEditorTabViewState } from "./editorModelStore";
+import { acquireEditorTabModel, discardEditorTabModel, getEditorTabViewState, setEditorTabViewState } from "./editorModelStore";
 import type { ThemeId } from "../settings/SettingsDialog";
 import { applyYerminalTheme } from "./monacoTheme";
 import "./monaco-editor.css";
@@ -14,7 +14,6 @@ export type MonacoCodeEditorProps = {
 };
 type MountedEditor = { runtime: MonacoRuntime; model: editor.ITextModel; editor: editor.IStandaloneCodeEditor };
 let nextModelId = 0;
-// The model belongs to the tab (see editorModelStore); this component only attaches an editor to it.
 
 export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -36,7 +35,10 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
       const model = acquireEditorTabModel(current.id, () => monaco.editor.createModel(current.value, "plaintext", monaco.Uri.parse(`inmemory://yerminal/${++nextModelId}/${encodeURIComponent(current.name)}`)));
       if (model.getValue() !== current.value) model.setValue(current.value);
       model.updateOptions({ tabSize: 4, insertSpaces: true });
-      const instance = monaco.editor.create(host.current, { model, automaticLayout: true, readOnly: current.readOnly, ariaLabel: (current.readOnly ? "Contents of " : "Edit ") + current.name, fontFamily: current.fontFamily, fontSize: current.fontSize, minimap: { enabled: current.minimap !== false }, scrollBeyondLastLine: false, wordBasedSuggestions: "currentDocument", padding: { top: 12 }, theme: "vs-dark" });
+      let instance: editor.IStandaloneCodeEditor;
+      try {
+        instance = monaco.editor.create(host.current, { model, automaticLayout: true, readOnly: current.readOnly, ariaLabel: (current.readOnly ? "Contents of " : "Edit ") + current.name, fontFamily: current.fontFamily, fontSize: current.fontSize, minimap: { enabled: current.minimap !== false }, scrollBeyondLastLine: false, wordBasedSuggestions: "currentDocument", padding: { top: 12 }, theme: "vs-dark" });
+      } catch (reason) { discardEditorTabModel(current.id); throw reason; }
       const savedViewState = getEditorTabViewState(current.id);
       if (savedViewState) instance.restoreViewState(savedViewState);
       const changes = instance.onDidChangeModelContent(() => {
