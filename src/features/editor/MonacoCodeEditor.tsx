@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor/editor";
 import type { EditorLanguageId } from "./editorLanguages";
 import { loadMonaco, type MonacoRuntime } from "./monacoRuntime";
+import { acquireEditorTabModel, getEditorTabViewState, setEditorTabViewState } from "./editorModelStore";
 import type { ThemeId } from "../settings/SettingsDialog";
 import { applyYerminalTheme } from "./monacoTheme";
 import "./monaco-editor.css";
@@ -13,6 +14,7 @@ export type MonacoCodeEditorProps = {
 };
 type MountedEditor = { runtime: MonacoRuntime; model: editor.ITextModel; editor: editor.IStandaloneCodeEditor };
 let nextModelId = 0;
+// The model belongs to the tab (see editorModelStore); this component only attaches an editor to it.
 
 export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -31,17 +33,21 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
       if (closed || !host.current) return;
       const current = latest.current;
       const { monaco } = runtime;
-      const model = monaco.editor.createModel(current.value, "plaintext", monaco.Uri.parse(`inmemory://yerminal/${++nextModelId}/${encodeURIComponent(current.name)}`));
+      const model = acquireEditorTabModel(current.id, () => monaco.editor.createModel(current.value, "plaintext", monaco.Uri.parse(`inmemory://yerminal/${++nextModelId}/${encodeURIComponent(current.name)}`)));
+      if (model.getValue() !== current.value) model.setValue(current.value);
       model.updateOptions({ tabSize: 4, insertSpaces: true });
-      let instance: editor.IStandaloneCodeEditor;
-      try {
-        instance = monaco.editor.create(host.current, { model, automaticLayout: true, readOnly: current.readOnly, ariaLabel: (current.readOnly ? "Contents of " : "Edit ") + current.name, fontFamily: current.fontFamily, fontSize: current.fontSize, minimap: { enabled: current.minimap !== false }, scrollBeyondLastLine: false, wordBasedSuggestions: "currentDocument", padding: { top: 12 }, theme: "vs-dark" });
-      } catch (reason) { model.dispose(); throw reason; }
+      const instance = monaco.editor.create(host.current, { model, automaticLayout: true, readOnly: current.readOnly, ariaLabel: (current.readOnly ? "Contents of " : "Edit ") + current.name, fontFamily: current.fontFamily, fontSize: current.fontSize, minimap: { enabled: current.minimap !== false }, scrollBeyondLastLine: false, wordBasedSuggestions: "currentDocument", padding: { top: 12 }, theme: "vs-dark" });
+      const savedViewState = getEditorTabViewState(current.id);
+      if (savedViewState) instance.restoreViewState(savedViewState);
       const changes = instance.onDidChangeModelContent(() => {
         if (!applying.current && !latest.current.readOnly) latest.current.onChange(model.getValue());
       });
       instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { if (!latest.current.readOnly) latest.current.onSave(); });
-      dispose = () => { changes.dispose(); instance.dispose(); model.dispose(); };
+      // Teardown keeps the model alive for the next switch; the model is released only when its tab closes.
+      dispose = () => {
+        try { setEditorTabViewState(current.id, instance.saveViewState()); } catch { /* model already released with its tab */ }
+        changes.dispose(); instance.dispose();
+      };
       setMounted({ runtime, model, editor: instance });
     }).catch(() => { if (!closed) setError("Could not load the editor. Your file content is preserved."); });
     return () => { closed = true; dispose?.(); };

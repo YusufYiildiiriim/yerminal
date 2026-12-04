@@ -6,6 +6,7 @@ import type { AppSettings } from "../settings/SettingsDialog";
 import type { ToolId } from "../workspace/toolDefinitions";
 import type { TerminalWorkspace } from "../terminal/terminalTypes";
 import type { EditorFileTab } from "./CodeWorkspace";
+import { releaseEditorTabModel } from "./editorModelStore";
 import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey, isEditorTabUnsaved, normalizeEditorNewlines, preserveEditorLineEndings, withoutEditorTabs, type EditorWorkspaceState } from "./editorWorkspaceState";
 
 const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
@@ -296,6 +297,7 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
       : tab && isEditorTabUnsaved(tab) ? `Discard unsaved changes to ${name}?` : null;
     if (prompt && !(await window.confirm(prompt))) return;
     editorOperationIdsRef.current.delete(editorOperationKey(workspaceId, tabId));
+    releaseEditorTabModel(tabId);
     setEditorWorkspaces((current) => {
       const workspace = current[workspaceId];
       if (!workspace) return current;
