@@ -1,4 +1,5 @@
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
+import { disposeAllEditorTabModelsForTests } from "../src/features/editor/editorModelStore";
 import "@testing-library/jest-dom/vitest";
 
 export function createTauriMocks() {
@@ -12,6 +13,8 @@ export function createTauriMocks() {
     onFocusChanged: vi.fn(async () => () => {}),
   };
 }
+
+afterEach(() => disposeAllEditorTabModelsForTests());
 
 Object.defineProperty(globalThis, "ResizeObserver", {
   configurable: true,

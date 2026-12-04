@@ -1,4 +1,5 @@
 import type { EditorFileTab, EditorGroupState } from "./CodeWorkspace";
+import { isEditorTabModelDirty } from "./editorModelStore";
 
 export type EditorWorkspaceState = { tabs: EditorFileTab[]; groups: EditorGroupState[]; activeGroupId: string };
 export const DEFAULT_EDITOR_GROUP_ID = "editor-group-default";
@@ -34,7 +35,10 @@ export function normalizeEditorNewlines(content: string | null): string {
   return (content ?? "").replace(/\r\n/g, "\n");
 }
 
+/** Live answer: a tab with a Monaco model is dirty by the model's version, so guards see edits not yet rendered. */
 export function isEditorTabUnsaved(tab: EditorFileTab): boolean {
+  const modelDirty = isEditorTabModelDirty(tab.id);
+  if (modelDirty !== null) return modelDirty;
   return tab.content !== null && normalizeEditorNewlines(tab.content) !== normalizeEditorNewlines(tab.savedContent);
 }
 

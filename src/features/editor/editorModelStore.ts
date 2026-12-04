@@ -106,3 +106,9 @@ export function discardEditorTabModel(tabId: string): void {
   tabModels.delete(tabId);
   entry.model.dispose();
 }
+
+/** Disposes every model and forgets every owner. Test isolation only: the app releases each model when its tab closes. */
+export function disposeAllEditorTabModelsForTests(): void {
+  for (const tabId of [...tabModels.keys()]) discardEditorTabModel(tabId);
+  tabOwners.clear();
+}

@@ -720,7 +720,10 @@ describe("Window close guard", () => {
 
     await user.clear(editor);
     await user.type(editor, "disk baseline");
-    expect(dispatchBeforeUnload().defaultPrevented).toBe(false);
+    // Dirty follows the editor's edit history, as in Monaco: retyping the saved text stays unsaved until a save.
+    expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
+    await user.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(dispatchBeforeUnload().defaultPrevented).toBe(false));
   });
 });
 
