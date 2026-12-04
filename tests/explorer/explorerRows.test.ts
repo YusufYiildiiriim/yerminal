@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { flattenExplorerRows, type WorkspaceEntry } from "../../src/features/explorer/workspaceTree";
 
-const root = "C:\repo";
-const src = `${root}\src`;
+const root = "C:/repo";
+const src = `${root}/src`;
 const file = (path: string, name: string): WorkspaceEntry => ({ name, path, isDir: false, size: 1, extension: "ts" });
 const dir = (path: string, name: string): WorkspaceEntry => ({ name, path, isDir: true, size: null, extension: null });
 
@@ -20,11 +20,11 @@ function state(overrides: Partial<Parameters<typeof flattenExplorerRows>[1]> = {
 describe("flattenExplorerRows", () => {
   it("lists root children at depth 1 and nests expanded folders with their messages", () => {
     const rows = flattenExplorerRows(root, state({
-      entriesByPath: { [root]: [dir(src, "src"), file(`${root}\a.ts`, "a.ts")], [src]: [file(`${src}\b.ts`, "b.ts")] },
+      entriesByPath: { [root]: [dir(src, "src"), file(`${root}/a.ts`, "a.ts")], [src]: [file(`${src}/b.ts`, "b.ts")] },
       expandedPaths: { [src]: true },
     }));
     expect(rows.map((row) => (row.kind === "entry" ? row.entry.name : row.tone))).toEqual(["src", "b.ts", "a.ts"]);
-    expect(rows.map((row) => (row.kind === "entry" ? row.depth : row.depth))).toEqual([1, 2, 1]);
+    expect(rows.map((row) => row.depth)).toEqual([1, 2, 1]);
   });
 
   it("puts a loading row before a folder's children, and an error row with its message", () => {

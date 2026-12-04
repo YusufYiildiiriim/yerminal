@@ -120,3 +120,52 @@ describe("Explorer tree row height", () => {
     expect(TREE_ROW_HEIGHT).toBe(height);
   });
 });
+
+/** jsdom has no layout: give the scroller a viewport and a scrollTop, and place the list inside it so measurement works. */
+function stubScroller(container: HTMLElement) {
+  const scroller = container.querySelector<HTMLElement>(".workspace-explorer-tree")!;
+  let scrollTop = 0;
+  Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => scrollTop, set: (value: number) => { scrollTop = value; } });
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 270 });
+  const rect = (top: number) => ({ top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  scroller.getBoundingClientRect = () => rect(0);
+  // The list keeps its place in the content: its client top moves opposite to the scroll.
+  container.querySelector<HTMLElement>(".workspace-tree-children")!.getBoundingClientRect = () => rect(-scroller.scrollTop);
+  return scroller;
+}
+
+function scrollTo(scroller: HTMLElement, top: number) {
+  scroller.scrollTop = top;
+  fireEvent.scroll(scroller);
+}
+
+describe("Explorer tree focus while windowed", () => {
+  it("keeps focus on a row that scrolls out of the window", async () => {
+    const { container } = await openExplorerWithBigFolder();
+    const scroller = stubScroller(container);
+    // file-0500 is row 502 (README, big, then the children): bring it into view, focus it, then scroll far away.
+    scrollTo(scroller, 13000);
+    const row = await screen.findByRole("button", { name: /file-0500\.ts/ });
+    row.focus();
+    expect(document.activeElement).toBe(row);
+
+    scrollTo(scroller, 1500 * 26);
+
+    expect(container.querySelectorAll(".workspace-tree-children")[0]).toHaveAttribute("data-windowed", "true");
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("keeps focus on the folder toggle when expanding a folder past the window threshold", async () => {
+    const user = userEvent.setup();
+    const { container } = await openExplorerWithBigFolder();
+    await user.click(within(container).getByRole("button", { name: "Collapse big" }));
+    const toggle = await within(container).findByRole("button", { name: "Expand big" });
+    toggle.focus();
+
+    await user.keyboard("{Enter}");
+
+    expect(await within(container).findByRole("button", { name: "Collapse big" })).toBe(toggle);
+    expect(container.querySelector(".workspace-tree-children")).toHaveAttribute("data-windowed", "true");
+    expect(document.activeElement).toBe(toggle);
+  });
+});
