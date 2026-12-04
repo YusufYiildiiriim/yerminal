@@ -57,10 +57,15 @@ export function NewEntryInput({ kind, parentLabel, x, y, existingNames, onSubmit
       onCancel();
     };
     window.addEventListener("mousedown", onPointerDown, true);
-    window.addEventListener("scroll", onCancel, true);
+    // Page or tree scrolls cancel; the field's own input scrolling sideways while typing must not.
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && boxRef.current?.contains(event.target)) return;
+      onCancel();
+    };
+    window.addEventListener("scroll", onScroll, true);
     return () => {
       window.removeEventListener("mousedown", onPointerDown, true);
-      window.removeEventListener("scroll", onCancel, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [onCancel]);
 
