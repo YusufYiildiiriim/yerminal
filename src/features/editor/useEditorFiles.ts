@@ -7,6 +7,8 @@ import type { ToolId } from "../workspace/toolDefinitions";
 import type { TerminalWorkspace } from "../terminal/terminalTypes";
 import type { EditorFileTab } from "./CodeWorkspace";
 import { releaseEditorTabModel } from "./editorModelStore";
+import { detectEditorLanguage } from "./editorLanguages";
+import { syncOpenTypeScriptTabs } from "./monacoRuntime";
 import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey, isEditorTabUnsaved, normalizeEditorNewlines, preserveEditorLineEndings, withoutEditorTabs, type EditorWorkspaceState } from "./editorWorkspaceState";
 
 const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
@@ -264,6 +266,18 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
       timers.set(key, entry);
     }
   }, [editorWorkspaces, settings.autoSave]);
+  useEffect(() => {
+    // Diff tabs and non-TS tabs never need the TypeScript worker.
+    const openTypeScriptTabs = new Set<string>();
+    for (const workspace of Object.values(editorWorkspaces)) {
+      for (const tab of workspace.tabs) {
+        if (tab.view === "diff" || tab.sourceCommitId) continue;
+        const language = detectEditorLanguage(tab.path).id;
+        if (language === "typescript" || language === "javascript") openTypeScriptTabs.add(tab.id);
+      }
+    }
+    syncOpenTypeScriptTabs(openTypeScriptTabs);
+  }, [editorWorkspaces]);
   useEffect(() => () => {
     for (const entry of autoSaveTimersRef.current.values()) if (entry.timer) clearTimeout(entry.timer);
     autoSaveTimersRef.current.clear();

@@ -70,17 +70,12 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   useEffect(() => {
     if (!mounted) return;
     let current = true;
-    let releaseService: (() => void) | undefined;
     const { languages, monaco } = mounted.runtime;
     languages.setEnabled(props.enabledLanguages);
     monaco.editor.setModelLanguage(mounted.model, "plaintext");
     setLanguageError(false);
-    void languages.ensure(props.path).then((language) => {
-      if (!current) return;
-      monaco.editor.setModelLanguage(mounted.model, language);
-      releaseService = languages.attach(language);
-    }).catch(() => { if (current) setLanguageError(true); });
-    return () => { current = false; releaseService?.(); };
+    void languages.ensure(props.path).then((language) => { if (current) monaco.editor.setModelLanguage(mounted.model, language); }).catch(() => { if (current) setLanguageError(true); });
+    return () => { current = false; };
   }, [mounted, props.path, props.enabledLanguages]);
 
   return <div className="monaco-code-editor-shell">
