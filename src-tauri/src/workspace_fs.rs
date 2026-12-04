@@ -928,6 +928,38 @@ mod tests {
         }
     }
 
+    fn dir_entry_named(dir: &Path, name: &str) -> fs::DirEntry {
+        fs::read_dir(dir)
+            .expect("read fixture directory")
+            .map(|item| item.expect("read fixture entry"))
+            .find(|item| item.file_name() == std::ffi::OsStr::new(name))
+            .expect("fixture entry exists")
+    }
+
+    #[test]
+    fn child_entry_path_keeps_plain_entries_without_canonicalizing_them() {
+        let (dir, _root) = temp_root();
+        add_file(dir.path(), "inside.txt", "inside");
+        let root = dir.path().canonicalize().expect("canonical fixture root");
+        let plain = dir_entry_named(&root, "inside.txt");
+        assert_eq!(child_entry_path(&root, &plain), Some(plain.path()));
+    }
+
+    #[test]
+    fn child_entry_path_drops_links_that_escape_the_root() {
+        let (dir, _root) = temp_root();
+        let root = dir.path().canonicalize().expect("canonical fixture root");
+        let outside = tempfile::tempdir().expect("create outside temp directory");
+        add_file(outside.path(), "vault/secret.txt", "sneaky");
+        let dir_link = root.join("vault-link");
+        if !try_symlink(&outside.path().join("vault"), &dir_link, true) {
+            eprintln!("skipping: links are not permitted in this environment");
+            return;
+        }
+        let link = dir_entry_named(&root, "vault-link");
+        assert_eq!(child_entry_path(&root, &link), None);
+    }
+
     #[test]
     fn write_text_file_only_creates_empty_files_with_valid_names_and_parents() {
         let (dir, root) = temp_root();
