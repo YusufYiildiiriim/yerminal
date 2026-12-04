@@ -188,6 +188,8 @@ const SEARCH_CANCEL_STRIDE: usize = 4_096;
 const INDEX_MAX_PENDING: usize = 512;
 /// Safety net for roots that are not watched: a stale index is rebuilt after this.
 const INDEX_MAX_AGE: Duration = Duration::from_secs(60);
+/// Number of workspace roots kept in memory; the least recently used one is dropped.
+const MAX_INDEXED_ROOTS: usize = 4;
 const SUPERSEDED_MESSAGE: &str = "Workspace search was superseded";
 
 struct IndexedFile {
@@ -216,11 +218,14 @@ struct IndexHandle {
     root: PathBuf,
     root_key: String,
     latest_search: AtomicU64,
+    last_used: AtomicU64,
+    full_builds: AtomicU64,
     pending: Mutex<PendingChanges>,
     state: Mutex<RootIndex>,
 }
 
 static ROOT_INDEXES: OnceLock<Mutex<HashMap<String, Arc<IndexHandle>>>> = OnceLock::new();
+static LRU_CLOCK: AtomicU64 = AtomicU64::new(1);
 
 /// Case-insensitive, separator-normalized key used to match watcher paths against
 /// indexed roots. Strips the verbatim `\\?\` prefix that canonicalization adds.
@@ -247,16 +252,39 @@ fn index_handle(root: &str) -> Result<Arc<IndexHandle>, String> {
     let mut indexes = indexes
         .lock()
         .map_err(|_| "Workspace index is unavailable".to_owned())?;
+    if !indexes.contains_key(&key) && indexes.len() >= MAX_INDEXED_ROOTS {
+        // Dropping a root only costs one rebuild if it is searched again.
+        let oldest = indexes
+            .iter()
+            .min_by_key(|(_, handle)| handle.last_used.load(Ordering::SeqCst))
+            .map(|(key, _)| key.clone());
+        if let Some(oldest) = oldest {
+            indexes.remove(&oldest);
+        }
+    }
     let handle = indexes.entry(key.clone()).or_insert_with(|| {
         Arc::new(IndexHandle {
             root: canonical,
             root_key: key,
             latest_search: AtomicU64::new(0),
+            last_used: AtomicU64::new(0),
+            full_builds: AtomicU64::new(0),
             pending: Mutex::new(PendingChanges::default()),
             state: Mutex::new(RootIndex::default()),
         })
     });
+    handle
+        .last_used
+        .store(LRU_CLOCK.fetch_add(1, Ordering::SeqCst), Ordering::SeqCst);
     Ok(Arc::clone(handle))
+}
+
+#[cfg(test)]
+fn indexed_root_count() -> usize {
+    ROOT_INDEXES
+        .get()
+        .and_then(|indexes| indexes.lock().ok().map(|indexes| indexes.len()))
+        .unwrap_or(0)
 }
 
 /// Starts a search for `root` and returns its ticket. Starting a newer search on the
@@ -291,6 +319,24 @@ pub fn record_changed_paths(paths: &[String]) {
                 }
             }
         }
+    }
+}
+
+/// Puts changes that were not applied back in the queue, so the index stays consistent
+/// without a rebuild.
+fn restore_changes(handle: &IndexHandle, changes: PendingChanges) {
+    let Ok(mut pending) = handle.pending.lock() else {
+        return;
+    };
+    if changes.rebuild {
+        pending.rebuild = true;
+    }
+    let mut restored = changes.paths;
+    restored.append(&mut pending.paths);
+    pending.paths = restored;
+    if pending.paths.len() > INDEX_MAX_PENDING {
+        pending.paths.clear();
+        pending.rebuild = true;
     }
 }
 
@@ -379,30 +425,37 @@ fn collect_files(
 }
 
 /// Applies changed paths to the index: drops everything under each changed path,
-/// then re-adds what exists on disk. Returns false when superseded.
+/// then re-adds what exists on disk. A path is resolved first, so anything reached
+/// through a link that leaves the root is ignored. On supersession returns the index
+/// of the first path that was not applied; re-applying a path is idempotent.
 fn apply_changes(
     root: &Path,
     root_key: &str,
     files: &mut Vec<IndexedFile>,
     changed: &[String],
     superseded: &dyn Fn() -> bool,
-) -> bool {
-    for raw in changed {
+) -> Result<(), usize> {
+    for (index, raw) in changed.iter().enumerate() {
         if superseded() {
-            return false;
+            return Err(index);
         }
         let key = path_key(raw);
         if !key_is_within(&key, root_key) {
             continue;
         }
         files.retain(|file| !key_is_within(&file.key, &key));
-        let path = PathBuf::from(raw);
+        let Ok(path) = fs::canonicalize(raw) else {
+            continue;
+        };
+        if !is_within_root(root, &path) {
+            continue;
+        }
         let Ok(metadata) = fs::metadata(&path) else {
             continue;
         };
         if metadata.is_dir() {
             if !is_ignored_relative(root, &path) && !collect_files(root, &path, files, superseded) {
-                return false;
+                return Err(index);
             }
         } else if metadata.is_file()
             && !path
@@ -416,7 +469,7 @@ fn apply_changes(
             files.push(indexed_file(root, path, name, metadata.len()));
         }
     }
-    true
+    Ok(())
 }
 
 pub fn search_files(
@@ -443,13 +496,6 @@ pub fn search_with_ticket(
     }
     let limit = requested_limit.clamp(1, SEARCH_MAX_RESULTS);
     let superseded = || handle.latest_search.load(Ordering::SeqCst) != ticket;
-    let superseded_error = || {
-        // Work was half-applied: force a full rebuild on the next search.
-        if let Ok(mut pending) = handle.pending.lock() {
-            pending.rebuild = true;
-        }
-        SUPERSEDED_MESSAGE.to_owned()
-    };
 
     let mut state = handle
         .state
@@ -468,22 +514,36 @@ pub fn search_with_ticket(
     if stale || changes.rebuild {
         let mut files = Vec::new();
         if !collect_files(&handle.root, &handle.root, &mut files, &superseded) {
-            state.built_at = None;
-            return Err(superseded_error());
+            restore_changes(&handle, changes);
+            return Err(SUPERSEDED_MESSAGE.to_owned());
         }
+        handle.full_builds.fetch_add(1, Ordering::SeqCst);
         state.files = files;
         state.built_at = Some(Instant::now());
-    } else if !changes.paths.is_empty()
-        && !apply_changes(&handle.root, &handle.root_key, &mut state.files, &changes.paths, &superseded)
-    {
-        state.built_at = None;
-        return Err(superseded_error());
+    } else if !changes.paths.is_empty() {
+        if let Err(next) = apply_changes(
+            &handle.root,
+            &handle.root_key,
+            &mut state.files,
+            &changes.paths,
+            &superseded,
+        ) {
+            let rest = changes.paths[next..].to_vec();
+            restore_changes(
+                &handle,
+                PendingChanges {
+                    paths: rest,
+                    rebuild: false,
+                },
+            );
+            return Err(SUPERSEDED_MESSAGE.to_owned());
+        }
     }
 
     let mut matches: Vec<(u8, &IndexedFile)> = Vec::new();
     for (index, file) in state.files.iter().enumerate() {
         if index % SEARCH_CANCEL_STRIDE == 0 && superseded() {
-            return Err(superseded_error());
+            return Err(SUPERSEDED_MESSAGE.to_owned());
         }
         let score = if file.name_lower == query {
             0
@@ -1241,6 +1301,8 @@ mod tests {
                 .collect()
         };
         assert_eq!(names("a.txt"), vec!["a.txt".to_owned()]);
+        let builds = || index_handle(&root).expect("index handle").full_builds.load(Ordering::SeqCst);
+        assert_eq!(builds(), 1, "first search should build the index once");
 
         add_file(&base, "b.txt", "b");
         fs::remove_file(base.join("a.txt")).expect("remove fixture file");
@@ -1251,6 +1313,43 @@ mod tests {
 
         assert_eq!(names("b.txt"), vec!["b.txt".to_owned()]);
         assert!(names("a.txt").is_empty(), "removed file is still indexed");
+        assert_eq!(builds(), 1, "change batches must be applied incrementally, not by rebuilding");
+    }
+
+    #[test]
+    fn a_superseded_search_keeps_the_index_and_its_pending_changes() {
+        let (dir, _root) = temp_root();
+        add_file(dir.path(), "a.txt", "a");
+        let base = dir.path().canonicalize().expect("canonical fixture root");
+        let root = base.to_string_lossy().into_owned();
+        search_files(&root, "a", 10).expect("build index");
+        let builds = || index_handle(&root).expect("index handle").full_builds.load(Ordering::SeqCst);
+        let before = builds();
+
+        let older = begin_search(&root).expect("begin older search");
+        begin_search(&root).expect("begin newer search");
+        add_file(&base, "c.txt", "c");
+        record_changed_paths(&[base.join("c.txt").to_string_lossy().into_owned()]);
+        let superseded = search_with_ticket(&root, "c", 10, older).unwrap_err();
+        assert!(superseded.contains("superseded"), "{superseded}");
+
+        let results = search_files(&root, "c.txt", 10).expect("search after supersession");
+        assert_eq!(results.len(), 1, "pending change was lost");
+        assert_eq!(builds(), before, "a superseded search forced a full rebuild");
+    }
+
+    #[test]
+    fn indexed_roots_stay_within_the_lru_bound() {
+        for _ in 0..(MAX_INDEXED_ROOTS + 2) {
+            let (dir, _root) = temp_root();
+            add_file(dir.path(), "a.txt", "a");
+            search_files(&dir.path().to_string_lossy(), "a", 10).expect("search fixture root");
+            assert!(
+                indexed_root_count() <= MAX_INDEXED_ROOTS,
+                "index keeps {} roots, bound is {MAX_INDEXED_ROOTS}",
+                indexed_root_count()
+            );
+        }
     }
 
     #[test]
