@@ -1,41 +1,50 @@
 vi.unmock("../../src/features/editor/MonacoCodeEditor");
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const runtime = vi.hoisted(() => ({ load: vi.fn(), ensure: vi.fn(async () => "typescript"), attach: vi.fn(), release: vi.fn(), setEnabled: vi.fn(), changed: null as null | (() => void), command: null as null | (() => void), value: "", model: null as any, instance: null as any, create: vi.fn() }));
+const runtime = vi.hoisted(() => ({ load: vi.fn(), ensure: vi.fn(async () => "typescript"), attach: vi.fn(), release: vi.fn(), setEnabled: vi.fn(), changed: null as null | (() => void), command: null as null | (() => void), value: "", version: 1, model: null as any, instance: null as any, create: vi.fn() }));
 vi.mock("../../src/features/editor/monacoRuntime", () => ({ loadMonaco: runtime.load }));
 import { MonacoCodeEditor } from "../../src/features/editor/MonacoCodeEditor";
+import { getEditorTabModelValue, isEditorTabModelDirty, releaseEditorTabModel } from "../../src/features/editor/editorModelStore";
 
 let tabSeq = 0;
 beforeEach(() => {
   base = { ...base, id: "tab-" + (++tabSeq) };
   runtime.changed = null;
-  runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.changed?.(); }), getAlternativeVersionId: () => 1, updateOptions: vi.fn(), dispose: vi.fn() };
+  runtime.version = 1;
+  // Monaco bumps the alternative version id on every edit; the store compares it against the saved version.
+  runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.version += 1; runtime.changed?.(); }), getAlternativeVersionId: () => runtime.version, updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn((_key: number, callback: () => void) => { runtime.command = callback; }), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.create.mockImplementation(() => runtime.instance);
   runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn((value: string) => { runtime.value = value; return runtime.model; }), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled, attach: runtime.attach } });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
-let base = { id: "tab-0", path: "C:/repo/a.ts", name: "a.ts", value: "const a = 1;", readOnly: false, enabledLanguages: ["typescript"] as const, fontFamily: "Consolas", fontSize: 13, theme: "obsidian" as const, onChange: vi.fn(), onSave: vi.fn() };
+afterEach(() => { cleanup(); vi.clearAllMocks(); releaseEditorTabModel(base.id); });
+let base = { id: "tab-0", path: "C:/repo/a.ts", name: "a.ts", value: "const a = 1;", readOnly: false, enabledLanguages: ["typescript"] as const, fontFamily: "Consolas", fontSize: 13, theme: "obsidian" as const, onSave: vi.fn() };
 
 describe("Monaco editor lifecycle", () => {
-  it("forwards edits and save to the latest callbacks without recreating the model", async () => {
+  it("keeps edits in the model and marks the tab dirty without a React callback per keystroke", async () => {
+    const onChange = vi.fn();
+    render(<MonacoCodeEditor {...base} {...{ onChange }} />);
+    await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
+    act(() => { runtime.value = "new value"; runtime.version += 1; runtime.changed?.(); });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(getEditorTabModelValue(base.id)).toBe("new value");
+    expect(isEditorTabModelDirty(base.id)).toBe(true);
+  });
+  it("forwards save to the latest callback without recreating the model", async () => {
     const view = render(<MonacoCodeEditor {...base} />);
     await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
-    const changed = vi.fn(); const save = vi.fn();
-    view.rerender(<MonacoCodeEditor {...base} onChange={changed} onSave={save} />);
-    act(() => { runtime.value = "new value"; runtime.changed?.(); runtime.command?.(); });
-    expect(changed).toHaveBeenCalledWith("new value"); expect(save).toHaveBeenCalledOnce();
+    const save = vi.fn();
+    view.rerender(<MonacoCodeEditor {...base} onSave={save} />);
+    act(() => { runtime.command?.(); });
+    expect(save).toHaveBeenCalledOnce();
     expect(runtime.load).toHaveBeenCalledTimes(1);
   });
-  it("does not echo external content changes and does not reset identical content", async () => {
-    const onChange = vi.fn();
-    const view = render(<MonacoCodeEditor {...base} onChange={onChange} />);
+  it("keeps the model's edits when the value prop changes, and does not reset identical content", async () => {
+    const view = render(<MonacoCodeEditor {...base} />);
     await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
-    view.rerender(<MonacoCodeEditor {...base} onChange={onChange} value="disk update" />);
-    expect(runtime.model.setValue).toHaveBeenCalledWith("disk update");
-    expect(onChange).not.toHaveBeenCalled();
-    runtime.model.setValue.mockClear();
-    view.rerender(<MonacoCodeEditor {...base} onChange={onChange} value="disk update" fontSize={18} />);
+    view.rerender(<MonacoCodeEditor {...base} value="disk update" />);
+    expect(runtime.model.setValue).not.toHaveBeenCalled();
+    view.rerender(<MonacoCodeEditor {...base} value="disk update" fontSize={18} />);
     expect(runtime.model.setValue).not.toHaveBeenCalled();
     expect(runtime.instance.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ fontSize: 18 }));
   });
@@ -53,11 +62,11 @@ describe("Monaco editor lifecycle", () => {
     expect(runtime.model.dispose).not.toHaveBeenCalled();
   });
   it("keeps snapshots read-only and releases the editor on close", async () => {
-    const onChange = vi.fn(); const onSave = vi.fn();
-    const view = render(<MonacoCodeEditor {...base} readOnly onChange={onChange} onSave={onSave} />);
+    const onSave = vi.fn();
+    const view = render(<MonacoCodeEditor {...base} readOnly onSave={onSave} />);
     await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
     act(() => { runtime.changed?.(); runtime.command?.(); });
-    expect(onChange).not.toHaveBeenCalled(); expect(onSave).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
     view.unmount(); expect(runtime.instance.dispose).toHaveBeenCalledOnce(); expect(runtime.model.dispose).not.toHaveBeenCalled();
   });
   it("does not create an editor after a pending import resolves on a closed tab", async () => {
