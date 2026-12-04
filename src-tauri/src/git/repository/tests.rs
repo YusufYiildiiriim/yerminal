@@ -72,3 +72,26 @@ fn repository_info_labels_detached_head() {
     let info = repository_info(&path).expect("repository info");
     assert_eq!(info.branch, "(detached HEAD)");
 }
+
+#[test]
+fn repository_info_reports_head_and_upstream_oids() {
+    let (dir, path) = init_repo();
+    add_file(dir.path(), "readme.md", "# repo");
+    let head = stage_and_commit(&path, "readme.md", "initial commit");
+
+    let info = repository_info(&path).expect("repository info without upstream");
+    assert_eq!(info.head_oid.as_deref(), Some(head.as_str()));
+    assert_eq!(info.upstream_oid, None);
+
+    let repo = git2::Repository::open(dir.path()).expect("open repository");
+    let branch = repo.head().expect("head").shorthand().expect("branch name").to_owned();
+    repo.remote("origin", "https://example.invalid/yerminal-test.git").expect("add remote");
+    repo.reference(&format!("refs/remotes/origin/{branch}"), git2::Oid::from_str(&head).expect("oid"), true, "test upstream")
+        .expect("create remote-tracking ref");
+    let mut config = repo.config().expect("repository config");
+    config.set_str(&format!("branch.{branch}.remote"), "origin").expect("set remote");
+    config.set_str(&format!("branch.{branch}.merge"), &format!("refs/heads/{branch}")).expect("set merge");
+
+    let info = repository_info(&path).expect("repository info with upstream");
+    assert_eq!(info.upstream_oid.as_deref(), Some(head.as_str()));
+}
