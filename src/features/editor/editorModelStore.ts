@@ -112,3 +112,8 @@ export function disposeAllEditorTabModelsForTests(): void {
   for (const tabId of [...tabModels.keys()]) discardEditorTabModel(tabId);
   tabOwners.clear();
 }
+
+/** Line count of the tab's model, or null when the tab has no model. */
+export function getEditorTabLineCount(tabId: string): number | null {
+  return tabModels.get(tabId)?.model.getLineCount() ?? null;
+}

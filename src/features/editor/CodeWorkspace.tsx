@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { MonacoCodeEditor } from "./MonacoCodeEditor";
+import { getEditorTabLineCount, subscribeEditorTabEdits } from "./editorModelStore";
 import { DEFAULT_LANGUAGES, type EditorLanguageId } from "./editorLanguages";
 import type { AppSettings } from "../settings/SettingsDialog";
 import { DiffView } from "../git/DiffView";
@@ -189,7 +190,7 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
       </div>
       <footer className="code-editor-statusbar" aria-live="polite">
         <span className={activeTab.saveError ? "code-editor-save-error" : ""}>{activeTab.saveError ?? (activeTab.isSaving ? "Saving changes…" : isDirty ? "Unsaved changes" : isReadOnly ? activeTab.view === "diff" ? "Read-only diff" : "Read-only commit snapshot" : activeTab.status === "ready" ? "All changes saved" : activeTab.status === "loading" ? "Loading" : "Unavailable")}</span>
-        <span>{activeTab.status === "ready" ? (activeTab.content?.split(/\r?\n/).length ?? 0) + " lines" : ""}</span><span>UTF-8</span>
+        <EditorStatusLineCount ready={activeTab.status === "ready"} tabId={activeTab.id} content={activeTab.content} /><span>UTF-8</span>
       </footer>
     </> : <div className="code-editor-empty"><h2>No file open</h2><p>Open a file from the explorer or Git history.</p></div>}
   </section>;
@@ -266,4 +267,22 @@ export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConf
       </div>}
     </div>
   </section>;
+}
+
+function countContentLines(content: string | null): number {
+  return content === null ? 0 : content.split(/\r?\n/).length;
+}
+
+// Counts from the tab's Monaco model. The status bar re-renders only when the count changes, not per keystroke.
+function EditorStatusLineCount({ ready, tabId, content }: { ready: boolean; tabId: string; content: string | null }) {
+  const [lines, setLines] = useState(() => getEditorTabLineCount(tabId) ?? countContentLines(content));
+  useEffect(() => {
+    setLines(getEditorTabLineCount(tabId) ?? countContentLines(content));
+    return subscribeEditorTabEdits((editedId) => {
+      if (editedId !== tabId) return;
+      const next = getEditorTabLineCount(tabId);
+      if (next !== null) setLines(next);
+    });
+  }, [tabId, content]);
+  return <span>{ready ? lines + " lines" : ""}</span>;
 }

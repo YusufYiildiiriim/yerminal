@@ -3,9 +3,9 @@ import { acquireEditorTabModel, noteEditorTabEdit } from "../../src/features/edi
 // App integration tests exercise persistence and shortcuts through this editor boundary.
 // Content lives in a model-shaped object in the real editor model store, so saves and dirty state follow the production path.
 // The real adapter lifecycle and browser rendering are verified separately.
-type MockModel = { text: string; version: number; dispose: () => void; getValue: () => string; getAlternativeVersionId: () => number };
+type MockModel = { text: string; version: number; dispose: () => void; getValue: () => string; getLineCount: () => number; getAlternativeVersionId: () => number };
 function createMockModel(text: string): MockModel {
-  const model: MockModel = { text, version: 1, dispose: () => undefined, getValue: () => model.text, getAlternativeVersionId: () => model.version };
+  const model: MockModel = { text, version: 1, dispose: () => undefined, getValue: () => model.text, getLineCount: () => model.text.split("\n").length, getAlternativeVersionId: () => model.version };
   return model;
 }
 export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
