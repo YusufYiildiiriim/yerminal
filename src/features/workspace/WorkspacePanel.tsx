@@ -17,14 +17,17 @@ import type { EditorLayoutMode } from "../editor/floatingEditorLayout";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { FolderPath } from "./FolderPath";
 import { PointerMenu, type PointerMenuTarget } from "./PointerMenu";
+import { NewEntryInput } from "./NewEntryInput";
 
-export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminalLayoutMode, activeTerminalGroupName, editorLayoutMode, onChangeEditorLayoutMode, onGoToFile, onCreateEditorGroup, workspaces, activeWorkspaceId, onActivateWorkspace, onCreateWorkspace, onRenameWorkspace, onDeleteWorkspace, folders, activePath, onAdd, onActivate, onRemove, onOpenFile, onFolderContextAction, refreshRequest, collapseOtherFolders, terminalGroups, activeTerminalGroupId, activeTerminalId, terminals, onCreateTerminalGroup, onCloseTerminalGroup, onDeleteTerminalGroup, onRenameTerminalGroup, onSelectTerminalGroup, onSelectTerminal, onAddTerminal, onAddTerminalToGroup, agentUsageEnabled, terminalUsageOpen, onToggleTerminalUsage, onRenameTerminal, onRenameTerminalName, onMoveTerminal, onCloseTerminal }: { toolSwitch: ReactElement; mode: "terminal" | "files"; terminalLayoutMode: TerminalLayoutMode; onChangeTerminalLayoutMode: (mode: TerminalLayoutMode) => void; activeTerminalGroupName: string; editorLayoutMode: EditorLayoutMode; onChangeEditorLayoutMode: (mode: EditorLayoutMode) => void; onGoToFile: () => void; onCreateEditorGroup: () => void; workspaces: TerminalWorkspace[]; activeWorkspaceId: string; onActivateWorkspace: (id: string) => void; onCreateWorkspace: () => void; onRenameWorkspace: () => void; onDeleteWorkspace: () => void; folders: string[]; activePath: string; onAdd: () => void; onActivate: (path: string) => void; onRemove: (path: string) => void; onOpenFile: (root: string, entry: WorkspaceEntry) => void; onFolderContextAction: (action: FolderContextMenuAction, target: { root: string; path: string; isWorkspaceRoot: boolean }) => void; refreshRequest: { root: string; path: string; nonce: number } | null; collapseOtherFolders: boolean; terminalGroups: TerminalGroup[]; activeTerminalGroupId: string; activeTerminalId: string; terminals: TerminalSession[]; onCreateTerminalGroup: () => void; onCloseTerminalGroup: (groupId: string) => void; onDeleteTerminalGroup: (groupId: string) => void; onRenameTerminalGroup: (workspaceId: string, groupId: string, name: string) => void; onSelectTerminalGroup: (groupId: string) => void; onSelectTerminal: (groupId: string, terminalId: string) => void; onAddTerminal: () => void;
+export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeTerminalLayoutMode, activeTerminalGroupName, editorLayoutMode, onChangeEditorLayoutMode, onGoToFile, onCreateEditorGroup, workspaces, activeWorkspaceId, onActivateWorkspace, onCreateWorkspace, onRenameWorkspace, onDeleteWorkspace, folders, activePath, onAdd, onActivate, onRemove, onOpenFile, onFolderContextAction, refreshRequest, collapseOtherFolders, terminalGroups, activeTerminalGroupId, activeTerminalId, terminals, onCreateTerminalGroup, onCloseTerminalGroup, onDeleteTerminalGroup, onRenameTerminalGroup, onSelectTerminalGroup, onSelectTerminal, onAddTerminal, onAddTerminalToGroup, agentUsageEnabled, terminalUsageOpen, onToggleTerminalUsage, onRenameTerminal, onRenameTerminalName, onMoveTerminal, onCloseTerminal }: { toolSwitch: ReactElement; mode: "terminal" | "files"; terminalLayoutMode: TerminalLayoutMode; onChangeTerminalLayoutMode: (mode: TerminalLayoutMode) => void; activeTerminalGroupName: string; editorLayoutMode: EditorLayoutMode; onChangeEditorLayoutMode: (mode: EditorLayoutMode) => void; onGoToFile: () => void; onCreateEditorGroup: () => void; workspaces: TerminalWorkspace[]; activeWorkspaceId: string; onActivateWorkspace: (id: string) => void; onCreateWorkspace: () => void; onRenameWorkspace: () => void; onDeleteWorkspace: () => void; folders: string[]; activePath: string; onAdd: () => void; onActivate: (path: string) => void; onRemove: (path: string) => void; onOpenFile: (root: string, entry: WorkspaceEntry) => void; onFolderContextAction: (action: FolderContextMenuAction, target: { root: string; path: string; isWorkspaceRoot: boolean; name?: string }) => void; refreshRequest: { root: string; path: string; nonce: number } | null; collapseOtherFolders: boolean; terminalGroups: TerminalGroup[]; activeTerminalGroupId: string; activeTerminalId: string; terminals: TerminalSession[]; onCreateTerminalGroup: () => void; onCloseTerminalGroup: (groupId: string) => void; onDeleteTerminalGroup: (groupId: string) => void; onRenameTerminalGroup: (workspaceId: string, groupId: string, name: string) => void; onSelectTerminalGroup: (groupId: string) => void; onSelectTerminal: (groupId: string, terminalId: string) => void; onAddTerminal: () => void;
   /** A group row's add button: the group is known, so only the folder is asked (defaults off). */
   onAddTerminalToGroup: (groupId: string) => void; agentUsageEnabled: boolean; terminalUsageOpen: boolean; onToggleTerminalUsage: () => void; onRenameTerminal: (groupId: string, terminal: TerminalSession) => void; onRenameTerminalName: (terminalId: string, name: string) => void; onMoveTerminal: (terminalId: string, groupId: string) => void; onCloseTerminal: (terminalId: string) => void }) {
   const { expandedPaths, entriesByPath, loadingPaths, errorsByPath, loadedPathsRef, loadDirectory, toggleDirectory } = useWorkspaceTree({ folders, activePath, collapseOtherFolders, refreshRequest });
   /** The sidebar terminal whose name is being edited; its row is drawn without a button around the field. */
   const [renamingTerminalId, setRenamingTerminalId] = useState<string | null>(null);
   const [contextTarget, setContextTarget] = useState<FolderContextMenuTarget | null>(null);
+  const contextFocusRef = useRef<Element | null>(null);
+  const [entryDraft, setEntryDraft] = useState<{ kind: "file" | "folder"; root: string; path: string; isWorkspaceRoot: boolean; x: number; y: number } | null>(null);
   const [terminalGroupsCollapsed, setTerminalGroupsCollapsed] = useState(false);
   const [agentUsageOpen, setAgentUsageOpen] = useState(false);
   const [agentUsageHeight, setAgentUsageHeight] = useState(260);
@@ -66,8 +69,18 @@ export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeT
     setEditingTerminalGroupId(null);
   };
 
+  // Closes the inline name field and returns focus to the element that had it before the context menu opened.
+  const closeEntryDraft = useCallback(() => {
+    setEntryDraft(null);
+    const previous = contextFocusRef.current;
+    contextFocusRef.current = null;
+    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    else document.querySelector<HTMLElement>(".workspace-explorer-tree")?.focus();
+  }, []);
+
   const openFolderContextMenu = useCallback((root: string, path: string, isWorkspaceRoot: boolean, event: React.MouseEvent) => {
     event.preventDefault();
+    contextFocusRef.current = document.activeElement;
     setContextTarget({ root, path, isWorkspaceRoot, x: event.clientX, y: event.clientY });
   }, []);
 
@@ -252,8 +265,25 @@ export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeT
       target={contextTarget}
       onClose={() => setContextTarget(null)}
       onAction={(action) => {
-        if (contextTarget) onFolderContextAction(action, { root: contextTarget.root, path: contextTarget.path, isWorkspaceRoot: contextTarget.isWorkspaceRoot });
+        if (!contextTarget) return;
+        if (action === "new-file" || action === "new-folder") {
+          setEntryDraft({ kind: action === "new-file" ? "file" : "folder", root: contextTarget.root, path: contextTarget.path, isWorkspaceRoot: contextTarget.isWorkspaceRoot, x: contextTarget.x, y: contextTarget.y });
+          return;
+        }
+        onFolderContextAction(action, { root: contextTarget.root, path: contextTarget.path, isWorkspaceRoot: contextTarget.isWorkspaceRoot });
       }}
     />
+    {entryDraft && <NewEntryInput
+      kind={entryDraft.kind}
+      parentLabel={entryDraft.path}
+      x={entryDraft.x}
+      y={entryDraft.y}
+      existingNames={(entriesByPath[entryDraft.path] ?? []).map((entry) => entry.name)}
+      onCancel={closeEntryDraft}
+      onSubmit={(name) => {
+        onFolderContextAction(entryDraft.kind === "file" ? "new-file" : "new-folder", { root: entryDraft.root, path: entryDraft.path, isWorkspaceRoot: entryDraft.isWorkspaceRoot, name });
+        closeEntryDraft();
+      }}
+    />}
   </div>;
 }

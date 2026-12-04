@@ -81,18 +81,15 @@ export function useWorkspaceFileActions({ activeTerminalWorkspace, setWorkspaceF
     });
   }, [showToast]);
 
-  const handleFolderContextAction = useCallback((action: FolderContextMenuAction, target: { root: string; path: string; isWorkspaceRoot: boolean }) => {
+  // new-file and new-folder carry the name typed in the inline NewEntryInput (validated there); without a name nothing is created.
+  const handleFolderContextAction = useCallback((action: FolderContextMenuAction, target: { root: string; path: string; isWorkspaceRoot: boolean; name?: string }) => {
     switch (action) {
-      case "new-file": {
-        const name = window.prompt(`New file in ${target.path}`)?.trim();
-        if (name) void createWorkspaceFile(target.root, target.path, name);
+      case "new-file":
+        if (target.name) void createWorkspaceFile(target.root, target.path, target.name);
         return;
-      }
-      case "new-folder": {
-        const name = window.prompt(`New folder in ${target.path}`)?.trim();
-        if (name) void createWorkspaceFolder(target.root, target.path, name);
+      case "new-folder":
+        if (target.name) void createWorkspaceFolder(target.root, target.path, target.name);
         return;
-      }
       case "open-terminal":
         openTerminalAt(target.root, target.path);
         return;
