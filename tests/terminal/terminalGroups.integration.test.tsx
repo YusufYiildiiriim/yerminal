@@ -280,6 +280,30 @@ describe("terminal groups", () => {
     expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
     expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 2");
   });
+
+  it("focuses the clicked terminal when it belongs to another group, not that group's all-terminals view (refs #94)", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
+    await screen.findByTestId("mock-terminal");
+
+    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "New terminal group" }));
+    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
+
+    const explorerGroups = screen.getByRole("region", { name: "Terminal groups" });
+    await user.click(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" }));
+    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveAttribute("aria-pressed", "true");
+
+    const secondGroup = explorerGroups.querySelectorAll<HTMLElement>(".workspace-terminal-group")[1];
+    await user.click(within(secondGroup).getByRole("button", { name: "Select terminal Terminal 1" }));
+    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(secondGroup).getByRole("button", { name: "Select terminal Terminal 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 1");
+    expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
+  });
 });
 
 describe("terminal right-click menus", () => {
