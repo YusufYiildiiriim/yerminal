@@ -993,6 +993,63 @@ mod tests {
     }
 
     #[test]
+    fn search_index_follows_created_and_removed_files_from_change_batches() {
+        let (dir, _root) = temp_root();
+        add_file(dir.path(), "a.txt", "a");
+        let base = dir.path().canonicalize().expect("canonical fixture root");
+        let root = base.to_string_lossy().into_owned();
+        let names = |query: &str| -> Vec<String> {
+            search_files(&root, query, 10)
+                .expect("search fixture root")
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect()
+        };
+        assert_eq!(names("a.txt"), vec!["a.txt".to_owned()]);
+
+        add_file(&base, "b.txt", "b");
+        fs::remove_file(base.join("a.txt")).expect("remove fixture file");
+        record_changed_paths(&[
+            base.join("b.txt").to_string_lossy().into_owned(),
+            base.join("a.txt").to_string_lossy().into_owned(),
+        ]);
+
+        assert_eq!(names("b.txt"), vec!["b.txt".to_owned()]);
+        assert!(names("a.txt").is_empty(), "removed file is still indexed");
+    }
+
+    #[test]
+    fn a_newer_search_on_the_same_root_supersedes_the_older_one() {
+        let (dir, _root) = temp_root();
+        add_file(dir.path(), "a.txt", "a");
+        let root = dir.path().to_string_lossy().into_owned();
+        let older = begin_search(&root).expect("begin older search");
+        let newer = begin_search(&root).expect("begin newer search");
+
+        let superseded = search_with_ticket(&root, "a", 10, older).unwrap_err();
+        assert!(superseded.contains("superseded"), "{superseded}");
+        let results = search_with_ticket(&root, "a", 10, newer).expect("newer search runs");
+        assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    #[ignore = "benchmark: set QUICK_OPEN_BENCH_ROOT and run with --ignored --nocapture"]
+    fn bench_search_files_on_a_large_folder() {
+        let Ok(root) = std::env::var("QUICK_OPEN_BENCH_ROOT") else {
+            return;
+        };
+        for query in ["mod", "index", "readme", "wkspc"] {
+            let started = std::time::Instant::now();
+            let results = search_files(&root, query, 100).expect("search large folder");
+            eprintln!(
+                "BENCH query={query} results={} ms={}",
+                results.len(),
+                started.elapsed().as_millis()
+            );
+        }
+    }
+
+    #[test]
     fn write_text_file_only_creates_empty_files_with_valid_names_and_parents() {
         let (dir, root) = temp_root();
 
