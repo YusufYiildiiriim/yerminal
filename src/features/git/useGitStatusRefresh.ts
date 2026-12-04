@@ -29,11 +29,11 @@ export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () =>
   const schedulerRef = useRef<StatusRefreshScheduler | null>(null);
   const visible = usePageVisible();
   const visibleRef = useRef(visible);
-  visibleRef.current = visible;
   const wasVisible = useRef(visible);
 
-  // One refresh when the page comes back; watcher events while hidden are not read.
+  // One refresh when the page comes back; watcher and focus events while hidden are not read.
   useEffect(() => {
+    visibleRef.current = visible;
     if (visible && !wasVisible.current) schedulerRef.current?.request();
     wasVisible.current = visible;
   }, [visible]);
@@ -67,7 +67,7 @@ export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () =>
         if (cancelled) { unlistenFsChanged(); return; }
         unlisteners.push(unlistenFsChanged);
         const unlistenFocus = await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-          if (focused && !cancelled) scheduler.request();
+          if (focused && !cancelled && visibleRef.current) scheduler.request();
         });
         if (cancelled) { unlistenFocus(); return; }
         unlisteners.push(unlistenFocus);
