@@ -372,8 +372,8 @@ describe("App user flows", () => {
     expect(localStorage.getItem("yerminal.git-change-view")).toBe("tree");
 
     await user.click(screen.getByRole("button", { name: "Stage all changes in src/ui" }));
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("git_stage_file", expect.objectContaining({ filePath: "src/ui/b.tsx" })));
-    expect(invokeMock).toHaveBeenCalledWith("git_stage_file", expect.objectContaining({ filePath: "src/ui/a.tsx" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("git_stage_paths", { path: expect.any(String), filePaths: expect.arrayContaining(["src/ui/a.tsx", "src/ui/b.tsx"]) }));
+    expect(invokeMock).not.toHaveBeenCalledWith("git_stage_file", expect.objectContaining({ filePath: "src/ui/a.tsx" }));
 
     await user.click(folder);
     expect(screen.queryByText("a.tsx")).not.toBeInTheDocument();
