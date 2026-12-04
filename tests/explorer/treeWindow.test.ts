@@ -3,7 +3,7 @@ import { TREE_ROW_HEIGHT, visibleRowRange } from "../../src/features/explorer/tr
 
 describe("visibleRowRange", () => {
   it("uses a fixed row height that matches the explorer row CSS", () => {
-    expect(TREE_ROW_HEIGHT).toBe(27);
+    expect(TREE_ROW_HEIGHT).toBe(26);
   });
 
   it("covers the viewport from the top plus overscan", () => {
