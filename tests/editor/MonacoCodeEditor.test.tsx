@@ -5,7 +5,9 @@ const runtime = vi.hoisted(() => ({ load: vi.fn(), ensure: vi.fn(async () => "ty
 vi.mock("../../src/features/editor/monacoRuntime", () => ({ loadMonaco: runtime.load }));
 import { MonacoCodeEditor } from "../../src/features/editor/MonacoCodeEditor";
 
+let tabSeq = 0;
 beforeEach(() => {
+  base = { ...base, id: "tab-" + (++tabSeq) };
   runtime.changed = null;
   runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.changed?.(); }), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn((_key: number, callback: () => void) => { runtime.command = callback; }), updateOptions: vi.fn(), dispose: vi.fn() };
@@ -13,7 +15,7 @@ beforeEach(() => {
   runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn((value: string) => { runtime.value = value; return runtime.model; }), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled } });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-const base = { id: "tab-1", path: "C:/repo/a.ts", name: "a.ts", value: "const a = 1;", readOnly: false, enabledLanguages: ["typescript"] as const, fontFamily: "Consolas", fontSize: 13, theme: "obsidian" as const, onChange: vi.fn(), onSave: vi.fn() };
+let base = { id: "tab-0", path: "C:/repo/a.ts", name: "a.ts", value: "const a = 1;", readOnly: false, enabledLanguages: ["typescript"] as const, fontFamily: "Consolas", fontSize: 13, theme: "obsidian" as const, onChange: vi.fn(), onSave: vi.fn() };
 
 describe("Monaco editor lifecycle", () => {
   it("forwards edits and save to the latest callbacks without recreating the model", async () => {
@@ -37,13 +39,26 @@ describe("Monaco editor lifecycle", () => {
     expect(runtime.model.setValue).not.toHaveBeenCalled();
     expect(runtime.instance.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ fontSize: 18 }));
   });
-  it("keeps snapshots read-only and releases the editor and model on close", async () => {
+  it("keeps the tab model and restores its view state after a tab switch", async () => {
+    const view = render(<MonacoCodeEditor {...base} />);
+    await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
+    const viewState = { cursorState: [], viewState: { scrollTop: 240 } };
+    runtime.instance.saveViewState = vi.fn(() => viewState);
+    runtime.instance.restoreViewState = vi.fn();
+    view.unmount();
+    expect(runtime.model.dispose).not.toHaveBeenCalled();
+    render(<MonacoCodeEditor {...base} />);
+    await waitFor(() => expect(runtime.instance.restoreViewState).toHaveBeenCalledWith(viewState));
+    expect(runtime.create).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ model: runtime.model }));
+    expect(runtime.model.dispose).not.toHaveBeenCalled();
+  });
+  it("keeps snapshots read-only and releases the editor on close", async () => {
     const onChange = vi.fn(); const onSave = vi.fn();
     const view = render(<MonacoCodeEditor {...base} readOnly onChange={onChange} onSave={onSave} />);
     await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
     act(() => { runtime.changed?.(); runtime.command?.(); });
     expect(onChange).not.toHaveBeenCalled(); expect(onSave).not.toHaveBeenCalled();
-    view.unmount(); expect(runtime.instance.dispose).toHaveBeenCalledOnce(); expect(runtime.model.dispose).toHaveBeenCalledOnce();
+    view.unmount(); expect(runtime.instance.dispose).toHaveBeenCalledOnce(); expect(runtime.model.dispose).not.toHaveBeenCalled();
   });
   it("does not create an editor after a pending import resolves on a closed tab", async () => {
     let resolve!: (value: unknown) => void;
