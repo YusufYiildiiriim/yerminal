@@ -128,18 +128,32 @@ describe("Git Changes status refresh pipeline", () => {
     expect(callsOf("git_status")).toBe(1);
   });
 
-  it("refreshes after a .git/refs/heads change, including nested branch names, and re-reads history dependents", async () => {
+  it("re-reads history dependents when the checked-out branch's ref moves with a new HEAD commit", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     setup();
     await openGitChanges(user);
     const remoteBefore = callsOf("git_remote_state");
 
-    // A branch ref moves only when its tip does: the commit changes HEAD's oid, which is what dependents re-read on.
+    // The checked-out branch's tip moved: HEAD's commit changes, which is what dependents re-read on.
     state.headOid = "a2";
-    emitFsChanged([`${root}\\.git\\refs\\heads\\feature\\login`]);
+    emitFsChanged([`${root}\\.git\\refs\\heads\\develop`]);
     await passTime(250);
     expect(callsOf("git_status")).toBe(2);
     expect(callsOf("git_remote_state")).toBeGreaterThan(remoteBefore);
+  });
+
+  it("does not re-read history dependents for an unrelated branch ref while HEAD is unchanged", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    setup();
+    await openGitChanges(user);
+    const remoteBefore = callsOf("git_remote_state");
+    const outgoingBefore = callsOf("git_outgoing_commits");
+
+    emitFsChanged([`${root}\\.git\\refs\\heads\\feature\\login`]);
+    await passTime(250);
+    expect(callsOf("git_repository_info")).toBeGreaterThan(1);
+    expect(callsOf("git_remote_state")).toBe(remoteBefore);
+    expect(callsOf("git_outgoing_commits")).toBe(outgoingBefore);
   });
 
   it("keeps refreshing while watcher events never go quiet (max wait)", async () => {
