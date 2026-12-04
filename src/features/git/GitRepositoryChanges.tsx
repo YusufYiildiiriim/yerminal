@@ -18,6 +18,11 @@ import type { StatusFailKind } from "./statusRefreshScheduler";
 import { useGitStatusRefresh } from "./useGitStatusRefresh";
 import type { RepositoryInfo } from "./repositoryEntries";
 
+/** Identifies the branch, state, HEAD commit and upstream commit; the branch, outgoing and history reads depend on it. */
+function dependentsSignature(info: RepositoryInfo): string {
+  return [info.branch, info.state, info.headOid ?? "", info.upstreamOid ?? ""].join("\u0000");
+}
+
 export type FileChange = { path: string; kind: string; staged: boolean; unstaged: boolean };
 /** What the discard confirmation names: one file (old single-file command) or a folder / all changes (batched command). */
 type DiscardTarget = { label: string; paths: string[]; single: boolean };
@@ -60,16 +65,16 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
   propInfoRef.current = repoInfo;
   /** Counts branch reads; a read that started before a repo change, a parent re-read, or unmount is stale. */
   const branchReadSeqRef = useRef(0);
-  useEffect(() => { liveRef.current = null; setLiveInfo(null); branchReadSeqRef.current++; }, [repoInfo.branch, repoInfo.state]);
+  useEffect(() => { liveRef.current = null; setLiveInfo(null); branchReadSeqRef.current++; }, [repoInfo.branch, repoInfo.state, repoInfo.headOid, repoInfo.upstreamOid]);
   useEffect(() => () => { branchReadSeqRef.current++; }, [repoPath]);
   const current = liveInfo ?? repoInfo;
   /**
-   * Bumps the remote, outgoing, and history reads once per distinct branch/state. A branch or ref event passes
-   * force: a commit moves the branch tip without changing its name, so its dependents must re-read even then.
-   * Either read may call this, in any order, and a second call with the same state does nothing.
+   * Bumps the remote, outgoing, and history reads once per distinct branch, state, HEAD and upstream. A commit moves
+   * HEAD and a pull or push moves the upstream, so those signatures change without a force. A ref event that leaves
+   * both unchanged bumps nothing. Either read may call this, in any order.
    */
   const syncDependents = useCallback((info: RepositoryInfo, force = false) => {
-    const signature = `${info.branch}\u0000${info.state}`;
+    const signature = dependentsSignature(info);
     if (!force && signature === headSignatureRef.current) return;
     headSignatureRef.current = signature;
     setSyncNonce((value) => value + 1);
@@ -82,7 +87,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
         if (sequence !== branchReadSeqRef.current || !info?.root) return;
         liveRef.current = info;
         setLiveInfo(info);
-        syncDependents(info, true);
+        syncDependents(info);
       })
       .catch(() => {});
   }, [repoPath, syncDependents]);
@@ -265,7 +270,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
         {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<><button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button><button className="change-action discard" type="button" aria-label="Discard all changes" title="Discard all changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: "All changes", paths: unstagedChanges.map((change) => change.path), single: false })}><span aria-hidden="true">↶</span></button></>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}
         <OutgoingCommits repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
       </div>
-      <HistorySection repoPath={repoPath} repoKey={expansionKey} branch={repoInfo.branch} refreshKey={syncNonce + refreshNonce} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
+      <HistorySection repoPath={repoPath} repoKey={expansionKey} branch={repoInfo.branch} headKey={dependentsSignature(current)} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
       {discardTarget && createPortal(
         <div className="git-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDiscardTarget(null); }}>
           <section className="git-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-title" aria-describedby="discard-description">

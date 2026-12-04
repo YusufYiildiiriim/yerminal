@@ -32,11 +32,30 @@ pub fn repository_info(path: &str) -> Result<RepositoryInfo, String> {
         RepositoryState::ApplyMailboxOrRebase => "mailbox apply or rebase in progress",
     }
     .to_owned();
+    let (head_oid, upstream_oid) = head_and_upstream_oids(&repo);
     Ok(RepositoryInfo {
         root,
         branch,
         state,
+        head_oid,
+        upstream_oid,
     })
+}
+
+/// HEAD's commit and the commit of the checked-out branch's upstream, as hex ids.
+fn head_and_upstream_oids(repo: &Repository) -> (Option<String>, Option<String>) {
+    let Ok(head) = repo.head() else { return (None, None) };
+    let head_oid = head.target().map(|oid| oid.to_string());
+    let upstream_oid = if head.is_branch() {
+        git2::Branch::wrap(head)
+            .upstream()
+            .ok()
+            .and_then(|upstream| upstream.get().target())
+            .map(|oid| oid.to_string())
+    } else {
+        None
+    };
+    (head_oid, upstream_oid)
 }
 
 /// Branch label for HEAD: the branch name (also for an unborn branch with no

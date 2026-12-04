@@ -6,6 +6,10 @@ pub struct RepositoryInfo {
     pub root: String,
     pub branch: String,
     pub state: String,
+    /// The commit HEAD points at, or None when HEAD is unborn.
+    pub head_oid: Option<String>,
+    /// The commit the checked-out branch's upstream points at, or None without an upstream.
+    pub upstream_oid: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

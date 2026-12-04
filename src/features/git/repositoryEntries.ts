@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
-export type RepositoryInfo = { root: string; branch: string; state: string };
+export type RepositoryInfo = { root: string; branch: string; state: string; headOid?: string | null; upstreamOid?: string | null };
 /** One opened folder. `info` is undefined while its Git state is still being read, null when it is not inside a repository. */
 type RepositoryEntry = { path: string; info: RepositoryInfo | null | undefined };
 

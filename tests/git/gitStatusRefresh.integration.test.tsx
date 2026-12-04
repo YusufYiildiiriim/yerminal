@@ -35,7 +35,7 @@ vi.mock("../../src/features/terminal/TerminalPane", () => ({ default: () => null
 import App from "../../src/App";
 
 const root = "C:\\repo";
-const state = { hangStatus: false };
+const state = { hangStatus: false, headOid: "a1" };
 
 function callsOf(command: string): number {
   return tauri.invoke.mock.calls.filter(([name]) => name === command).length;
@@ -58,9 +58,10 @@ function setup() {
   tauri.listeners.clear();
   tauri.focusHandlers.length = 0;
   state.hangStatus = false;
+  state.headOid = "a1";
   tauri.invoke.mockReset();
   tauri.invoke.mockImplementation(async (command: string) => {
-    if (command === "git_repository_info") return { root, branch: "develop", state: "clean" };
+    if (command === "git_repository_info") return { root, branch: "develop", state: "clean", headOid: state.headOid, upstreamOid: "u1" };
     if (command === "git_status") {
       if (state.hangStatus) return new Promise(() => {});
       return [{ path: "b.ts", kind: "modified", staged: false, unstaged: true }];
@@ -133,6 +134,8 @@ describe("Git Changes status refresh pipeline", () => {
     await openGitChanges(user);
     const remoteBefore = callsOf("git_remote_state");
 
+    // A branch ref moves only when its tip does: the commit changes HEAD's oid, which is what dependents re-read on.
+    state.headOid = "a2";
     emitFsChanged([`${root}\\.git\\refs\\heads\\feature\\login`]);
     await passTime(250);
     expect(callsOf("git_status")).toBe(2);
