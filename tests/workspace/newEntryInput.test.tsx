@@ -40,6 +40,18 @@ describe("validateEntryName", () => {
     expect(validateEntryName("..", [])).not.toBeNull();
   });
 
+  it("rejects Windows device names on the stem before the first dot, ignoring case", () => {
+    for (const name of ["CON", "prn", "Aux", "NUL", "COM1", "com9", "LPT1", "lpt9", "nul.txt", "lpt9.md", "CON.tar.gz"]) {
+      expect(validateEntryName(name, []), name).toMatch(/reserved/i);
+    }
+  });
+
+  it("accepts names that only start with a device name", () => {
+    for (const name of ["console", "con1x.txt", "COM10", "nulls.md", "lptx"]) {
+      expect(validateEntryName(name, []), name).toBeNull();
+    }
+  });
+
   it("rejects a name that already exists, ignoring case", () => {
     expect(validateEntryName("main.ts", ["main.ts"])).toMatch(/already exists/i);
     expect(validateEntryName("MAIN.ts", ["main.ts"])).toMatch(/already exists/i);
@@ -105,6 +117,13 @@ describe("NewEntryInput", () => {
     expect(screen.getByRole("alert")).toBeInTheDocument();
     fireEvent.change(input, { target: { value: "ok.txt" } });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("cancels when the page scrolls, like the context menu", () => {
+    const props = renderInput();
+    fireEvent.scroll(document.body);
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
   it("cancels on an outside pointer down", () => {
