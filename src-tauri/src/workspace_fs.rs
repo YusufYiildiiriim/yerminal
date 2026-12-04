@@ -1285,6 +1285,29 @@ mod tests {
     }
 
     #[test]
+    fn change_batch_through_a_link_leaving_the_root_adds_nothing() {
+        let (dir, _root) = temp_root();
+        add_file(dir.path(), "inside.txt", "inside");
+        let outside = tempfile::tempdir().expect("create outside temp directory");
+        add_file(outside.path(), "secret.txt", "sneaky");
+        let base = dir.path().canonicalize().expect("canonical fixture root");
+        let root = base.to_string_lossy().into_owned();
+        if !try_symlink(outside.path(), &base.join("vault-link"), true) {
+            eprintln!("skipping: links are not permitted in this environment");
+            return;
+        }
+        assert_eq!(search_files(&root, "inside", 10).expect("build index").len(), 1);
+
+        record_changed_paths(&[
+            base.join("vault-link").to_string_lossy().into_owned(),
+            base.join("vault-link").join("secret.txt").to_string_lossy().into_owned(),
+        ]);
+
+        let results = search_files(&root, "secret", 10).expect("search after change batch");
+        assert!(results.is_empty(), "entries behind a link that leaves the root were indexed: {results:?}");
+    }
+
+    #[test]
     fn write_text_file_only_creates_empty_files_with_valid_names_and_parents() {
         let (dir, root) = temp_root();
 
