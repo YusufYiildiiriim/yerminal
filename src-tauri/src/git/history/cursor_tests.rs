@@ -2,7 +2,9 @@ use super::*;
 use crate::git::test_support::{add_file, init_repo, stage_and_commit};
 use git2::{Oid, Repository, Signature, Time};
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Instant;
+use super::walk_cache::{WalkCache, WalkKey};
 
 /// Commits `tree` with `parents` onto `update` (a ref name, or None for an unreferenced commit).
 fn commit_at(repo: &Repository, update: Option<&str>, tree: &git2::Tree, parents: &[Oid], message: &str, when: i64) -> Oid {
@@ -192,4 +194,60 @@ fn deep_page_latency_offset_versus_cursor() {
         report.push_str(&format!(" {label}: offset {offset_time:?}, cursor {cursor_time:?};"));
     }
     eprintln!("TIMING history over {COMMITS} commits:{report}");
+}
+
+#[test]
+fn pages_reuse_one_cached_walk_until_head_moves() {
+    let (dir, path) = merged_fixture();
+    let repo = Repository::open(dir.path()).expect("open repository");
+    let first = head_walk(&repo, &path).expect("first walk");
+    let again = head_walk(&repo, &path).expect("second walk");
+    assert!(Arc::ptr_eq(&first, &again), "same HEAD reuses the sorted walk");
+
+    add_file(dir.path(), "new.txt", "new\n");
+    stage_and_commit(&path, "new.txt", "new top commit");
+    let repo = Repository::open(dir.path()).expect("reopen repository");
+    let after = head_walk(&repo, &path).expect("walk after commit");
+    assert!(!Arc::ptr_eq(&first, &after), "a moved HEAD walks again");
+    assert_eq!(after.len(), first.len() + 1);
+}
+
+#[test]
+fn cached_walk_is_replaced_when_the_upstream_moves() {
+    let (dir, path) = merged_fixture();
+    let repo = Repository::open(dir.path()).expect("open repository");
+    let before = head_walk(&repo, &path).expect("walk before upstream");
+    let head = repo.head().expect("head").target().expect("head oid");
+    let branch = repo.head().expect("head").shorthand().expect("branch name").to_owned();
+    repo.remote("origin", "https://example.invalid/yerminal-test.git").expect("add remote");
+    repo.reference(&format!("refs/remotes/origin/{branch}"), head, true, "test upstream")
+        .expect("create remote-tracking ref");
+    {
+        let mut config = repo.config().expect("repository config");
+        config.set_str(&format!("branch.{branch}.remote"), "origin").expect("set remote");
+        config.set_str(&format!("branch.{branch}.merge"), &format!("refs/heads/{branch}")).expect("set merge");
+    }
+
+    let after = head_walk(&repo, &path).expect("walk after upstream");
+    assert!(!Arc::ptr_eq(&before, &after), "a new upstream is a new cache key");
+    assert_eq!(after.len(), before.len());
+}
+
+#[test]
+fn walk_cache_keeps_only_the_most_recently_used_walks() {
+    let key = |byte: u8| WalkKey {
+        path: "repo".to_owned(),
+        head: Oid::from_bytes(&[byte; 20]).expect("oid"),
+        upstream: None,
+    };
+    let mut cache = WalkCache::new(2);
+    cache.put(key(1), Vec::new());
+    cache.put(key(2), Vec::new());
+    assert!(cache.get(&key(1)).is_some(), "first walk is cached");
+    cache.put(key(3), Vec::new());
+
+    assert!(cache.get(&key(2)).is_none(), "least recently used walk is evicted");
+    assert!(cache.get(&key(1)).is_some());
+    assert!(cache.get(&key(3)).is_some());
+    assert_eq!(cache.len(), 2);
 }
