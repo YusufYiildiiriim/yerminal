@@ -1,5 +1,8 @@
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -177,108 +180,340 @@ fn ignored_search_directory(name: &str) -> bool {
     )
 }
 
+const SEARCH_MAX_DEPTH: usize = 64;
+const SEARCH_MAX_DIRECTORIES: usize = 5_000;
+const SEARCH_MAX_ENTRIES: usize = 250_000;
+const SEARCH_MAX_RESULTS: usize = 100;
+const SEARCH_CANCEL_STRIDE: usize = 4_096;
+const INDEX_MAX_PENDING: usize = 512;
+/// Safety net for roots that are not watched: a stale index is rebuilt after this.
+const INDEX_MAX_AGE: Duration = Duration::from_secs(60);
+const SUPERSEDED_MESSAGE: &str = "Workspace search was superseded";
+
+struct IndexedFile {
+    key: String,
+    name: String,
+    name_lower: String,
+    relative_lower: String,
+    path: String,
+    extension: Option<String>,
+    size: u64,
+}
+
+#[derive(Default)]
+struct PendingChanges {
+    paths: Vec<String>,
+    rebuild: bool,
+}
+
+#[derive(Default)]
+struct RootIndex {
+    files: Vec<IndexedFile>,
+    built_at: Option<Instant>,
+}
+
+struct IndexHandle {
+    root: PathBuf,
+    root_key: String,
+    latest_search: AtomicU64,
+    pending: Mutex<PendingChanges>,
+    state: Mutex<RootIndex>,
+}
+
+static ROOT_INDEXES: OnceLock<Mutex<HashMap<String, Arc<IndexHandle>>>> = OnceLock::new();
+
+/// Case-insensitive, separator-normalized key used to match watcher paths against
+/// indexed roots. Strips the verbatim `\\?\` prefix that canonicalization adds.
+fn path_key(path: &str) -> String {
+    let trimmed = path.strip_prefix(r"\\?\").unwrap_or(path);
+    trimmed
+        .replace('/', "\\")
+        .to_lowercase()
+        .trim_end_matches('\\')
+        .to_owned()
+}
+
+fn key_is_within(key: &str, root_key: &str) -> bool {
+    key == root_key
+        || key
+            .strip_prefix(root_key)
+            .is_some_and(|rest| rest.starts_with('\\'))
+}
+
+fn index_handle(root: &str) -> Result<Arc<IndexHandle>, String> {
+    let canonical = canonical_root(root)?;
+    let key = path_key(&canonical.to_string_lossy());
+    let indexes = ROOT_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut indexes = indexes
+        .lock()
+        .map_err(|_| "Workspace index is unavailable".to_owned())?;
+    let handle = indexes.entry(key.clone()).or_insert_with(|| {
+        Arc::new(IndexHandle {
+            root: canonical,
+            root_key: key,
+            latest_search: AtomicU64::new(0),
+            pending: Mutex::new(PendingChanges::default()),
+            state: Mutex::new(RootIndex::default()),
+        })
+    });
+    Ok(Arc::clone(handle))
+}
+
+/// Starts a search for `root` and returns its ticket. Starting a newer search on the
+/// same root supersedes every older one, which then stops early and reports an error.
+pub fn begin_search(root: &str) -> Result<u64, String> {
+    let handle = index_handle(root)?;
+    Ok(handle.latest_search.fetch_add(1, Ordering::SeqCst) + 1)
+}
+
+/// Queues changed paths from a watcher batch for every indexed root they touch.
+/// Cheap: no disk access; the next search applies the changes.
+pub fn record_changed_paths(paths: &[String]) {
+    let Some(indexes) = ROOT_INDEXES.get() else {
+        return;
+    };
+    let Ok(indexes) = indexes.lock() else {
+        return;
+    };
+    for handle in indexes.values() {
+        let Ok(mut pending) = handle.pending.lock() else {
+            continue;
+        };
+        for path in paths {
+            if pending.rebuild {
+                break;
+            }
+            if key_is_within(&path_key(path), &handle.root_key) {
+                pending.paths.push(path.clone());
+                if pending.paths.len() > INDEX_MAX_PENDING {
+                    pending.paths.clear();
+                    pending.rebuild = true;
+                }
+            }
+        }
+    }
+}
+
+fn is_ignored_relative(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .components()
+        .any(|component| ignored_search_directory(&component.as_os_str().to_string_lossy()))
+}
+
+fn indexed_file(root: &Path, path: PathBuf, name: String, size: u64) -> IndexedFile {
+    let path_string = path.to_string_lossy().into_owned();
+    let relative = path
+        .strip_prefix(root)
+        .unwrap_or(&path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    IndexedFile {
+        key: path_key(&path_string),
+        name_lower: name.to_lowercase(),
+        relative_lower: relative.to_lowercase(),
+        extension: path
+            .extension()
+            .map(|value| value.to_string_lossy().to_ascii_lowercase()),
+        path: path_string,
+        name,
+        size,
+    }
+}
+
+/// Collects the files below `start` (a folder inside `root`). Returns false when the
+/// search was superseded before the walk finished.
+fn collect_files(
+    root: &Path,
+    start: &Path,
+    out: &mut Vec<IndexedFile>,
+    superseded: &dyn Fn() -> bool,
+) -> bool {
+    let mut pending = vec![(start.to_path_buf(), 0usize)];
+    let mut visited = HashSet::new();
+    let mut directories = 0usize;
+    let mut entries = 0usize;
+    while let Some((directory, depth)) = pending.pop() {
+        if superseded() {
+            return false;
+        }
+        if depth > SEARCH_MAX_DEPTH || directories >= SEARCH_MAX_DIRECTORIES || entries >= SEARCH_MAX_ENTRIES {
+            break;
+        }
+        if !visited.insert(path_key(&directory.to_string_lossy())) {
+            continue;
+        }
+        directories += 1;
+        let Ok(items) = fs::read_dir(&directory) else {
+            continue;
+        };
+        for item in items.flatten() {
+            entries += 1;
+            if entries >= SEARCH_MAX_ENTRIES {
+                break;
+            }
+            let name = item.file_name().to_string_lossy().into_owned();
+            let Some(path) = child_entry_path(root, &item) else {
+                continue;
+            };
+            let metadata = if is_link_like(&item) {
+                fs::metadata(&path)
+            } else {
+                item.metadata()
+            };
+            let Ok(metadata) = metadata else {
+                continue;
+            };
+            if metadata.is_dir() {
+                if depth < SEARCH_MAX_DEPTH && !ignored_search_directory(&name) {
+                    pending.push((path, depth + 1));
+                }
+                continue;
+            }
+            if metadata.is_file() {
+                out.push(indexed_file(root, path, name, metadata.len()));
+            }
+        }
+    }
+    true
+}
+
+/// Applies changed paths to the index: drops everything under each changed path,
+/// then re-adds what exists on disk. Returns false when superseded.
+fn apply_changes(
+    root: &Path,
+    root_key: &str,
+    files: &mut Vec<IndexedFile>,
+    changed: &[String],
+    superseded: &dyn Fn() -> bool,
+) -> bool {
+    for raw in changed {
+        if superseded() {
+            return false;
+        }
+        let key = path_key(raw);
+        if !key_is_within(&key, root_key) {
+            continue;
+        }
+        files.retain(|file| !key_is_within(&file.key, &key));
+        let path = PathBuf::from(raw);
+        let Ok(metadata) = fs::metadata(&path) else {
+            continue;
+        };
+        if metadata.is_dir() {
+            if !is_ignored_relative(root, &path) && !collect_files(root, &path, files, superseded) {
+                return false;
+            }
+        } else if metadata.is_file()
+            && !path
+                .parent()
+                .is_some_and(|parent| is_ignored_relative(root, parent))
+        {
+            let name = path
+                .file_name()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            files.push(indexed_file(root, path, name, metadata.len()));
+        }
+    }
+    true
+}
+
 pub fn search_files(
     root: &str,
     query: &str,
     requested_limit: usize,
 ) -> Result<Vec<WorkspaceEntry>, String> {
-    const MAX_DEPTH: usize = 64;
-    const MAX_DIRECTORIES: usize = 5_000;
-    const MAX_ENTRIES: usize = 250_000;
-    const MAX_RESULTS: usize = 100;
+    let ticket = begin_search(root)?;
+    search_with_ticket(root, query, requested_limit, ticket)
+}
 
-    let root = canonical_root(root)?;
+/// Searches the in-memory index of `root`. `ticket` comes from `begin_search`; once a
+/// newer search starts on the same root, this returns a "superseded" error.
+pub fn search_with_ticket(
+    root: &str,
+    query: &str,
+    requested_limit: usize,
+    ticket: u64,
+) -> Result<Vec<WorkspaceEntry>, String> {
+    let handle = index_handle(root)?;
     let query = query.trim().replace('\\', "/").to_lowercase();
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    let limit = requested_limit.clamp(1, MAX_RESULTS);
-    let mut pending = vec![(root.clone(), 0usize)];
-    let mut visited_directories = HashSet::new();
-    let mut candidates: Vec<(u8, String, WorkspaceEntry)> = Vec::new();
-    let mut directories_seen = 0usize;
-    let mut entries_seen = 0usize;
-
-    while let Some((directory, depth)) = pending.pop() {
-        if depth > MAX_DEPTH || directories_seen >= MAX_DIRECTORIES || entries_seen >= MAX_ENTRIES {
-            break;
+    let limit = requested_limit.clamp(1, SEARCH_MAX_RESULTS);
+    let superseded = || handle.latest_search.load(Ordering::SeqCst) != ticket;
+    let superseded_error = || {
+        // Work was half-applied: force a full rebuild on the next search.
+        if let Ok(mut pending) = handle.pending.lock() {
+            pending.rebuild = true;
         }
-        let directory_key = directory.to_string_lossy().to_lowercase();
-        if !visited_directories.insert(directory_key) {
-            continue;
-        }
-        directories_seen += 1;
-        let Ok(entries) = fs::read_dir(&directory) else {
-            continue;
-        };
-        for item in entries.flatten() {
-            entries_seen += 1;
-            if entries_seen >= MAX_ENTRIES {
-                break;
-            }
-            let name = item.file_name().to_string_lossy().into_owned();
-            let path = match item.path().canonicalize() {
-                Ok(path) if is_within_root(&root, &path) => path,
-                _ => continue,
-            };
-            let metadata = match fs::metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => continue,
-            };
-            if metadata.is_dir() {
-                if depth < MAX_DEPTH && !ignored_search_directory(&name) {
-                    pending.push((path, depth + 1));
-                }
-                continue;
-            }
-            if !metadata.is_file() {
-                continue;
-            }
+        SUPERSEDED_MESSAGE.to_owned()
+    };
 
-            let name_lower = name.to_lowercase();
-            let relative_path = path
-                .strip_prefix(&root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let path_lower = relative_path.to_lowercase();
-            let score = if name_lower == query {
-                0
-            } else if name_lower.starts_with(&query) {
-                1
-            } else if name_lower.contains(&query) {
-                2
-            } else if path_lower.contains(&query) {
-                3
-            } else {
-                continue;
-            };
-            let extension = path
-                .extension()
-                .map(|value| value.to_string_lossy().to_ascii_lowercase());
-            candidates.push((
-                score,
-                path_lower,
-                WorkspaceEntry {
-                    name,
-                    path: path.to_string_lossy().into_owned(),
-                    is_dir: false,
-                    size: Some(metadata.len()),
-                    extension,
-                },
-            ));
-
-            if candidates.len() >= limit.saturating_mul(8).max(256) {
-                candidates
-                    .sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
-                candidates.truncate(limit.saturating_mul(4));
-            }
+    let mut state = handle
+        .state
+        .lock()
+        .map_err(|_| "Workspace index is unavailable".to_owned())?;
+    let changes = {
+        let mut pending = handle
+            .pending
+            .lock()
+            .map_err(|_| "Workspace index is unavailable".to_owned())?;
+        std::mem::take(&mut *pending)
+    };
+    let stale = state
+        .built_at
+        .map_or(true, |built| built.elapsed() > INDEX_MAX_AGE);
+    if stale || changes.rebuild {
+        let mut files = Vec::new();
+        if !collect_files(&handle.root, &handle.root, &mut files, &superseded) {
+            state.built_at = None;
+            return Err(superseded_error());
         }
+        state.files = files;
+        state.built_at = Some(Instant::now());
+    } else if !changes.paths.is_empty()
+        && !apply_changes(&handle.root, &handle.root_key, &mut state.files, &changes.paths, &superseded)
+    {
+        state.built_at = None;
+        return Err(superseded_error());
     }
 
-    candidates.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
-    candidates.truncate(limit);
-    Ok(candidates.into_iter().map(|(_, _, entry)| entry).collect())
+    let mut matches: Vec<(u8, &IndexedFile)> = Vec::new();
+    for (index, file) in state.files.iter().enumerate() {
+        if index % SEARCH_CANCEL_STRIDE == 0 && superseded() {
+            return Err(superseded_error());
+        }
+        let score = if file.name_lower == query {
+            0
+        } else if file.name_lower.starts_with(&query) {
+            1
+        } else if file.name_lower.contains(&query) {
+            2
+        } else if file.relative_lower.contains(&query) {
+            3
+        } else {
+            continue;
+        };
+        matches.push((score, file));
+    }
+    matches.sort_by(|left, right| {
+        left.0
+            .cmp(&right.0)
+            .then_with(|| left.1.relative_lower.cmp(&right.1.relative_lower))
+    });
+    matches.truncate(limit);
+    Ok(matches
+        .into_iter()
+        .map(|(_, file)| WorkspaceEntry {
+            name: file.name.clone(),
+            path: file.path.clone(),
+            is_dir: false,
+            size: Some(file.size),
+            extension: file.extension.clone(),
+        })
+        .collect())
 }
 
 pub fn create_directory(root: &str, path: &str) -> Result<(), String> {

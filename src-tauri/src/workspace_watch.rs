@@ -138,6 +138,8 @@ fn drain_loop(app: AppHandle, queue: EventQueue) {
             }
             pending.take()
         };
+        // Keeps the Quick Open file index in step with the same batch the explorer sees.
+        crate::workspace_fs::record_changed_paths(&batch);
         let _ = app.emit(WORKSPACE_FS_CHANGED_EVENT, batch);
     }
 }
