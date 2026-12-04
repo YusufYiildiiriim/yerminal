@@ -1407,6 +1407,36 @@ mod tests {
     }
 
     #[test]
+    fn in_root_link_changes_keep_one_entry_per_file() {
+        let (dir, _root) = temp_root();
+        let base = dir.path().canonicalize().expect("canonical fixture root");
+        let root = base.to_string_lossy().into_owned();
+        add_file(&base, "real/f.txt", "x");
+        if !try_symlink(&base.join("real"), &base.join("data"), true) {
+            eprintln!("skipping: links are not permitted in this environment");
+            return;
+        }
+        let through_link = base.join("data").join("f.txt").to_string_lossy().into_owned();
+        assert_eq!(search_files(&root, "f.txt", 10).expect("build index").len(), 1);
+
+        // A change reported through the in-root link must not duplicate the file.
+        record_changed_paths(&[through_link.clone()]);
+        assert_eq!(
+            search_files(&root, "f.txt", 10).expect("search after change").len(),
+            1,
+            "change through an in-root link duplicated the file"
+        );
+
+        // Deleting the file through the link must remove its entry.
+        fs::remove_file(base.join("real").join("f.txt")).expect("remove fixture file");
+        record_changed_paths(&[through_link]);
+        assert!(
+            search_files(&root, "f.txt", 10).expect("search after delete").is_empty(),
+            "deleted file is still indexed through the link"
+        );
+    }
+
+    #[test]
     fn write_text_file_only_creates_empty_files_with_valid_names_and_parents() {
         let (dir, root) = temp_root();
 
