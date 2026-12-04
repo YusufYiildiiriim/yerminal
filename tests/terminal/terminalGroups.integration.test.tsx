@@ -379,7 +379,7 @@ describe("remembered terminal view per group", () => {
 
   const visiblePanes = () => [...document.querySelectorAll<HTMLElement>(".terminal-pane-frame")].filter((pane) => pane.style.display !== "none");
 
-  it("keeps a group on 'all terminals' after visiting another group and picking its terminal from the sidebar", async () => {
+  it("focuses the picked terminal, not the remembered 'all terminals' view, after visiting another group (refs #94)", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
@@ -394,7 +394,9 @@ describe("remembered terminal view per group", () => {
 
     const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
     await user.click(groups.getByRole("button", { name: "Select terminal bash" }));
-    await waitFor(() => expect(visiblePanes()).toHaveLength(2));
+    await waitFor(() => expect(visiblePanes()).toHaveLength(1));
+    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("bash");
+    expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
   });
 
   it("remembers a group's focused terminal and restores it when coming back", async () => {

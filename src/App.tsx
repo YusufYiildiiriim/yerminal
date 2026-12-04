@@ -168,22 +168,16 @@ function App() {
     document.addEventListener("contextmenu", block);
     return () => document.removeEventListener("contextmenu", block);
   }, []);
-  // Picking a terminal in the sidebar: inside the current group it focuses that terminal; coming
-  // from another group it keeps the target group's remembered view (a group shown as "all
-  // terminals" stays that way and the terminal just becomes active).
+  // Picking a terminal in the sidebar always focuses that terminal in its group, whether the group
+  // is the current one or not. The group's all-terminals view is only entered from "Show all".
   const selectTerminalFromSidebar = (groupId: string, terminalId: string) => {
     const workspace = activeTerminalWorkspace;
     if (!workspace) return;
     setActiveMainView("terminals");
     const key = terminalViewKey(workspace.id, groupId);
-    if (groupId === workspace.activeGroupId) {
-      setTerminalViews((current) => ({ ...current, [key]: terminalId }));
-      focusTerminal(terminalId);
-      return;
-    }
-    chooseTerminalGroup(groupId);
-    if (terminalViews[key]) { setTerminalViews((current) => ({ ...current, [key]: terminalId })); focusTerminal(terminalId); }
-    else focusTerminal(terminalId);
+    if (groupId !== workspace.activeGroupId) chooseTerminalGroup(groupId);
+    setTerminalViews((current) => ({ ...current, [key]: terminalId }));
+    focusTerminal(terminalId);
   };
   useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews });
 
