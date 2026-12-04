@@ -8,6 +8,7 @@ import type { LayoutNode, TerminalSession, TerminalWorkspace } from "./terminalT
 import { syncTerminalGroups, updateActiveTerminalGroup, updateTerminalGroup, changeDirectoryCommand, TERMINAL_WORKSPACES_STORAGE_KEY, type PersistedTerminalWorkspace, type TerminalWorkspaceState } from "./terminalWorkspaceState";
 import { mergeWorkspaceFolders } from "../workspace/workspaceFolders";
 import { editorOperationKey, isEditorTabUnsaved, withoutEditorTabs, type EditorWorkspaceState } from "../editor/editorWorkspaceState";
+import { releaseEditorTabModel } from "../editor/editorModelStore";
 
 type TerminalWorkspacesArgs = {
   terminalWorkspaceState: TerminalWorkspaceState;
@@ -291,7 +292,10 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
     if (prompts.length > 0 && !window.confirm(prompts.join("\n"))) return;
     if (folderTabs.length > 0) {
       const removedIds = new Set(folderTabs.map((tab) => tab.id));
-      for (const tabId of removedIds) editorOperationIdsRef.current.delete(editorOperationKey(workspace.id, tabId));
+      for (const tabId of removedIds) {
+        editorOperationIdsRef.current.delete(editorOperationKey(workspace.id, tabId));
+        releaseEditorTabModel(tabId, workspace.id);
+      }
       setEditorWorkspaces((current) => {
         const editor = current[workspace.id];
         if (!editor) return current;
