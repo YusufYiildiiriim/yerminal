@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { FolderContextMenu, type FolderContextMenuAction, type FolderContextMenuTarget } from "../explorer/FolderContextMenu";
-import { WorkspaceTreeNode } from "../explorer/WorkspaceTreeNode";
+import { WorkspaceTreeMessage, WorkspaceTreeNode } from "../explorer/WorkspaceTreeNode";
+import { VirtualTreeList } from "../explorer/VirtualTreeList";
 import { useWorkspaceTree } from "../explorer/useWorkspaceTree";
-import type { WorkspaceEntry } from "../explorer/workspaceTree";
+import { flattenExplorerRows, type ExplorerRow, type WorkspaceEntry } from "../explorer/workspaceTree";
 import { useTerminalGroupDrag } from "../terminal/useTerminalGroupDrag";
 import { terminalMenuItems } from "../terminal/terminalLayoutTree";
 import type { TerminalGroup } from "../terminal/terminalWorkspaceActions";
@@ -84,25 +85,19 @@ export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeT
     setContextTarget({ root, path, isWorkspaceRoot, x: event.clientX, y: event.clientY });
   }, []);
 
-  const renderEntries = (entries: WorkspaceEntry[], root: string, depth: number, parentPath: string | null): ReactElement[] => entries.map((entry) => {
-    const expanded = Boolean(expandedPaths[entry.path]);
-    const children = entriesByPath[entry.path] ?? [];
+  const renderExplorerRow = (root: string, row: ExplorerRow) => {
+    if (row.kind === "message") return <WorkspaceTreeMessage key={row.key} rowKey={row.key} tone={row.tone} depth={row.depth} error={row.error} onRetry={() => void loadDirectory(root, row.path, { force: true, parentPath: row.parentPath ?? undefined })} />;
+    const { entry } = row;
     return <WorkspaceTreeNode
-      key={entry.path}
+      key={row.key}
       entry={entry}
-
-      depth={depth}
-      expanded={expanded}
-      children={children}
-      loading={Boolean(loadingPaths[entry.path])}
-      error={errorsByPath[entry.path] ?? null}
-      onToggle={() => toggleDirectory(root, entry.path, parentPath)}
-      onRetry={() => void loadDirectory(root, entry.path, { force: true, parentPath: parentPath ?? undefined })}
+      depth={row.depth}
+      expanded={Boolean(expandedPaths[entry.path])}
+      onToggle={() => toggleDirectory(root, entry.path, row.parentPath)}
       onOpen={() => onOpenFile(root, entry)}
       onContextMenu={entry.isDir ? (event) => openFolderContextMenu(root, entry.path, false, event) : undefined}
-      renderChildren={(childEntries, childDepth) => renderEntries(childEntries, root, childDepth, entry.path)}
     />;
-  });
+  };
 
   return <div className="tool-view workspace-view">
     <div className="workspace-row">
@@ -149,7 +144,6 @@ export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeT
             const name = folder.split(/[\\/]/).filter(Boolean).pop() ?? folder;
             const selected = folder === activePath;
             const expanded = Boolean(expandedPaths[folder]);
-            const entries = entriesByPath[folder] ?? [];
             return <section className={`workspace-root ${selected ? "selected" : ""}`} key={folder}>
               <div className="workspace-root-row" role="treeitem" aria-level={1} aria-expanded={expanded} onContextMenu={(event) => openFolderContextMenu(folder, folder, true, event)}>
                 <button className="workspace-tree-toggle" aria-label={`${expanded ? "Collapse" : "Expand"} ${name}`} aria-expanded={expanded} onClick={() => toggleDirectory(folder, folder, null)} type="button"><ChevronGlyph open={expanded} /></button>
@@ -159,12 +153,10 @@ export function WorkspacePanel({ toolSwitch, mode, terminalLayoutMode, onChangeT
                 </button>
                 <button className="workspace-folder-remove" aria-label={`Remove ${name} from this workspace`} title="Remove folder" onClick={() => onRemove(folder)} type="button">×</button>
               </div>
-              {expanded && <div className="workspace-tree-children" role="group">
-                {loadingPaths[folder] && <div className="workspace-tree-message">Loading folder…</div>}
-                {errorsByPath[folder] && <div className="workspace-tree-error"><span>{errorsByPath[folder]}</span><button onClick={() => void loadDirectory(folder, folder, { force: true })} type="button">Retry</button></div>}
-                {!loadingPaths[folder] && !errorsByPath[folder] && entries.length === 0 && loadedPathsRef.current.has(folder) && <div className="workspace-tree-message">This folder is empty.</div>}
-                {renderEntries(entries, folder, 1, folder)}
-              </div>}
+              {expanded && <VirtualTreeList
+                rows={flattenExplorerRows(folder, { expandedPaths, entriesByPath, loadingPaths, errorsByPath, isLoaded: (path) => loadedPathsRef.current.has(path) })}
+                renderRow={(row) => renderExplorerRow(folder, row)}
+              />}
             </section>;
           })}
           </div>

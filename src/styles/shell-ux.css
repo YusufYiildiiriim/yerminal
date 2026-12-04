@@ -188,6 +188,8 @@
 .app-shell[data-theme] .workspace-tree-size { display: none; }
 .app-shell[data-theme] .workspace-tree-message, .app-shell[data-theme] .workspace-tree-error { min-height: 26px; display: flex; align-items: center; padding-right: 6px; color: var(--text-muted); font-size: var(--fs-sm); }
 .app-shell[data-theme] .workspace-tree-error { color: color-mix(in srgb, #f87171 70%, var(--theme-text)); }
+/* Status lines are one tree row tall so they line up with the windowed row height. */
+.app-shell[data-theme] .workspace-tree-message, .app-shell[data-theme] .workspace-tree-error { height: 26px; padding-top: 0; padding-bottom: 0; }
 .app-shell[data-theme] .workspace-explorer-footnote { flex: none; padding: 8px 4px; color: var(--text-muted); font-size: var(--fs-sm); border: 0; }
 
 /* Terminal groups: flat tree */

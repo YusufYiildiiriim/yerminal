@@ -45,6 +45,57 @@ export function flattenWorkspaceRows(rootPath: string, entriesByPath: Record<str
   return rows;
 }
 
+export type ExplorerMessageTone = "loading" | "error" | "empty";
+
+/** One line of the explorer list: a tree entry, or a status line (loading, error, empty) under a folder. */
+export type ExplorerRow =
+  | { kind: "entry"; key: string; entry: WorkspaceEntry; depth: number; parentPath: string }
+  | { kind: "message"; key: string; tone: ExplorerMessageTone; path: string; parentPath: string | null; depth: number; error?: string };
+
+export type ExplorerTreeState = {
+  expandedPaths: Record<string, boolean>;
+  entriesByPath: Record<string, WorkspaceEntry[]>;
+  loadingPaths: Record<string, boolean>;
+  errorsByPath: Record<string, string>;
+  isLoaded: (path: string) => boolean;
+};
+
+/** Key of a status row. Starts with "msg|", which no entry path can (paths begin with a drive or "/"). */
+export function explorerMessageKey(tone: ExplorerMessageTone, path: string): string {
+  return `msg|${tone}|${path}`;
+}
+
+/**
+ * Every visible explorer row of one workspace root in display order. Expanded folders
+ * contribute their status line (loading, error or empty) directly before their children.
+ * Root-level status rows have depth 0; root children are at depth 1.
+ */
+export function flattenExplorerRows(rootPath: string, state: ExplorerTreeState): ExplorerRow[] {
+  const rows: ExplorerRow[] = [];
+  const pushMessages = (path: string, parentPath: string | null, depth: number) => {
+    const loading = Boolean(state.loadingPaths[path]);
+    const error = state.errorsByPath[path];
+    const push = (tone: ExplorerMessageTone, extra: { error?: string } = {}) => {
+      rows.push({ kind: "message", key: explorerMessageKey(tone, path), tone, path, parentPath, depth, ...extra });
+    };
+    if (loading) push("loading");
+    if (error) push("error", { error });
+    if (!loading && !error && (state.entriesByPath[path] ?? []).length === 0 && state.isLoaded(path)) push("empty");
+  };
+  const visit = (parentPath: string, depth: number) => {
+    for (const entry of state.entriesByPath[parentPath] ?? []) {
+      rows.push({ kind: "entry", key: entry.path, entry, depth, parentPath });
+      if (entry.isDir && state.expandedPaths[entry.path]) {
+        pushMessages(entry.path, parentPath, depth);
+        visit(entry.path, depth + 1);
+      }
+    }
+  };
+  pushMessages(rootPath, null, 0);
+  visit(rootPath, 1);
+  return rows;
+}
+
 export function isSameOrDescendantTreePath(parent: string, child: string) {
   const normalizedParent = normalizeTreePath(parent);
   const normalizedChild = normalizeTreePath(child);

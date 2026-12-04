@@ -1,5 +1,12 @@
-// Fixed height of one explorer tree row; must match `.workspace-tree-row` in app.css.
-export const TREE_ROW_HEIGHT = 27;
+// Fixed height of one explorer tree row; must match `.app-shell[data-theme] .workspace-tree-row` in shell-ux.css
+// (the theme rule overrides the 27px in app.css, so the rendered row is 26px).
+export const TREE_ROW_HEIGHT = 26;
+
+// Trees with more rows than this are windowed; smaller trees render every row in the same DOM shape.
+export const TREE_WINDOW_MIN_ROWS = 120;
+
+// Rows rendered above and below the viewport so quick scrolling does not show blank space.
+export const TREE_OVERSCAN_ROWS = 8;
 
 // Rows rendered before the viewport has been measured (e.g. first paint).
 const UNMEASURED_ROW_COUNT = 40;
