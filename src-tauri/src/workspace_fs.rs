@@ -219,6 +219,8 @@ struct IndexHandle {
     root_key: String,
     latest_search: AtomicU64,
     last_used: AtomicU64,
+    /// Counts full walks; tests use it to prove changes are applied incrementally.
+    #[cfg(test)]
     full_builds: AtomicU64,
     pending: Mutex<PendingChanges>,
     state: Mutex<RootIndex>,
@@ -268,6 +270,7 @@ fn index_handle(root: &str) -> Result<Arc<IndexHandle>, String> {
             root_key: key,
             latest_search: AtomicU64::new(0),
             last_used: AtomicU64::new(0),
+            #[cfg(test)]
             full_builds: AtomicU64::new(0),
             pending: Mutex::new(PendingChanges::default()),
             state: Mutex::new(RootIndex::default()),
@@ -289,9 +292,17 @@ fn indexed_root_count() -> usize {
 
 /// Starts a search for `root` and returns its ticket. Starting a newer search on the
 /// same root supersedes every older one, which then stops early and reports an error.
-pub fn begin_search(root: &str) -> Result<u64, String> {
+pub fn begin_search(root: &str) -> Result<SearchTicket, String> {
     let handle = index_handle(root)?;
-    Ok(handle.latest_search.fetch_add(1, Ordering::SeqCst) + 1)
+    let id = handle.latest_search.fetch_add(1, Ordering::SeqCst) + 1;
+    Ok(SearchTicket { handle, id })
+}
+
+/// A started search. It holds its index handle, so eviction of the root from the
+/// registry cannot separate the ticket from the counter that supersedes it.
+pub struct SearchTicket {
+    handle: Arc<IndexHandle>,
+    id: u64,
 }
 
 /// Queues changed paths from a watcher batch for every indexed root they touch.
@@ -424,6 +435,26 @@ fn collect_files(
     true
 }
 
+/// Canonical location of a changed path. A path that no longer exists is resolved
+/// through its nearest existing ancestor, so a deleted file reached through a link
+/// still maps to the location its entry is stored under.
+fn resolve_changed_path(raw: &Path) -> Option<PathBuf> {
+    let mut missing: Vec<std::ffi::OsString> = Vec::new();
+    let mut current = raw;
+    loop {
+        if let Ok(resolved) = fs::canonicalize(current) {
+            return Some(
+                missing
+                    .iter()
+                    .rev()
+                    .fold(resolved, |path, part| path.join(part)),
+            );
+        }
+        missing.push(current.file_name()?.to_os_string());
+        current = current.parent()?;
+    }
+}
+
 /// Applies changed paths to the index: drops everything under each changed path,
 /// then re-adds what exists on disk. A path is resolved first, so anything reached
 /// through a link that leaves the root is ignored. On supersession returns the index
@@ -439,12 +470,22 @@ fn apply_changes(
         if superseded() {
             return Err(index);
         }
-        let key = path_key(raw);
-        if !key_is_within(&key, root_key) {
+        let raw_key = path_key(raw);
+        if !key_is_within(&raw_key, root_key) {
             continue;
         }
-        files.retain(|file| !key_is_within(&file.key, &key));
-        let Ok(path) = fs::canonicalize(raw) else {
+        // Entries are stored under resolved paths, so remove by the resolved location too.
+        let resolved = resolve_changed_path(Path::new(raw));
+        let resolved_key = resolved
+            .as_ref()
+            .map(|path| path_key(&path.to_string_lossy()));
+        files.retain(|file| {
+            !key_is_within(&file.key, &raw_key)
+                && !resolved_key
+                    .as_ref()
+                    .is_some_and(|key| key_is_within(&file.key, key))
+        });
+        let Some(path) = resolved else {
             continue;
         };
         if !is_within_root(root, &path) {
@@ -478,24 +519,24 @@ pub fn search_files(
     requested_limit: usize,
 ) -> Result<Vec<WorkspaceEntry>, String> {
     let ticket = begin_search(root)?;
-    search_with_ticket(root, query, requested_limit, ticket)
+    search_with_ticket(&ticket, query, requested_limit)
 }
 
-/// Searches the in-memory index of `root`. `ticket` comes from `begin_search`; once a
-/// newer search starts on the same root, this returns a "superseded" error.
+/// Searches the in-memory index the ticket was started on. Once a newer search starts
+/// on the same root, this returns a "superseded" error.
 pub fn search_with_ticket(
-    root: &str,
+    ticket: &SearchTicket,
     query: &str,
     requested_limit: usize,
-    ticket: u64,
 ) -> Result<Vec<WorkspaceEntry>, String> {
-    let handle = index_handle(root)?;
+    let handle = Arc::clone(&ticket.handle);
     let query = query.trim().replace('\\', "/").to_lowercase();
     if query.is_empty() {
         return Ok(Vec::new());
     }
     let limit = requested_limit.clamp(1, SEARCH_MAX_RESULTS);
-    let superseded = || handle.latest_search.load(Ordering::SeqCst) != ticket;
+    let id = ticket.id;
+    let superseded = || handle.latest_search.load(Ordering::SeqCst) != id;
 
     let mut state = handle
         .state
@@ -517,6 +558,7 @@ pub fn search_with_ticket(
             restore_changes(&handle, changes);
             return Err(SUPERSEDED_MESSAGE.to_owned());
         }
+        #[cfg(test)]
         handle.full_builds.fetch_add(1, Ordering::SeqCst);
         state.files = files;
         state.built_at = Some(Instant::now());
@@ -1330,7 +1372,7 @@ mod tests {
         begin_search(&root).expect("begin newer search");
         add_file(&base, "c.txt", "c");
         record_changed_paths(&[base.join("c.txt").to_string_lossy().into_owned()]);
-        let superseded = search_with_ticket(&root, "c", 10, older).unwrap_err();
+        let superseded = search_with_ticket(&older, "c", 10).unwrap_err();
         assert!(superseded.contains("superseded"), "{superseded}");
 
         let results = search_files(&root, "c.txt", 10).expect("search after supersession");
@@ -1360,10 +1402,29 @@ mod tests {
         let older = begin_search(&root).expect("begin older search");
         let newer = begin_search(&root).expect("begin newer search");
 
-        let superseded = search_with_ticket(&root, "a", 10, older).unwrap_err();
+        let superseded = search_with_ticket(&older, "a", 10).unwrap_err();
         assert!(superseded.contains("superseded"), "{superseded}");
-        let results = search_with_ticket(&root, "a", 10, newer).expect("newer search runs");
+        let results = search_with_ticket(&newer, "a", 10).expect("newer search runs");
         assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn a_newer_search_still_wins_after_its_root_is_evicted() {
+        let (dir, _root) = temp_root();
+        add_file(dir.path(), "a.txt", "a");
+        let root = dir.path().to_string_lossy().into_owned();
+        let older = begin_search(&root).expect("begin older search");
+        let newer = begin_search(&root).expect("begin newer search");
+        for _ in 0..MAX_INDEXED_ROOTS {
+            let (other, _keep) = temp_root();
+            add_file(other.path(), "b.txt", "b");
+            search_files(&other.path().to_string_lossy(), "b", 10).expect("search other root");
+        }
+
+        let results = search_with_ticket(&newer, "a", 10).expect("newest search runs after eviction");
+        assert_eq!(results.len(), 1);
+        let superseded = search_with_ticket(&older, "a", 10).unwrap_err();
+        assert!(superseded.contains("superseded"), "{superseded}");
     }
 
     #[test]
