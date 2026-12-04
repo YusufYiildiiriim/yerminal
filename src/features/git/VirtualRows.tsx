@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { windowRange } from "./changeTree";
 
 /** Fixed height of one change row (file or folder) in a windowed list. */
@@ -46,14 +46,12 @@ export function VirtualRows({ count, rowKey, renderRow }: { count: number; rowKe
     };
   }, [windowed, count]);
 
-  if (!windowed) {
-    return <>{Array.from({ length: count }, (_, index) => <Fragment key={rowKey(index)}>{renderRow(index)}</Fragment>)}</>;
-  }
-
-  const { start, end } = windowRange(count, CHANGE_ROW_HEIGHT, view.scrollTop, view.viewport, OVERSCAN_ROWS);
+  // One structure in both modes: a row keeps its element (and focus) when the list crosses the threshold.
+  const { start, end } = windowed ? windowRange(count, CHANGE_ROW_HEIGHT, view.scrollTop, view.viewport, OVERSCAN_ROWS) : { start: 0, end: count };
   const rows = [];
   for (let index = start; index < end; index += 1) {
-    rows.push(<div key={rowKey(index)} className="change-virtual-row" style={{ position: "absolute", top: index * CHANGE_ROW_HEIGHT, left: 0, right: 0, height: CHANGE_ROW_HEIGHT, overflow: "hidden" }}>{renderRow(index)}</div>);
+    const placed = windowed ? { position: "absolute" as const, top: index * CHANGE_ROW_HEIGHT, left: 0, right: 0, height: CHANGE_ROW_HEIGHT, overflow: "hidden" as const } : undefined;
+    rows.push(<div key={rowKey(index)} className="change-virtual-row" style={placed}>{renderRow(index)}</div>);
   }
-  return <div ref={listRef} className="change-virtual-list" style={{ position: "relative", height: count * CHANGE_ROW_HEIGHT }}>{rows}</div>;
+  return <div ref={listRef} className="change-virtual-list" style={windowed ? { position: "relative", height: count * CHANGE_ROW_HEIGHT } : undefined}>{rows}</div>;
 }
