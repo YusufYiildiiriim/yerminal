@@ -55,7 +55,7 @@ describe("Explorer workspace path joining", () => {
       workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: root, folderPaths: [root] }],
       activeId: "workspace-1",
     }));
-    vi.spyOn(window, "prompt").mockReturnValue(name);
+    const prompt = vi.spyOn(window, "prompt");
     const user = userEvent.setup();
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
@@ -64,6 +64,9 @@ describe("Explorer workspace path joining", () => {
     expect(rootRow).not.toBeNull();
     fireEvent.contextMenu(rootRow!);
     await user.click(screen.getByRole("menuitem", { name: action }));
+    await user.type(await screen.findByRole("textbox", { name: new RegExp(action, "i") }), name);
+    await user.keyboard("{Enter}");
+    expect(prompt).not.toHaveBeenCalled();
 
     const separator = root.includes("\\") ? "\\" : "/";
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith(command, expect.objectContaining({
