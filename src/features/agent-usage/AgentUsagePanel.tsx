@@ -11,6 +11,7 @@ import {
   type LimitSnapshot,
   type LimitWindow,
 } from "./agentUsageFormat";
+import { usePageVisible } from "../../shell/usePageVisible";
 import "./agent-usage.css";
 
 
@@ -23,9 +24,10 @@ const REFRESH_MS = 15_000;
 export function AgentUsagePanel({ enabled }: { enabled: boolean }) {
   const [snapshot, setSnapshot] = useState<AgentUsageSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const visible = usePageVisible();
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isTauri() || !visible) return;
     let mounted = true;
     let inFlight = false;
     const refresh = async () => {
@@ -49,7 +51,7 @@ export function AgentUsagePanel({ enabled }: { enabled: boolean }) {
       mounted = false;
       window.clearInterval(interval);
     };
-  }, [enabled]);
+  }, [enabled, visible]);
 
   if (!isTauri()) return <section className="agent-usage" aria-label="Agent usage"><p className="agent-usage-note">Usage is available in the desktop app.</p></section>;
   if (error) return <section className="agent-usage" aria-label="Agent usage"><p className="agent-usage-error" role="alert">Usage unavailable: {error}</p></section>;

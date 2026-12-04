@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { usePageVisible } from "../../shell/usePageVisible";
 import { classifyWatchPath } from "./repositoryWatchPath";
 import { createStatusRefreshScheduler, type StatusFailKind, type StatusRefreshScheduler } from "./statusRefreshScheduler";
 
@@ -26,6 +27,16 @@ export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () =>
   const latest = useRef(options);
   latest.current = options;
   const schedulerRef = useRef<StatusRefreshScheduler | null>(null);
+  const visible = usePageVisible();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const wasVisible = useRef(visible);
+
+  // One refresh when the page comes back; watcher events while hidden are not read.
+  useEffect(() => {
+    if (visible && !wasVisible.current) schedulerRef.current?.request();
+    wasVisible.current = visible;
+  }, [visible]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -51,7 +62,7 @@ export function useGitStatusRefresh<T>(options: Options<T>): { requestNow: () =>
           }
           // Independent: a batch can hold a branch move and a file edit, and both must be handled.
           if (headMoved) latest.current.onHeadChanged();
-          if (worktreeMoved || headMoved) scheduler.request();
+          if ((worktreeMoved || headMoved) && visibleRef.current) scheduler.request();
         });
         if (cancelled) { unlistenFsChanged(); return; }
         unlisteners.push(unlistenFsChanged);

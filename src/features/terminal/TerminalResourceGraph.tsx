@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { usePageVisible } from "../../shell/usePageVisible";
 import "./terminal-resource-graph.css";
 
 type TerminalSummary = { id: string; name: string; shellLabel: string };
@@ -26,8 +27,10 @@ export function TerminalResourceGraph({ enabled, terminals, activeTerminalId, on
   const [metrics, setMetrics] = useState<TerminalResourceMetric[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const visible = usePageVisible();
 
   useEffect(() => {
+    if (!visible) return;
     let mounted = true;
     let inFlight = false;
     let requestId = 0;
@@ -73,7 +76,7 @@ export function TerminalResourceGraph({ enabled, terminals, activeTerminalId, on
       requestId += 1;
       window.clearInterval(interval);
     };
-  }, [enabled, sessionKey]);
+  }, [enabled, sessionKey, visible]);
 
   const metricBySession = new Map(metrics.map((metric) => [metric.sessionId, metric]));
 
