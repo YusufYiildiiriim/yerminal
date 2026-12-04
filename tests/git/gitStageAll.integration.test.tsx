@@ -37,6 +37,13 @@ function setup(changes: Change[]) {
   });
 }
 
+/** Arguments of every call to one batched command, in call order. */
+function batchCalls(command: string): { path: string; filePaths: string[] }[] {
+  return tauri.invoke.mock.calls
+    .filter(([name]) => name === command)
+    .map(([, args]) => args as { path: string; filePaths: string[] });
+}
+
 /** File paths sent to one stage command, in call order. */
 function calledPaths(command: string): string[] {
   return tauri.invoke.mock.calls
@@ -59,9 +66,12 @@ describe("Git Changes group-wide stage and unstage", () => {
 
     await user.click(await screen.findByRole("button", { name: "Stage all changes" }));
 
-    await waitFor(() => expect(calledPaths("git_stage_file")).toHaveLength(2));
-    expect(calledPaths("git_stage_file").sort()).toEqual(["notes/new.txt", "src/a.ts"]);
+    await waitFor(() => expect(batchCalls("git_stage_paths")).toHaveLength(1));
+    expect(batchCalls("git_stage_paths")[0].path).toBe(root);
+    expect(batchCalls("git_stage_paths")[0].filePaths.slice().sort()).toEqual(["notes/new.txt", "src/a.ts"]);
+    expect(calledPaths("git_stage_file")).toEqual([]);
     expect(calledPaths("git_unstage_file")).toEqual([]);
+    expect(batchCalls("git_unstage_paths")).toEqual([]);
   });
 
   it("Unstage all unstages every staged path and leaves unstaged files alone", async () => {
@@ -76,9 +86,12 @@ describe("Git Changes group-wide stage and unstage", () => {
 
     await user.click(await screen.findByRole("button", { name: "Unstage all changes" }));
 
-    await waitFor(() => expect(calledPaths("git_unstage_file")).toHaveLength(2));
-    expect(calledPaths("git_unstage_file").sort()).toEqual(["src/one.ts", "src/two.ts"]);
+    await waitFor(() => expect(batchCalls("git_unstage_paths")).toHaveLength(1));
+    expect(batchCalls("git_unstage_paths")[0].path).toBe(root);
+    expect(batchCalls("git_unstage_paths")[0].filePaths.slice().sort()).toEqual(["src/one.ts", "src/two.ts"]);
+    expect(calledPaths("git_unstage_file")).toEqual([]);
     expect(calledPaths("git_stage_file")).toEqual([]);
+    expect(batchCalls("git_stage_paths")).toEqual([]);
   });
 
   it("hides the group action when its group is empty", async () => {
