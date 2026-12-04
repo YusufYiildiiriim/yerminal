@@ -1,7 +1,7 @@
 vi.unmock("../../src/features/editor/MonacoCodeEditor");
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const runtime = vi.hoisted(() => ({ load: vi.fn(), ensure: vi.fn(async () => "typescript"), setEnabled: vi.fn(), changed: null as null | (() => void), command: null as null | (() => void), value: "", model: null as any, instance: null as any, create: vi.fn() }));
+const runtime = vi.hoisted(() => ({ load: vi.fn(), ensure: vi.fn(async () => "typescript"), attach: vi.fn(), release: vi.fn(), setEnabled: vi.fn(), changed: null as null | (() => void), command: null as null | (() => void), value: "", model: null as any, instance: null as any, create: vi.fn() }));
 vi.mock("../../src/features/editor/monacoRuntime", () => ({ loadMonaco: runtime.load }));
 import { MonacoCodeEditor } from "../../src/features/editor/MonacoCodeEditor";
 
@@ -12,7 +12,7 @@ beforeEach(() => {
   runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.changed?.(); }), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn((_key: number, callback: () => void) => { runtime.command = callback; }), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.create.mockImplementation(() => runtime.instance);
-  runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn((value: string) => { runtime.value = value; return runtime.model; }), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled } });
+  runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn((value: string) => { runtime.value = value; return runtime.model; }), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled, attach: runtime.attach } });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 let base = { id: "tab-0", path: "C:/repo/a.ts", name: "a.ts", value: "const a = 1;", readOnly: false, enabledLanguages: ["typescript"] as const, fontFamily: "Consolas", fontSize: 13, theme: "obsidian" as const, onChange: vi.fn(), onSave: vi.fn() };
@@ -81,6 +81,14 @@ describe("Monaco editor lifecycle", () => {
     expect(runtime.instance.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ minimap: { enabled: true } }));
     view.rerender(<MonacoCodeEditor {...base} minimap={false} />);
     expect(runtime.instance.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ minimap: { enabled: false } }));
+  });
+  it("holds a TypeScript service reference while a TypeScript or JavaScript editor is mounted", async () => {
+    runtime.attach.mockReturnValue(runtime.release);
+    const view = render(<MonacoCodeEditor {...base} />);
+    await waitFor(() => expect(runtime.attach).toHaveBeenCalledWith("typescript"));
+    expect(runtime.release).not.toHaveBeenCalled();
+    view.unmount();
+    expect(runtime.release).toHaveBeenCalledOnce();
   });
   it("shows an actionable error when the editor fails to load", async () => {
     runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
