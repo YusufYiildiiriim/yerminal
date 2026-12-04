@@ -8,7 +8,7 @@ import type { TerminalWorkspace } from "../terminal/terminalTypes";
 import type { EditorFileTab } from "./CodeWorkspace";
 import { releaseEditorTabModel, retainEditorTab } from "./editorModelStore";
 import { detectEditorLanguage } from "./editorLanguages";
-import { syncOpenTypeScriptTabs } from "./monacoRuntime";
+import { disposeTypeScriptTabSync, syncOpenTypeScriptTabs } from "./monacoRuntime";
 import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey, isEditorTabUnsaved, normalizeEditorNewlines, preserveEditorLineEndings, withoutEditorTabs, type EditorWorkspaceState } from "./editorWorkspaceState";
 
 const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
@@ -279,6 +279,8 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
     }
     syncOpenTypeScriptTabs(openTypeScriptTabs);
   }, [editorWorkspaces]);
+  // Separate from the sync effect: its cleanup runs on every workspace change, which must not cancel a pending release.
+  useEffect(() => disposeTypeScriptTabSync, []);
   useEffect(() => () => {
     for (const entry of autoSaveTimersRef.current.values()) if (entry.timer) clearTimeout(entry.timer);
     autoSaveTimersRef.current.clear();

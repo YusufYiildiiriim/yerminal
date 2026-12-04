@@ -18,6 +18,12 @@ export function createTypeScriptService(start: () => Promise<void>, stop: () => 
         throw error;
       });
     },
+    /** Cancels a pending release; used on unmount so a late timer cannot stop the worker. */
+    dispose(): void {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      hadOpenTabs = false;
+    },
     syncOpenTabs(openTabIds: ReadonlySet<string>): void {
       if (openTabIds.size > 0) {
         hadOpenTabs = true;

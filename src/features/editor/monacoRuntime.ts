@@ -20,6 +20,11 @@ export function syncOpenTypeScriptTabs(openTabIds: ReadonlySet<string>): void {
   typeScript.syncOpenTabs(openTabIds);
 }
 
+/** Cancels any pending worker release when the editor host unmounts. */
+export function disposeTypeScriptTabSync(): void {
+  typeScript.dispose();
+}
+
 const TYPESCRIPT_WORKER_LABELS = new Set(["typescript", "javascript"]);
 
 async function initialize() {
