@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { acquireEditorTabModel, getEditorTabViewState, releaseEditorTabModel, retainEditorTab, setEditorTabViewState } from "../../src/features/editor/editorModelStore";
+import { acquireEditorTabModel, getEditorTabModelValue, getEditorTabVersion, getEditorTabViewState, isEditorTabModelDirty, markEditorTabSaved, noteEditorTabEdit, releaseEditorTabModel, retainEditorTab, setEditorTabViewState, subscribeEditorTabDirty, subscribeEditorTabEdits } from "../../src/features/editor/editorModelStore";
 
 function fakeModel() {
   return { dispose: vi.fn() } as never as import("monaco-editor/editor").editor.ITextModel & { dispose: ReturnType<typeof vi.fn> };
@@ -70,5 +70,64 @@ describe("editor tab model store", () => {
     releaseEditorTabModel("store-tab-1");
     acquireEditorTabModel("store-tab-1", create);
     expect(create).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Models report a version that moves on every edit and returns to an earlier value on undo, as Monaco's alternative version id does.
+function versionedModel(text = "") {
+  const model = { text, version: 1, dispose: vi.fn(), getValue: () => model.text, getAlternativeVersionId: () => model.version };
+  return model as typeof model & import("monaco-editor/editor").editor.ITextModel;
+}
+
+describe("editor tab dirty state", () => {
+  it("derives dirty from the model version against the version at the last save", () => {
+    const model = versionedModel("a");
+    acquireEditorTabModel("store-tab-1", () => model);
+    expect(isEditorTabModelDirty("store-tab-1")).toBe(false);
+    model.text = "ab"; model.version = 2; noteEditorTabEdit("store-tab-1");
+    expect(isEditorTabModelDirty("store-tab-1")).toBe(true);
+    markEditorTabSaved("store-tab-1", getEditorTabVersion("store-tab-1")!);
+    expect(isEditorTabModelDirty("store-tab-1")).toBe(false);
+  });
+
+  it("stays dirty when an edit lands while a save of the earlier version is in flight", () => {
+    const model = versionedModel("a");
+    acquireEditorTabModel("store-tab-1", () => model);
+    model.text = "ab"; model.version = 2; noteEditorTabEdit("store-tab-1");
+    const savedVersion = getEditorTabVersion("store-tab-1")!;
+    model.text = "abc"; model.version = 3; noteEditorTabEdit("store-tab-1");
+    markEditorTabSaved("store-tab-1", savedVersion);
+    expect(isEditorTabModelDirty("store-tab-1")).toBe(true);
+  });
+
+  it("returns the model's current value so saves read the editor, not React state", () => {
+    const model = versionedModel("typed");
+    acquireEditorTabModel("store-tab-1", () => model);
+    expect(getEditorTabModelValue("store-tab-1")).toBe("typed");
+    expect(getEditorTabModelValue("missing")).toBeNull();
+    expect(isEditorTabModelDirty("missing")).toBeNull();
+  });
+
+  it("notifies dirty listeners only when dirty flips, not on every edit", () => {
+    const model = versionedModel("a");
+    acquireEditorTabModel("store-tab-1", () => model);
+    const flips = vi.fn();
+    const unsubscribe = subscribeEditorTabDirty(flips);
+    for (let version = 2; version <= 51; version += 1) { model.version = version; noteEditorTabEdit("store-tab-1"); }
+    expect(flips.mock.calls).toEqual([["store-tab-1", true]]);
+    markEditorTabSaved("store-tab-1", model.version);
+    expect(flips.mock.calls).toEqual([["store-tab-1", true], ["store-tab-1", false]]);
+    unsubscribe();
+  });
+
+  it("reports every edit to edit listeners", () => {
+    const model = versionedModel("a");
+    acquireEditorTabModel("store-tab-1", () => model);
+    const edits = vi.fn();
+    const unsubscribe = subscribeEditorTabEdits(edits);
+    model.version = 2; noteEditorTabEdit("store-tab-1");
+    model.version = 3; noteEditorTabEdit("store-tab-1");
+    expect(edits).toHaveBeenCalledTimes(2);
+    unsubscribe();
   });
 });
