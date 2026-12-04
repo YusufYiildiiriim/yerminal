@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { acquireEditorTabModel, getEditorTabModelValue, getEditorTabVersion, getEditorTabViewState, isEditorTabModelDirty, markEditorTabSaved, noteEditorTabEdit, releaseEditorTabModel, retainEditorTab, setEditorTabViewState, subscribeEditorTabDirty, subscribeEditorTabEdits } from "../../src/features/editor/editorModelStore";
 
 function fakeModel() {
-  return { dispose: vi.fn() } as never as import("monaco-editor/editor").editor.ITextModel & { dispose: ReturnType<typeof vi.fn> };
+  return { dispose: vi.fn(), getValue: () => "", getAlternativeVersionId: () => 1 } as never as import("monaco-editor/editor").editor.ITextModel & { dispose: ReturnType<typeof vi.fn> };
 }
 
 // Each open tab instance is one owner (its workspace id). Drain every owner the tests may leave behind.

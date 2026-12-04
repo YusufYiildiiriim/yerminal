@@ -9,7 +9,7 @@ let tabSeq = 0;
 beforeEach(() => {
   base = { ...base, id: "tab-" + (++tabSeq) };
   runtime.changed = null;
-  runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.changed?.(); }), updateOptions: vi.fn(), dispose: vi.fn() };
+  runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.changed?.(); }), getAlternativeVersionId: () => 1, updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn((_key: number, callback: () => void) => { runtime.command = callback; }), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.create.mockImplementation(() => runtime.instance);
   runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn((value: string) => { runtime.value = value; return runtime.model; }), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled, attach: runtime.attach } });

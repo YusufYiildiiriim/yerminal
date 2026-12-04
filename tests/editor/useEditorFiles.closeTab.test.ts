@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); releaseEditorTabModel("close-tab-1"); });
 
 describe("closing an editor tab", () => {
   it("disposes the tab's Monaco model", async () => {
-    const model = { dispose: vi.fn() } as never;
+    const model = { dispose: vi.fn(), getAlternativeVersionId: () => 1 } as never;
     acquireEditorTabModel("close-tab-1", () => model);
     const workspace = createEmptyEditorWorkspaceState();
     workspace.tabs = [{ id: "close-tab-1", root: "C:/repo", path: "C:/repo/a.ts", name: "a.ts", status: "ready", content: "a", savedContent: "a", error: null, sourceLabel: null, sourceCommitId: null, snapshot: null, isSaving: false, saveError: null }];
