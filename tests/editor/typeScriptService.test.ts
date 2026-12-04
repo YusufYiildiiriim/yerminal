@@ -18,6 +18,24 @@ describe("TypeScript language service gate", () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it("releases the worker when the last TypeScript or JavaScript editor closes", () => {
+    const stop = vi.fn();
+    const service = createTypeScriptService(async () => {}, stop);
+    const first = service.attach("typescript");
+    const second = service.attach("javascript");
+    first();
+    expect(stop).not.toHaveBeenCalled();
+    second();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("ignores editors for other languages when tracking open files", () => {
+    const stop = vi.fn();
+    const service = createTypeScriptService(async () => {}, stop);
+    service.attach("python")();
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   it("allows a retry after a failed start", async () => {
     const start = vi.fn().mockRejectedValueOnce(new Error("chunk unavailable")).mockResolvedValueOnce(undefined);
     const service = createTypeScriptService(start);
