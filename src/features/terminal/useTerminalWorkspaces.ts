@@ -240,6 +240,7 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
       ? ` Unsaved changes in ${unsavedTabs.map((tab) => tab.name).join(", ")} will be discarded.`
       : "";
     if (!(await window.confirm(`Delete workspace "${target.name}" and close its terminals?${unsavedWarning}`))) return;
+    for (const tab of editorWorkspaces[target.id]?.tabs ?? []) releaseEditorTabModel(tab.id, target.id);
     for (const key of [...editorOperationIdsRef.current.keys()]) {
       if ((JSON.parse(key) as [string, string])[0] === target.id) editorOperationIdsRef.current.delete(key);
     }
