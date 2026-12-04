@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-const runtime = vi.hoisted(() => ({ sync: vi.fn() }));
-vi.mock("../../src/features/editor/monacoRuntime", () => ({ syncOpenTypeScriptTabs: runtime.sync }));
+const runtime = vi.hoisted(() => ({ sync: vi.fn(), dispose: vi.fn() }));
+vi.mock("../../src/features/editor/monacoRuntime", () => ({ syncOpenTypeScriptTabs: runtime.sync, disposeTypeScriptTabSync: runtime.dispose }));
 import { useEditorFiles } from "../../src/features/editor/useEditorFiles";
 import { createEmptyEditorWorkspaceState, type EditorWorkspaceState } from "../../src/features/editor/editorWorkspaceState";
 
@@ -23,6 +23,21 @@ function lastOpenTypeScriptTabs(): string[] {
 }
 
 describe("TypeScript worker feed from open editor tabs", () => {
+  it("cancels a pending worker release when the editor unmounts", () => {
+    const hook = renderHook(() => useEditorFiles({
+      activeTerminalWorkspace: { id: "ws-1" } as never,
+      editorWorkspaces: { "ws-1": workspace([], "") },
+      setEditorWorkspaces: vi.fn(),
+      editorOperationIdsRef: { current: new Map() },
+      settings: { autoSave: false } as never,
+      repoPath: "C:/repo",
+      setActiveMainView: vi.fn(),
+      setActiveTool: vi.fn(),
+    }));
+    hook.unmount();
+    expect(runtime.dispose).toHaveBeenCalledOnce();
+  });
+
   it("keeps the worker fed while switching to a non-TypeScript tab and back, and empties it when the last TS/JS tab closes", () => {
     const tsTab = tab("ts-tab", "C:/repo/a.ts");
     const pyTab = tab("py-tab", "C:/repo/b.py");

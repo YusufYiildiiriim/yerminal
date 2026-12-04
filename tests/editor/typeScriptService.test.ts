@@ -59,6 +59,19 @@ describe("TypeScript language service gate", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("does not release after dispose, even with a release pending", () => {
+    vi.useFakeTimers();
+    try {
+      const stop = vi.fn();
+      const service = createTypeScriptService(async () => {}, stop, 30_000);
+      service.syncOpenTabs(new Set(["ts-tab"]));
+      service.syncOpenTabs(new Set());
+      service.dispose();
+      vi.advanceTimersByTime(30_000);
+      expect(stop).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("never releases when no TypeScript tab was ever open", () => {
     vi.useFakeTimers();
     try {
