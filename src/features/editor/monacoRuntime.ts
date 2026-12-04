@@ -1,6 +1,11 @@
 import { createMonacoLanguages } from "./monacoLanguages";
 import { createTypeScriptService } from "./typeScriptService";
 
+// Declared as an untyped module in monacoDefinitions.d.ts; only the two defaults objects are used here.
+type TypeScriptDefaults = { modeConfiguration: unknown; setModeConfiguration(configuration: unknown): void };
+type TypeScriptContribution = { typescriptDefaults: TypeScriptDefaults; javascriptDefaults: TypeScriptDefaults };
+let typeScriptContribution: TypeScriptContribution | undefined;
+
 const TYPESCRIPT_WORKER_LABELS = new Set(["typescript", "javascript"]);
 
 async function initialize() {
@@ -15,17 +20,27 @@ async function initialize() {
       return new EditorWorker();
     },
   };
-  const [monaco] = await Promise.all([import("monaco-editor/editor"), import("monaco-editor/features/register.all")]);
+  const [monaco] = await Promise.all([import("monaco-editor/editor"), import("./monacoContributions")]);
   const { ModesRegistry } = await import("monaco-editor/editor/common/languages/modesRegistry");
   // Pinned Monaco adapter: the public register API drops the registry disposable.
   const languages = createMonacoLanguages(monaco, (language) => ModesRegistry.registerLanguage(language));
-  const typeScript = createTypeScriptService(() => import("monaco-editor/language/typescript/monaco.contribution").then(() => undefined));
+  const typeScript = createTypeScriptService(
+    async () => { typeScriptContribution = await import("monaco-editor/language/typescript/monaco.contribution") as TypeScriptContribution; },
+    () => {
+      // Changing the mode configuration makes Monaco dispose its worker; the next TS/JS request starts a fresh one.
+      const contribution = typeScriptContribution;
+      if (!contribution) return;
+      for (const defaults of [contribution.typescriptDefaults, contribution.javascriptDefaults]) defaults.setModeConfiguration(defaults.modeConfiguration);
+    },
+  );
   return {
     monaco,
     languages: {
       setEnabled: languages.setEnabled,
       dispose: languages.dispose,
       /** Language detection is unchanged; TS/JS additionally starts the semantic service once it is enabled. */
+      /** Counts an open editor on this language; the returned release lets the worker stop when none remain. */
+      attach: (language: string) => typeScript.attach(language),
       ensure: async (path: string) => {
         const language = await languages.ensure(path);
         if (language !== "plaintext") await typeScript.ensureFor(language)?.catch(() => undefined);
