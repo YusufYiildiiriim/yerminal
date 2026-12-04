@@ -67,12 +67,12 @@ describe("explorer root row: name and path on separate lines", () => {
 
   it("aligns the chevron, name line and remove button at the top of a wrapped root row", () => {
     expect(ruleBody(".app-shell[data-theme] .workspace-root-row")).toMatch(/align-items:\s*flex-start/);
-    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-remove")).toMatch(/margin-top:\s*2px/);
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-remove")).toMatch(/margin-top:\s*4px/);
   });
 
   it("centres the root-row chevron on the name line with a top margin", () => {
-    // Toggle is 12 px tall; the name line centre sits ~12.5 px from the row top, so the toggle needs a 6 px top margin.
-    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-tree-toggle")).toMatch(/margin-top:\s*6px/);
+    // The name line is 1.3 em tall and starts at the select's 4 px top padding; the toggle uses the same line box and offset.
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-tree-toggle")).toMatch(/margin-top:\s*4px/);
   });
 
   it("keeps the name on the --fs-md token and uses no literal font size", () => {
