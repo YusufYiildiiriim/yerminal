@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isSameOrDescendantTreePath, isWorkspaceItemMissing, type WorkspaceEntry } from "./workspaceTree";
+import { directoriesAffectedBy, isSameOrDescendantTreePath, isWorkspaceItemMissing, type WorkspaceEntry } from "./workspaceTree";
 
 export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, refreshRequest }: { folders: string[]; activePath: string; collapseOtherFolders: boolean; refreshRequest: { root: string; path: string; nonce: number } | null }) {
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
@@ -96,6 +96,14 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
     }
   }, [loadDirectory]);
 
+  // Re-reads only the expanded folders that contain one of the changed paths.
+  const refreshChangedDirectories = useCallback((changedPaths: string[]) => {
+    for (const path of directoriesAffectedBy(changedPaths, expandedPathsRef.current)) {
+      const meta = metaByPathRef.current.get(path);
+      void loadDirectory(meta?.root ?? path, path, { force: true, parentPath: meta?.parentPath ?? undefined });
+    }
+  }, [loadDirectory]);
+
   useEffect(() => {
     treeGenerationRef.current += 1;
     loadedPathsRef.current.clear();
@@ -147,14 +155,20 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
     let cancelled = false;
     const unlisteners: Array<() => void> = [];
     let debounceTimer: number | undefined;
-    const scheduleRefresh = () => {
+    let pendingChangedPaths = new Set<string>();
+    const scheduleRefresh = (changedPaths: string[]) => {
+      for (const path of changedPaths) pendingChangedPaths.add(path);
       window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(() => refreshExpandedDirectories(), 250);
+      debounceTimer = window.setTimeout(() => {
+        const batch = [...pendingChangedPaths];
+        pendingChangedPaths = new Set<string>();
+        refreshChangedDirectories(batch);
+      }, 250);
     };
     void (async () => {
       try {
         const unlistenFsChanged = await listen<string[]>("workspace-fs-changed", (event) => {
-          if (event.payload.length > 0) scheduleRefresh();
+          if (event.payload.length > 0) scheduleRefresh(event.payload);
         });
         if (cancelled) {
           unlistenFsChanged();
@@ -179,6 +193,6 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
       window.clearTimeout(debounceTimer);
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, [refreshExpandedDirectories]);
+  }, [refreshChangedDirectories, refreshExpandedDirectories]);
   return { expandedPaths, entriesByPath, loadingPaths, errorsByPath, loadedPathsRef, loadDirectory, toggleDirectory };
 }

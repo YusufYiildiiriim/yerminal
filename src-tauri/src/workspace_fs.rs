@@ -70,6 +70,39 @@ fn canonical_scoped_path(root: &Path, requested_path: &str) -> Result<PathBuf, S
     Ok(candidate)
 }
 
+/// True for entries that can point elsewhere: symlinks, and on Windows any
+/// reparse point (junctions). Only these are resolved and checked against the root.
+fn is_link_like(item: &fs::DirEntry) -> bool {
+    if item.file_type().is_ok_and(|file_type| file_type.is_symlink()) {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        item.metadata()
+            .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Path to list for one directory entry. Plain entries keep their own path, which
+/// is already under the canonical directory, so they are not canonicalized (that
+/// is one filesystem round-trip per entry). Links are resolved and must stay
+/// inside the root, otherwise the entry is skipped.
+fn child_entry_path(root: &Path, item: &fs::DirEntry) -> Option<PathBuf> {
+    if !is_link_like(item) {
+        return Some(item.path());
+    }
+    match item.path().canonicalize() {
+        Ok(path) if is_within_root(root, &path) => Some(path),
+        _ => None,
+    }
+}
+
 pub fn list_directory(root: &str, path: &str) -> Result<Vec<WorkspaceEntry>, String> {
     let root = canonical_root(root)?;
     let requested_path = if path.trim().is_empty() {
@@ -93,9 +126,8 @@ pub fn list_directory(root: &str, path: &str) -> Result<Vec<WorkspaceEntry>, Str
     let mut entries = Vec::new();
     for item in iterator {
         let item = item.map_err(|error| format!("Cannot read workspace entry: {error}"))?;
-        let entry_path = match item.path().canonicalize() {
-            Ok(path) if is_within_root(&root, &path) => path,
-            _ => continue,
+        let Some(entry_path) = child_entry_path(&root, &item) else {
+            continue;
         };
         let metadata = match fs::metadata(&entry_path) {
             Ok(metadata) => metadata,
