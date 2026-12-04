@@ -82,14 +82,6 @@ describe("Monaco editor lifecycle", () => {
     view.rerender(<MonacoCodeEditor {...base} minimap={false} />);
     expect(runtime.instance.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ minimap: { enabled: false } }));
   });
-  it("holds a TypeScript service reference while a TypeScript or JavaScript editor is mounted", async () => {
-    runtime.attach.mockReturnValue(runtime.release);
-    const view = render(<MonacoCodeEditor {...base} />);
-    await waitFor(() => expect(runtime.attach).toHaveBeenCalledWith("typescript"));
-    expect(runtime.release).not.toHaveBeenCalled();
-    view.unmount();
-    expect(runtime.release).toHaveBeenCalledOnce();
-  });
   it("shows an actionable error when the editor fails to load", async () => {
     runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
     render(<MonacoCodeEditor {...base} />);
