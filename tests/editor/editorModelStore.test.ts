@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { acquireEditorTabModel, getEditorTabViewState, releaseEditorTabModel, setEditorTabViewState } from "../../src/features/editor/editorModelStore";
+import { acquireEditorTabModel, getEditorTabViewState, releaseEditorTabModel, retainEditorTab, setEditorTabViewState } from "../../src/features/editor/editorModelStore";
 
 function fakeModel() {
   return { dispose: vi.fn() } as never as import("monaco-editor/editor").editor.ITextModel & { dispose: ReturnType<typeof vi.fn> };
 }
 
-afterEach(() => { releaseEditorTabModel("store-tab-1"); releaseEditorTabModel("store-tab-2"); });
+// Several retains can leave references behind; releasing past zero is a no-op, so drain generously.
+afterEach(() => { for (let i = 0; i < 5; i += 1) { releaseEditorTabModel("store-tab-1"); releaseEditorTabModel("store-tab-2"); } });
 
 describe("editor tab model store", () => {
   it("creates one persistent model per tab and reuses it on re-acquire", () => {
@@ -38,6 +39,18 @@ describe("editor tab model store", () => {
     releaseEditorTabModel("store-tab-1");
     expect(model.dispose).toHaveBeenCalledOnce();
     expect(getEditorTabViewState("store-tab-1")).toBeNull();
+  });
+
+  it("keeps a shared model until every tab reference is released", () => {
+    const model = fakeModel();
+    acquireEditorTabModel("store-tab-1", () => model);
+    retainEditorTab("store-tab-1");
+    retainEditorTab("store-tab-1");
+    releaseEditorTabModel("store-tab-1");
+    expect(model.dispose).not.toHaveBeenCalled();
+    expect(acquireEditorTabModel("store-tab-1", fakeModel)).toBe(model);
+    releaseEditorTabModel("store-tab-1");
+    expect(model.dispose).toHaveBeenCalledOnce();
   });
 
   it("creates a fresh model after release", () => {
