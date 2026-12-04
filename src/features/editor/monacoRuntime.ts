@@ -20,7 +20,7 @@ async function initialize() {
       return new EditorWorker();
     },
   };
-  const [monaco] = await Promise.all([import("monaco-editor/editor"), import("./monacoContributions")]);
+  const [monaco] = await Promise.all([import("monaco-editor/editor"), import("monaco-editor/features/register.all")]);
   const { ModesRegistry } = await import("monaco-editor/editor/common/languages/modesRegistry");
   // Pinned Monaco adapter: the public register API drops the registry disposable.
   const languages = createMonacoLanguages(monaco, (language) => ModesRegistry.registerLanguage(language));
