@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
+import { getEditorTabModelValue } from "../../src/features/editor/editorModelStore";
 
 const tauriMocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -128,5 +129,22 @@ describe("removing a workspace folder closes its editor tabs", () => {
     expect(await screen.findByText("No folders in this workspace")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Edit notes.txt" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /notes\.txt/ })).not.toBeInTheDocument();
+  });
+
+  it("releases the removed folder's editor models", async () => {
+    const user = userEvent.setup();
+    seedWorkspace();
+    render(<App />);
+    fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
+
+    await user.click(await screen.findByRole("button", { name: /notes/ }));
+    const editor = await screen.findByRole("textbox", { name: "Edit notes.txt" });
+    await waitFor(() => expect(editor).toHaveValue("disk baseline"));
+    const tabId = "workspace:" + rootPath + ":" + rootPath + "\\notes.txt";
+    expect(getEditorTabModelValue(tabId)).toBe("disk baseline");
+    await user.click(screen.getByRole("button", { name: "Remove repo from this workspace" }));
+
+    expect(await screen.findByText("No folders in this workspace")).toBeInTheDocument();
+    expect(getEditorTabModelValue(tabId)).toBeNull();
   });
 });
