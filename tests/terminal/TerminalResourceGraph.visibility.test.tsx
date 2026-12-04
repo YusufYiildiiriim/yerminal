@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({
@@ -51,5 +51,19 @@ describe("TerminalResourceGraph visibility", () => {
     setVisibility("visible");
     await advance(0);
     expect(tauri.invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("TerminalResourceGraph keeps metrics across visibility changes", () => {
+  it("keeps the last values and does not show Collecting metrics when the page becomes visible", async () => {
+    tauri.invoke.mockResolvedValue([{ sessionId: "one", available: true, processCount: 1, memoryBytes: 2048, cpuPercent: 3 }]);
+    render(<TerminalResourceGraph enabled workspaceName="W" terminals={terminals} activeTerminalId="one" onFocusTerminal={vi.fn()} />);
+    await advance(0);
+    expect(screen.getByText(/2\.00 KB/)).toBeTruthy();
+
+    setVisibility("hidden");
+    setVisibility("visible");
+    expect(screen.queryByText("Collecting metrics…")).toBeNull();
+    expect(screen.getByText(/2\.00 KB/)).toBeTruthy();
   });
 });
