@@ -5,8 +5,10 @@ function fakeModel() {
   return { dispose: vi.fn() } as never as import("monaco-editor/editor").editor.ITextModel & { dispose: ReturnType<typeof vi.fn> };
 }
 
-// Several retains can leave references behind; releasing past zero is a no-op, so drain generously.
-afterEach(() => { for (let i = 0; i < 5; i += 1) { releaseEditorTabModel("store-tab-1"); releaseEditorTabModel("store-tab-2"); } });
+// Each open tab instance is one owner (its workspace id). Drain every owner the tests may leave behind.
+afterEach(() => {
+  for (const tabId of ["store-tab-1", "store-tab-2"]) for (const owner of ["", "ws-a", "ws-b"]) releaseEditorTabModel(tabId, owner);
+});
 
 describe("editor tab model store", () => {
   it("creates one persistent model per tab and reuses it on re-acquire", () => {
@@ -41,15 +43,24 @@ describe("editor tab model store", () => {
     expect(getEditorTabViewState("store-tab-1")).toBeNull();
   });
 
-  it("keeps a shared model until every tab reference is released", () => {
+  it("keeps a shared model until every workspace that opened the tab releases it", () => {
     const model = fakeModel();
     acquireEditorTabModel("store-tab-1", () => model);
-    retainEditorTab("store-tab-1");
-    retainEditorTab("store-tab-1");
-    releaseEditorTabModel("store-tab-1");
+    retainEditorTab("store-tab-1", "ws-a");
+    retainEditorTab("store-tab-1", "ws-b");
+    releaseEditorTabModel("store-tab-1", "ws-a");
     expect(model.dispose).not.toHaveBeenCalled();
     expect(acquireEditorTabModel("store-tab-1", fakeModel)).toBe(model);
-    releaseEditorTabModel("store-tab-1");
+    releaseEditorTabModel("store-tab-1", "ws-b");
+    expect(model.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("counts a tab instance once when it is retained twice in the same tick", () => {
+    const model = fakeModel();
+    acquireEditorTabModel("store-tab-1", () => model);
+    retainEditorTab("store-tab-1", "ws-a");
+    retainEditorTab("store-tab-1", "ws-a");
+    releaseEditorTabModel("store-tab-1", "ws-a");
     expect(model.dispose).toHaveBeenCalledOnce();
   });
 
