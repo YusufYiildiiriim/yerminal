@@ -58,7 +58,8 @@ describe("Git Changes layout A: commit hint line", () => {
   });
 
   it("opens the commit box only when staged changes exist", () => {
-    expect(app).toMatch(/stagedChanges\.length > 0 && <section className="git-commit-box"/);
+    expect(app).toMatch(/stagedChanges\.length > 0 && <CommitBox/);
+    expect(app).toMatch(/<section className="git-commit-box"/);
     expect(app).toMatch(/className="git-commit-min"/);
   });
 });
