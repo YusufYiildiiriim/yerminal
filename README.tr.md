@@ -19,21 +19,21 @@ yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı 
 
 ## Özellikler
 
-- **Terminal çalışma alanı**: Her biri kendi bölmesinde çalışan PowerShell, Bash veya Zsh oturumları. **Split** düzeniyle yan yana dizebilir ya da **Free** düzeniyle bir tuval üzerinde serbestçe yerleştirebilirsiniz.
+- **Terminal çalışma alanı**: Her biri kendi bölmesinde çalışan PowerShell, Bash veya Zsh oturumları. **Split** düzeniyle yan yana dizebilir ya da **Free** düzeniyle bir tuval üzerinde serbestçe yerleştirebilirsiniz. Bir terminali kapattığınızda, o terminalin başlattığı işlemler de durdurulur.
 - **Terminal grupları**: Terminalleri kenar çubuğunda gruplayın. Örneğin ajanları bir grupta, geliştirme sunucularını ya da günlükleri başka bir grupta tutun.
 - **Ajan profilleri**: Claude Code ve Codex CLI hazır gelir. Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
 - **Kaynak kullanımı**: Her oturumun CPU ve bellek kullanımı, çalışma alanının altındaki şeritte gösterilir.
 - **Ajan kullanımı**: Codex CLI ve Claude Code'un yerel kullanımını gösteren, isteğe bağlı bir kenar çubuğu paneli.
-- **Editör**: Dosya sekmeleri, otomatik kaydetme, dosya gezgini ve Ctrl+P ile hızlı dosya açma özellikli Monaco editörü.
-- **Git**: Değişiklikleri hazırlama, hazırlığı geri alma, geri alma (discard) ve commit atma; yan yana fark görünümü; dal oluşturma, geçiş, yeniden adlandırma, silme ve çakışma çözümlü birleştirme; fetch, pull ve push; GitHub CLI ile isteğe bağlı GitHub deposu oluşturarak dal yayımlama; dosyaları, farkları ve salt okunur dosya anlık görüntüleriyle commit geçmişi grafiği.
+- **Editör**: Dosya sekmeleri, otomatik kaydetme, dosya gezgini ve Ctrl+P ile hızlı dosya açma özellikli Monaco editörü. Razor (`.razor`, `.cshtml`) varsayılan olarak etkindir; XML (`.csproj`, `.props`, `.targets`) ise Ayarlar'dan etkinleştirilebilir.
+- **Git**: Değişiklikleri hazırlama, hazırlığı geri alma, geri alma (discard) ve commit atma; Stage all, Unstage all ve klasör ya da tümü için discard işlemleri dahil; yan yana fark görünümü; dal oluşturma, geçiş, yeniden adlandırma, silme ve çakışma çözümlü birleştirme; fetch, pull ve push; GitHub CLI ile isteğe bağlı GitHub deposu oluşturarak dal yayımlama; dosyaları, farkları ve salt okunur dosya anlık görüntüleriyle commit geçmişi grafiği.
 - **Apps paneli**: YouTube Music, YouTube ve X'i uygulama penceresi olarak barındıran, sağda duran bir dock. Eklediğiniz yerel `.exe` dosyaları da burada açılır.
-- **Çalışma alanı**: Özel başlık çubuğu, daraltılabilir araç kenar çubuğu, uygulama içi sürüm notları, arayüz boyutu ayarları ve koyu temalar.
+- **Çalışma alanı**: Özel başlık çubuğu, isteğe bağlı otomatik gizlemeli daraltılabilir araç kenar çubuğu, uygulama içi sürüm notları, arayüz boyutu ayarları ve koyu temalar.
 
 ## Kullanım
 
 ### Terminaller ve gruplar
 
-Terminaller kenar çubuğunda gruplar altında durur. Bir grubun `+` düğmesiyle o gruba yeni terminal ekleyin. **Split** düzeni terminalleri çalışma alanında yan yana dizer; tek bir terminal varsa tüm alanı kaplar. **Free** düzeni her terminali tuval üzerinde sürükleyip boyutlandırmanıza izin verir. Bir bölmenin menüsündeki **Split right** seçeneğiyle onun yanına yeni bir terminal açabilirsiniz.
+Terminaller kenar çubuğunda gruplar altında durur. Bir grubun `+` düğmesiyle o gruba yeni terminal ekleyin. **Split** düzeni terminalleri çalışma alanında yan yana dizer; tek bir terminal varsa tüm alanı kaplar. **Free** düzeni her terminali tuval üzerinde sürükleyip boyutlandırmanıza izin verir. Bir bölmenin menüsündeki **Split right** seçeneğiyle onun yanına yeni bir terminal açabilirsiniz. Terminal açarken, çalışma alanı klasörünün bir alt klasörünü o terminalin çalışma dizini olarak seçebilirsiniz. Başka bir gruptaki bir terminali seçtiğinizde o terminal odağa gelir.
 
 ![Free düzeninde agents ve runs terminal gruplarının göründüğü kenar çubuğu](docs/images/terminal-groups.webp)
 
@@ -47,13 +47,13 @@ Dosyaları ada göre aramak ve editörde açmak için **Ctrl+P** tuşuna basın.
 
 ### Editör
 
-Sol taraftaki dosya gezgini çalışma alanının klasörlerini listeler. Bir dosyaya tıkladığınızda editörde bir sekmede açılır. Free düzeninde her editör bölmesi taşınabilir ve boyutlandırılabilir. **Move file…** menüsü bir dosyayı başka bir bölmeye taşır. **Auto Save** açıkken değişiklikler yazmayı bıraktıktan bir saniye sonra kaydedilir. **Ctrl+S** ise hemen kaydeder.
+Sol taraftaki dosya gezgini çalışma alanının klasörlerini listeler. Daha fazla klasör eklemek için başlığındaki **Add folders** düğmesini kullanın. Uzun klasör yolları birden fazla satıra sarılır. **New File** ve **New Folder** gezginin içinde bir ad alanı açar. Bir dosyaya tıkladığınızda editörde bir sekmede açılır. Free düzeninde her editör bölmesi taşınabilir ve boyutlandırılabilir. **Move file…** menüsü bir dosyayı başka bir bölmeye taşır. **Auto Save** açıkken değişiklikler yazmayı bıraktıktan bir saniye sonra kaydedilir. **Ctrl+S** ise hemen kaydeder.
 
 ![Gezgin ve üç editör bölmesi](docs/images/editor.webp)
 
 ### Git Changes
 
-**Git Changes** sekmesi her deponun hazırlanmış ve hazırlanmamış değişikliklerini gösterir. Dosyaları hazırlayıp hazırlığını geri alabilir, değişikliklerini geri alabilir (discard), commit mesajı yazıp hazırlanmış dosyaları commit edebilirsiniz. Bir dosya seçtiğinizde farkını yan yana görürsünüz. Uzak sunucusu olmayan bir dal için **Publish** bir pencere açar. Bu pencere GitHub CLI ile yeni bir GitHub deposu oluşturur ya da girdiğiniz bir uzak adresi kullanır.
+**Git Changes** sekmesi her deponun hazırlanmış ve hazırlanmamış değişikliklerini gösterir. Dosyaları hazırlayıp hazırlığını geri alabilir, ya da bir liste başlığındaki **+** ve **−** düğmeleriyle hepsini topluca hazırlayıp hazırlığını kaldırabilirsiniz. Bir dosyanın değişikliklerini geri alabilir (discard), bir klasör ya da liste başlığındaki **↶** düğmesiyle o klasördeki ya da tüm değişikliklerdeki değişiklikleri geri alabilirsiniz. Commit mesajı yazıp hazırlanmış dosyaları commit edebilirsiniz. Bir dosya seçtiğinizde farkını yan yana görürsünüz. Uzak sunucusu olmayan bir dal için **Publish** bir pencere açar. Bu pencere GitHub CLI ile yeni bir GitHub deposu oluşturur ya da girdiğiniz bir uzak adresi kullanır.
 
 ![Hazırlanmış ve hazırlanmamış dosyalar ile yan yana fark görünümü](docs/images/git-changes.webp)
 
@@ -65,7 +65,7 @@ Sol taraftaki dosya gezgini çalışma alanının klasörlerini listeler. Bir do
 
 ### Apps paneli
 
-Apps paneli pencerenin sağında duran bir dock'tur. Açık her uygulama için bir sekmesi vardır. YouTube Music, YouTube ve X hazır gelir. Her biri Brave'de, Brave yüklü değilse Microsoft Edge'de bir uygulama penceresi olarak açılır. Dock'taki **Add app** (+) düğmesiyle bir uygulama açabilir ya da kendi `.exe` dosyanızı bir ad ve isteğe bağlı başlatma argümanlarıyla (örneğin Android emülatörünün `-avd` seçeneği) ekleyebilirsiniz. Kendi uygulamalarınızı aynı menüden düzenleyebilir ya da kaldırabilirsiniz.
+Apps paneli pencerenin sağında duran bir dock'tur. Açık her uygulama için bir sekmesi vardır. YouTube Music, YouTube ve X hazır gelir. Her biri Brave'de, Brave yüklü değilse Microsoft Edge'de bir uygulama penceresi olarak açılır. Dock'taki **Add app** (+) düğmesiyle bir uygulama açabilir ya da kendi `.exe` dosyanızı bir ad ve isteğe bağlı başlatma argümanlarıyla (örneğin Android emülatörünün `-avd` seçeneği) ekleyebilirsiniz. Kendi uygulamalarınızı aynı menüden düzenleyebilir ya da kaldırabilirsiniz. yerminal'i uygulamalar açıkken kapatırsanız, uygulamaları da kapatmak, açık bırakmak ya da işlemi iptal etmek isteyip istemediğiniz sorulur.
 
 Varsayılan olarak bir uygulama penceresi **dock'a kilitlidir** ve dock'u doldurur. Dock araç çubuğundaki **Free window** düğmesiyle etkin uygulamayı, dock içinde taşınıp boyutlandırılabilen serbest bir pencereye çevirebilirsiniz. yerminal bu tercihi her uygulama için hatırlar. Kendi en-boy oranını koruyan bir uygulama, dock'a bu oranı bozulmadan sığdırılır ve esnetilmez.
 
@@ -79,7 +79,7 @@ Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşır
 - **Editor**: Editör yazı tipi ve boyutu, minimap, Auto Save ve Quick Open scope.
 - **Languages**: Etkinleştirdiğiniz editör dilleri.
 - **Explorer**: Gezgin ayarları.
-- **Terminal**: Yeni terminaller için varsayılan klasör ve grup, ayrıca başlangıçta terminallerin geri yüklenip yüklenmeyeceği.
+- **Terminal**: Yeni terminaller için varsayılan klasör ve grup, başlangıçta terminallerin geri yüklenip yüklenmeyeceği, scrollback uzunluğu ve GPU (WebGL) işleme. Metin ekran kartınızda bozuk görünüyorsa GPU işlemeyi kapatın.
 - **Keyboard shortcuts**: Kısayolların listesi.
 
 ![Appearance bölümünde açık Ayarlar penceresi](docs/images/settings.webp)
@@ -149,15 +149,17 @@ src/                        React + TypeScript ön yüzü
   shell/                    özel pencere başlık çubuğu
   styles/                   temalar ve genel CSS
 src-tauri/                  Rust arka ucu (Tauri 2)
-  src/terminal.rs           PTY oturumları, kabuk algılama, ajan profilleri
-  src/git.rs                libgit2 ile Git okuma ve yazma işlemleri
-  src/git_remote.rs         sistemdeki git ile fetch, pull ve push
+  src/lib.rs                uygulama kurulumu; Tauri komutları src/commands/ içinde
+  src/commands/             Tauri komut işleyicileri (terminal, git, workspace)
+  src/terminal/             PTY oturumları, kabuk algılama, ajan profilleri, Job Object temizliği
+  src/git/                  libgit2 ile Git okuma ve yazma işlemleri
+  src/git_remote/           sistemdeki git ile fetch, pull ve push, ayrıca GitHub yayımlama
   src/git_gate.rs           aynı anda çalışan Git okumalarının sayısını sınırlar
-  src/app_panel.rs          tarayıcı uygulama pencerelerinin dock'a yerleştirilmesi (Windows)
-  src/app_panel_apps.rs     hazır ve kullanıcı uygulamalarının kataloğu
+  src/app_panel/            tarayıcı uygulama pencerelerinin dock'a yerleştirilmesi (Windows)
+  src/app_panel_apps/       hazır ve kullanıcı uygulamalarının kataloğu
   src/app_panel_rescue.rs   yerminal beklenmedik şekilde kapanırsa barındırılan pencereleri geri verir
-  src/agent_usage.rs        yerel Codex CLI ve Claude Code kullanımı
-  src/workspace_fs.rs       çalışma alanı dosya erişimi
+  src/agent_usage/          yerel Codex CLI ve Claude Code kullanımı
+  src/workspace_fs/         çalışma alanı dosya erişimi
   src/workspace_watch.rs    gezgin için dosya sistemi izleyicisi
   agents.toml               varsayılan ajan profilleri
 tests/                      özellik bazında gruplanmış Vitest ön yüz testleri
@@ -169,11 +171,11 @@ scripts/                    Tauri CLI sarmalayıcısı (tauri.mjs, tauri.ps1)
 
 ### Nerelere bakmalı
 
-- **Terminal davranışı**: `src/features/terminal/TerminalPane.tsx` (xterm.js) ve `src-tauri/src/terminal.rs` (oturumlar ve kabuklar).
-- **Ajan profilleri**: `src-tauri/agents.toml` ve `src-tauri/src/terminal.rs` içindeki `load_agent_profiles`.
+- **Terminal davranışı**: `src/features/terminal/TerminalPane.tsx` (xterm.js) ve `src-tauri/src/terminal/` (oturumlar ve kabuklar).
+- **Ajan profilleri**: `src-tauri/agents.toml` ve `src-tauri/src/terminal/profiles.rs` içindeki `load_agent_profiles`.
 - **Editör**: `src/features/editor/CodeWorkspace.tsx` ve `MonacoCodeEditor.tsx`.
-- **Git**: arayüz için `src/features/git/GitCard.tsx`, yerel işlemler için `src-tauri/src/git.rs`, fetch, pull ve push için `src-tauri/src/git_remote.rs`.
-- **Apps paneli**: arayüz için `src/features/app-panel/AppPanelDock.tsx`, pencere barındırma için `src-tauri/src/app_panel.rs`, uygulama kataloğu için `src-tauri/src/app_panel_apps.rs`.
+- **Git**: arayüz için `src/features/git/GitCard.tsx`, yerel işlemler için `src-tauri/src/git/`, fetch, pull ve push için `src-tauri/src/git_remote/`.
+- **Apps paneli**: arayüz için `src/features/app-panel/AppPanelDock.tsx`, pencere barındırma için `src-tauri/src/app_panel/`, uygulama kataloğu için `src-tauri/src/app_panel_apps/`.
 - **Ayarlar**: `src/features/settings/SettingsDialog.tsx`.
 - **Temalar**: `src/styles/themes.css`.
 - **Sürüm notları**: `src/features/releaseNotes/releases.json`. Uygulama sürümü `package.json`, `src-tauri/tauri.conf.json` ve `src-tauri/Cargo.toml` dosyalarında durur. `tests/config/release-check.test.ts` bunların birbiriyle uyumlu olduğunu denetler.
@@ -207,7 +209,10 @@ cd src-tauri && cargo test --locked
 cd src-tauri && cargo clippy --all-targets --locked
 ```
 
-Masaüstü duman testleri, derlenmiş Windows çalıştırılabilir dosyasını `tauri-driver` ve Microsoft Edge WebDriver ile çalıştırır. Bu testler CI'da çalışmaz. Önce `npm run tauri -- build --no-bundle` ile çalıştırılabilir dosyayı derleyin, `tauri-driver` (`cargo install tauri-driver --locked`) kurun ve Microsoft Edge sürümünüze uyan bir Edge sürücüsü yükleyin. Ardından `npm run test:e2e` komutunu çalıştırın. Betik `src-tauri/target/release/yerminal.exe` dosyasını bekler.
+Masaüstü duman testleri, derlenmiş Windows çalıştırılabilir dosyasını `tauri-driver` ve Microsoft Edge WebDriver ile çalıştırır. Bu testler CI'da çalışmaz. Önce `npm run tauri -- build --no-bundle` ile çalıştırılabilir dosyayı derleyin, `tauri-driver` (`cargo install tauri-driver --locked`) kurun ve Microsoft Edge sürümünüze uyan bir Edge sürücüsü yükleyin. Ardından `npm run test:e2e` komutunu çalıştırın. Varsayılan olarak betik `src-tauri/target/release/yerminal.exe` dosyasını ve sürücüleri `%USERPROFILE%\.cargo\bin` içinde bekler. Bunu geçersiz kılan iki isteğe bağlı ortam değişkeni vardır:
+
+- `YERMINAL_E2E_APP`: test edilecek yerminal çalıştırılabilir dosyasının yolu.
+- `YERMINAL_E2E_NATIVE_DRIVER`: Edge sürümünüzle uyumlu bir `msedgedriver.exe` yolu. Cargo bin klasöründeki kopya güncel değilse kullanın.
 
 ## Katkıda bulunma
 
