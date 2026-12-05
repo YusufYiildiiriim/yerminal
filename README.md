@@ -19,21 +19,21 @@ yerminal is a Windows desktop app for developers who run several AI coding agent
 
 ## Features
 
-- **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout.
+- **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout. Closing a terminal also stops the processes it started.
 - **Terminal groups**: group terminals in the sidebar, for example agents in one group and dev servers or logs in another.
 - **Agent profiles**: Claude Code and Codex CLI are included. Add your own agents (command and arguments) in `agents.toml`.
 - **Resource usage**: CPU and memory for each session, shown in a strip at the bottom of the workspace.
 - **Agent usage**: an optional sidebar panel that shows local usage for Codex CLI and Claude Code.
-- **Editor**: Monaco editor with file tabs, autosave, a file explorer, and Ctrl+P quick open.
-- **Git**: stage, unstage, discard, and commit; a side-by-side diff view; branch checkout, create, rename, delete, and merge with conflict resolution; fetch, pull, and push; publish a branch, optionally creating a GitHub repository with the GitHub CLI; a commit history graph with per-commit files, diffs, and read-only file snapshots.
+- **Editor**: Monaco editor with file tabs, autosave, a file explorer, and Ctrl+P quick open. Razor (`.razor`, `.cshtml`) is enabled by default, and XML (`.csproj`, `.props`, `.targets`) can be enabled in Settings.
+- **Git**: stage, unstage, discard, and commit, including stage all, unstage all, and discard all or per folder; a side-by-side diff view; branch checkout, create, rename, delete, and merge with conflict resolution; fetch, pull, and push; publish a branch, optionally creating a GitHub repository with the GitHub CLI; a commit history graph with per-commit files, diffs, and read-only file snapshots.
 - **Apps panel**: a right-side dock that hosts YouTube Music, YouTube, and X as app windows, plus any local `.exe` you add.
-- **Workspace**: custom title bar, collapsible tool sidebar, in-app version notes, interface size settings, and dark themes.
+- **Workspace**: custom title bar, collapsible tool sidebar with optional auto-hide, in-app version notes, interface size settings, and dark themes.
 
 ## Usage
 
 ### Terminals and groups
 
-Terminals live in groups in the sidebar. Use a group's `+` button to add a terminal to it. The **Split** layout tiles the terminals in the workspace, and a single terminal fills the whole area. The **Free** layout lets you drag and resize each terminal on a canvas. Use **Split right** in a pane's menu to create a new terminal beside it.
+Terminals live in groups in the sidebar. Use a group's `+` button to add a terminal to it. The **Split** layout tiles the terminals in the workspace, and a single terminal fills the whole area. The **Free** layout lets you drag and resize each terminal on a canvas. Use **Split right** in a pane's menu to create a new terminal beside it. When you open a terminal, you can pick a subfolder of a workspace folder as its working directory. Selecting a terminal in another group focuses that terminal.
 
 ![Sidebar with the agents and runs terminal groups in the Free layout](docs/images/terminal-groups.webp)
 
@@ -47,13 +47,13 @@ Press **Ctrl+P** to search for files by name and open one in the editor. The sea
 
 ### Editor
 
-The file explorer on the left lists the folders of the workspace. Click a file to open it in an editor tab. In the Free layout, each editor pane can be moved and resized, and the **Move file…** menu moves a file to another pane. With **Auto Save** on, edits are saved one second after you stop typing. **Ctrl+S** saves immediately.
+The file explorer on the left lists the folders of the workspace. Use the **Add folders** button in its header to add more. Long folder paths wrap onto several lines. **New File** and **New Folder** open a name field inside the explorer. Click a file to open it in an editor tab. In the Free layout, each editor pane can be moved and resized, and the **Move file…** menu moves a file to another pane. With **Auto Save** on, edits are saved one second after you stop typing. **Ctrl+S** saves immediately.
 
 ![Explorer with three editor panes](docs/images/editor.webp)
 
 ### Git Changes
 
-The **Git Changes** tab shows the staged and unstaged changes of each repository. Stage or unstage files, discard a file's changes, write a commit message, and commit the staged files. Select a file to see its diff side by side. For a branch without a remote, **Publish** opens a dialog that creates a GitHub repository with the GitHub CLI, or uses a remote URL you enter.
+The **Git Changes** tab shows the staged and unstaged changes of each repository. Stage or unstage files, or use the **+** and **−** buttons in a list header to stage or unstage all of them. Discard a file's changes, or use the **↶** button on a folder or list header to discard the changes in that folder or in all changes. Write a commit message, and commit the staged files. Select a file to see its diff side by side. For a branch without a remote, **Publish** opens a dialog that creates a GitHub repository with the GitHub CLI, or uses a remote URL you enter.
 
 ![Git Changes with staged and unstaged files and a side-by-side diff](docs/images/git-changes.webp)
 
@@ -65,7 +65,7 @@ The **Git Graph** tab lists the commits of the selected branch with the author, 
 
 ### Apps panel
 
-The Apps panel is a dock on the right side of the window. It has one tab for each open app. YouTube Music, YouTube, and X are built in. Each one opens as an app window in Brave, or in Microsoft Edge when Brave is not installed. Use the **Add app** (+) button in the dock to open an app or add your own `.exe` with a name and optional launch arguments, such as the Android emulator's `-avd` option. You can edit or remove your own apps from the same menu.
+The Apps panel is a dock on the right side of the window. It has one tab for each open app. YouTube Music, YouTube, and X are built in. Each one opens as an app window in Brave, or in Microsoft Edge when Brave is not installed. Use the **Add app** (+) button in the dock to open an app or add your own `.exe` with a name and optional launch arguments, such as the Android emulator's `-avd` option. You can edit or remove your own apps from the same menu. When you close yerminal while apps are open, it asks whether to close the apps too, keep them open, or cancel.
 
 By default, an app window is **locked to the dock** and fills it. Use the **Free window** button in the dock toolbar to switch the active app to a free window that you can move and resize inside the dock. yerminal remembers this choice for each app. An app that keeps its own aspect ratio is fitted into the dock with its ratio intact instead of being stretched.
 
@@ -79,7 +79,7 @@ Open settings from the **Help & Settings** button at the bottom of the sidebar. 
 - **Editor**: editor font and size, minimap, Auto Save, and Quick Open scope.
 - **Languages**: the editor languages you enable.
 - **Explorer**: explorer settings.
-- **Terminal**: the default folder and group for new terminals, and whether terminals are restored on startup.
+- **Terminal**: the default folder and group for new terminals, whether terminals are restored on startup, scrollback length, and GPU (WebGL) rendering. Turn GPU rendering off if text looks wrong on your graphics card.
 - **Keyboard shortcuts**: the list of shortcuts.
 
 ![Settings dialog on the Appearance section](docs/images/settings.webp)
@@ -149,15 +149,17 @@ src/                        React + TypeScript frontend
   shell/                    custom window title bar
   styles/                   themes and global CSS
 src-tauri/                  Rust backend (Tauri 2)
-  src/terminal.rs           PTY sessions, shell detection, agent profiles
-  src/git.rs                Git reads and writes through libgit2
-  src/git_remote.rs         fetch, pull, and push through the system git
+  src/lib.rs                app setup; Tauri commands are in src/commands/
+  src/commands/             Tauri command handlers (terminal, git, workspace)
+  src/terminal/             PTY sessions, shell detection, agent profiles, Job Object cleanup
+  src/git/                  Git reads and writes through libgit2
+  src/git_remote/           fetch, pull, and push through the system git, and GitHub publish
   src/git_gate.rs           limits how many Git reads run at once
-  src/app_panel.rs          hosting browser app windows in the dock (Windows)
-  src/app_panel_apps.rs     built-in and user-defined app catalog
+  src/app_panel/            hosting browser app windows in the dock (Windows)
+  src/app_panel_apps/       built-in and user-defined app catalog
   src/app_panel_rescue.rs   gives hosted windows back if yerminal exits unexpectedly
-  src/agent_usage.rs        local Codex CLI and Claude Code usage
-  src/workspace_fs.rs       workspace file access
+  src/agent_usage/          local Codex CLI and Claude Code usage
+  src/workspace_fs/         workspace file access
   src/workspace_watch.rs    file-system watcher for the explorer
   agents.toml               default agent profiles
 tests/                      Vitest UI tests, grouped by feature
@@ -169,11 +171,11 @@ scripts/                    Tauri CLI wrapper (tauri.mjs, tauri.ps1)
 
 ### Where to look
 
-- **Terminal behavior**: `src/features/terminal/TerminalPane.tsx` (xterm.js) and `src-tauri/src/terminal.rs` (sessions and shells).
-- **Agent profiles**: `src-tauri/agents.toml` and `load_agent_profiles` in `src-tauri/src/terminal.rs`.
+- **Terminal behavior**: `src/features/terminal/TerminalPane.tsx` (xterm.js) and `src-tauri/src/terminal/` (sessions and shells).
+- **Agent profiles**: `src-tauri/agents.toml` and `load_agent_profiles` in `src-tauri/src/terminal/profiles.rs`.
 - **Editor**: `src/features/editor/CodeWorkspace.tsx` and `MonacoCodeEditor.tsx`.
-- **Git**: `src/features/git/GitCard.tsx` for the UI, `src-tauri/src/git.rs` for local operations, and `src-tauri/src/git_remote.rs` for fetch, pull, and push.
-- **App panel**: `src/features/app-panel/AppPanelDock.tsx` for the UI, `src-tauri/src/app_panel.rs` for window hosting, and `src-tauri/src/app_panel_apps.rs` for the app catalog.
+- **Git**: `src/features/git/GitCard.tsx` for the UI, `src-tauri/src/git/` for local operations, and `src-tauri/src/git_remote/` for fetch, pull, and push.
+- **App panel**: `src/features/app-panel/AppPanelDock.tsx` for the UI, `src-tauri/src/app_panel/` for window hosting, and `src-tauri/src/app_panel_apps/` for the app catalog.
 - **Settings**: `src/features/settings/SettingsDialog.tsx`.
 - **Themes**: `src/styles/themes.css`.
 - **Release notes**: `src/features/releaseNotes/releases.json`. The app version lives in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`. `tests/config/release-check.test.ts` checks that they match.
@@ -207,7 +209,10 @@ cd src-tauri && cargo test --locked
 cd src-tauri && cargo clippy --all-targets --locked
 ```
 
-Desktop smoke tests run the built Windows executable through `tauri-driver` and Microsoft Edge WebDriver. They do not run in CI. Build the executable with `npm run tauri -- build --no-bundle`, install `tauri-driver` (`cargo install tauri-driver --locked`), and install an Edge driver that matches your Microsoft Edge version. Then run `npm run test:e2e`. The script expects `src-tauri/target/release/yerminal.exe`.
+Desktop smoke tests run the built Windows executable through `tauri-driver` and Microsoft Edge WebDriver. They do not run in CI. Build the executable with `npm run tauri -- build --no-bundle`, install `tauri-driver` (`cargo install tauri-driver --locked`), and install an Edge driver that matches your Microsoft Edge version. Then run `npm run test:e2e`. By default the script expects `src-tauri/target/release/yerminal.exe` and the drivers in `%USERPROFILE%\.cargo\bin`. Two optional environment variables override this:
+
+- `YERMINAL_E2E_APP`: path to the yerminal executable to test.
+- `YERMINAL_E2E_NATIVE_DRIVER`: path to an `msedgedriver.exe` that matches your Edge version, for when the copy in the Cargo bin folder is out of date.
 
 ## Contributing
 
