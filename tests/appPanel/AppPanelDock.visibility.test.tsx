@@ -1,0 +1,147 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const tauri = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  isTauri: vi.fn(() => true),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
+const events = vi.hoisted(() => ({ handlers: new Map<string, (event: { payload: unknown }) => void>() }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    events.handlers.set(name, handler);
+    return () => events.handlers.delete(name);
+  }),
+}));
+
+import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
+import { dialogAt, frame, resetDock, setup, settle } from "./AppPanelDock.helpers";
+
+describe("AppPanelDock", () => {
+  beforeEach(() => {
+    resetDock(tauri.invoke);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("hides the hosted window while an HTML dialog is open and shows it again afterwards", async () => {
+    tauri.invoke.mockImplementation(async (command: string) =>
+      command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
+    setup();
+    await screen.findByRole("tab", { name: "X" });
+    tauri.invoke.mockClear();
+
+    const dialog = document.createElement("section");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    await act(async () => { document.body.appendChild(dialog); await new Promise((r) => setTimeout(r, 30)); });
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
+
+    await act(async () => { dialog.remove(); await new Promise((r) => setTimeout(r, 30)); });
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true }));
+  });
+
+  it("hides the hosted window while its own plus menu is open", async () => {
+    tauri.invoke.mockImplementation(async (command: string) =>
+      command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
+    setup();
+    await screen.findByRole("tab", { name: "X" });
+    tauri.invoke.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
+    fireEvent.keyDown(screen.getByRole("menu", { name: "Apps" }), { key: "Escape" });
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true }));
+  });
+
+  it("hides the hosted window when the dock is collapsed", async () => {
+    tauri.invoke.mockImplementation(async (command: string) =>
+      command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
+    const view = render(<AppPanelDock open onClose={() => {}} />);
+    await screen.findByRole("tab", { name: "X" });
+    tauri.invoke.mockClear();
+    view.rerender(<AppPanelDock open={false} onClose={() => {}} />);
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
+  });
+
+  describe("dialog over the hosted window", () => {
+    const hosted = async (extra: Record<string, unknown> = {}) => {
+      const draws = vi.fn();
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+        putImageData: draws,
+      } as unknown as CanvasRenderingContext2D);
+      tauri.invoke.mockImplementation(async (command: string) => {
+        if (command === "app_panel_state") return { apps: ["x"], active: "x" };
+        if (command in extra) return extra[command];
+        return undefined;
+      });
+      setup();
+      await screen.findByRole("tab", { name: "X" });
+      tauri.invoke.mockClear();
+      return draws;
+    };
+    const calls = (name: string) => tauri.invoke.mock.calls.filter(([command]) => command === name);
+    const hides = () => calls("app_panel_set_visible").filter(([, args]) => (args as { visible: boolean }).visible === false);
+
+    it("keeps the window when the dialog does not reach the dock content", async () => {
+      await hosted({ app_panel_snapshot: frame(4, 4) });
+      await act(async () => { document.body.appendChild(dialogAt("200,100,600,500")); await settle(); });
+      expect(hides()).toHaveLength(0);
+      expect(calls("app_panel_snapshot")).toHaveLength(0);
+      expect(document.querySelector("[data-app-snapshot]")).toBeNull();
+    });
+
+    it("takes one frame before hiding when the dialog overlaps, shows it in the dock and drops it afterwards", async () => {
+      const draws = await hosted({ app_panel_snapshot: frame(4, 4) });
+      const dialog = dialogAt("800,100,600,500");
+      await act(async () => { document.body.appendChild(dialog); await settle(); });
+
+      expect(calls("app_panel_snapshot")).toHaveLength(1);
+      const order = tauri.invoke.mock.calls.map(([command]) => command);
+      expect(order.indexOf("app_panel_snapshot")).toBeLessThan(order.indexOf("app_panel_set_visible"));
+      const canvas = document.querySelector<HTMLCanvasElement>("[data-app-snapshot] canvas");
+      expect(canvas).not.toBeNull();
+      expect(canvas?.closest(".app-panel-content")).not.toBeNull();
+      expect(draws).toHaveBeenCalledTimes(1);
+
+      await act(async () => { dialog.remove(); await settle(); });
+      expect(calls("app_panel_set_visible").some(([, args]) => (args as { visible: boolean }).visible === true)).toBe(true);
+      expect(document.querySelector("[data-app-snapshot]")).toBeNull();
+      expect(calls("app_panel_snapshot")).toHaveLength(1);
+    });
+
+    it("falls back to a plain note when the frame could not be taken", async () => {
+      await hosted();
+      await act(async () => { document.body.appendChild(dialogAt("800,100,600,500")); await settle(); });
+      expect(hides()).toHaveLength(1);
+      expect(screen.getByText("Hidden while a dialog is open")).toBeTruthy();
+      expect(document.querySelector("canvas")).toBeNull();
+    });
+
+    it("does not take a frame when the dock is collapsed", async () => {
+      tauri.invoke.mockImplementation(async (command: string) =>
+        command === "app_panel_state" ? { apps: ["x"], active: "x" } : command === "app_panel_snapshot" ? frame(4, 4) : undefined);
+      const view = render(<AppPanelDock open onClose={() => {}} />);
+      await screen.findByRole("tab", { name: "X" });
+      await settle();
+      tauri.invoke.mockClear();
+      view.rerender(<AppPanelDock open={false} onClose={() => {}} />);
+      await settle();
+      expect(calls("app_panel_snapshot")).toHaveLength(0);
+      expect(hides()).toHaveLength(1);
+    });
+
+    it("does not hide for a menu that stays outside the content", async () => {
+      await hosted({ app_panel_snapshot: frame(4, 4) });
+      const menu = document.createElement("div");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("data-box", "10,10,200,300");
+      await act(async () => { document.body.appendChild(menu); await settle(); });
+      expect(hides()).toHaveLength(0);
+    });
+  });
+});
