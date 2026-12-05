@@ -41,7 +41,7 @@ Terminaller kenar çubuğunda gruplar altında durur. Bir grubun `+` düğmesiyl
 
 ### Hızlı açma
 
-Dosyaları ada göre aramak ve editörde açmak için **Ctrl+P** tuşuna basın. Arama, **Ayarlar → Editör → Quick Open scope** seçeneğine bağlı olarak etkin çalışma alanında ya da tüm çalışma alanlarında yapılır.
+Dosyaları ada göre aramak ve editörde açmak için **Ctrl+P** tuşuna basın. Arama, **Settings → Editor → Quick Open scope** seçeneğine bağlı olarak etkin çalışma alanında ya da tüm çalışma alanlarında yapılır.
 
 ![Quick open penceresinde "readme" araması](docs/images/quick-open.webp)
 
