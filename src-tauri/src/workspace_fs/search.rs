@@ -1,0 +1,110 @@
+use super::*;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Instant;
+
+pub fn search_files(
+    root: &str,
+    query: &str,
+    requested_limit: usize,
+) -> Result<Vec<WorkspaceEntry>, String> {
+    let ticket = begin_search(root)?;
+    search_with_ticket(&ticket, query, requested_limit)
+}
+
+/// Searches the in-memory index the ticket was started on. Once a newer search starts
+/// on the same root, this returns a "superseded" error.
+pub fn search_with_ticket(
+    ticket: &SearchTicket,
+    query: &str,
+    requested_limit: usize,
+) -> Result<Vec<WorkspaceEntry>, String> {
+    let handle = Arc::clone(&ticket.handle);
+    let query = query.trim().replace('\\', "/").to_lowercase();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let limit = requested_limit.clamp(1, SEARCH_MAX_RESULTS);
+    let id = ticket.id;
+    let superseded = || handle.latest_search.load(Ordering::SeqCst) != id;
+
+    let mut state = handle
+        .state
+        .lock()
+        .map_err(|_| "Workspace index is unavailable".to_owned())?;
+    let changes = {
+        let mut pending = handle
+            .pending
+            .lock()
+            .map_err(|_| "Workspace index is unavailable".to_owned())?;
+        std::mem::take(&mut *pending)
+    };
+    let stale = state
+        .built_at
+        .map_or(true, |built| built.elapsed() > INDEX_MAX_AGE);
+    if stale || changes.rebuild {
+        let mut files = Vec::new();
+        if !collect_files(&handle.root, &handle.root, &mut files, &superseded) {
+            restore_changes(&handle, changes);
+            return Err(SUPERSEDED_MESSAGE.to_owned());
+        }
+        #[cfg(test)]
+        handle.full_builds.fetch_add(1, Ordering::SeqCst);
+        state.files = files;
+        state.built_at = Some(Instant::now());
+    } else if !changes.paths.is_empty() {
+        if let Err(next) = apply_changes(
+            &handle.root,
+            &handle.root_key,
+            &mut state.files,
+            &changes.paths,
+            &superseded,
+        ) {
+            let rest = changes.paths[next..].to_vec();
+            restore_changes(
+                &handle,
+                PendingChanges {
+                    paths: rest,
+                    rebuild: false,
+                },
+            );
+            return Err(SUPERSEDED_MESSAGE.to_owned());
+        }
+    }
+
+    let mut matches: Vec<(u8, &IndexedFile)> = Vec::new();
+    for (index, file) in state.files.iter().enumerate() {
+        if index % SEARCH_CANCEL_STRIDE == 0 && superseded() {
+            return Err(SUPERSEDED_MESSAGE.to_owned());
+        }
+        let score = if file.name_lower == query {
+            0
+        } else if file.name_lower.starts_with(&query) {
+            1
+        } else if file.name_lower.contains(&query) {
+            2
+        } else if file.relative_lower.contains(&query) {
+            3
+        } else {
+            continue;
+        };
+        matches.push((score, file));
+    }
+    matches.sort_by(|left, right| {
+        left.0
+            .cmp(&right.0)
+            .then_with(|| left.1.relative_lower.cmp(&right.1.relative_lower))
+    });
+    matches.truncate(limit);
+    Ok(matches
+        .into_iter()
+        .map(|(_, file)| WorkspaceEntry {
+            name: file.name.clone(),
+            path: file.path.clone(),
+            is_dir: false,
+            size: Some(file.size),
+            extension: file.extension.clone(),
+        })
+        .collect())
+}
+
