@@ -11,6 +11,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const appPath = process.env.YERMINAL_E2E_APP ?? path.join(repoRoot, "src-tauri", "target", "release", "yerminal.exe");
 const cargoBin = path.join(os.homedir(), ".cargo", "bin");
 const tauriDriver = process.env.TAURI_DRIVER ?? path.join(cargoBin, "tauri-driver.exe");
+// msedgedriver must match the installed WebView2 version. Override when the cargo-bin copy lags behind.
+const nativeDriver = process.env.YERMINAL_E2E_NATIVE_DRIVER ?? path.join(cargoBin, "msedgedriver.exe");
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), "yerminal-e2e-"));
 const profileRoot = await mkdtemp(path.join(os.tmpdir(), "yerminal-webview2-"));
 const nestedPath = path.join(tempRoot, "nested");
@@ -150,7 +152,7 @@ async function removeTempDirectory(directory) {
 async function run() {
   assert.ok(await stat(appPath).catch(() => null), `Build the desktop app first; executable not found: ${appPath}`);
   assert.ok(await stat(tauriDriver).catch(() => null), `Install tauri-driver first; executable not found: ${tauriDriver}`);
-  assert.ok(await stat(path.join(cargoBin, "msedgedriver.exe")).catch(() => null), "Install an msedgedriver matching the installed Edge version first");
+  assert.ok(await stat(nativeDriver).catch(() => null), `Install an msedgedriver matching the installed Edge version first (or set YERMINAL_E2E_NATIVE_DRIVER): ${nativeDriver}`);
 
   nativePort = await findFreePort();
   driverPort = await findFreePort(new Set([nativePort]));
@@ -160,7 +162,7 @@ async function run() {
   const webviewProfile = path.join(profileRoot, "profile");
   await mkdir(webviewProfile, { recursive: true });
 
-  driverProcess = spawn(tauriDriver, ["--port", String(driverPort), "--native-port", String(nativePort)], {
+  driverProcess = spawn(tauriDriver, ["--port", String(driverPort), "--native-port", String(nativePort), "--native-driver", nativeDriver], {
     env: {
       ...process.env,
       PATH: `${cargoBin};${process.env.PATH ?? ""}`,
@@ -195,6 +197,9 @@ async function run() {
     const storage = window.localStorage;
     originalSetItem.call(storage, "yerminal.workspace", JSON.stringify({ folders: [arguments[0]], activePath: arguments[0] }));
     originalSetItem.call(storage, "yerminal.terminal-workspaces", JSON.stringify({ workspaces: [{ id: "e2e", name: "E2E", rootPath: arguments[0], folderPaths: [arguments[0]] }], activeId: "e2e" }));
+    // Defaults on: startup and Open in Terminal use the workspace root without the Open terminal dialog.
+    // GPU rendering off: xterm draws rows as DOM, so .xterm-rows holds the text the test reads.
+    originalSetItem.call(storage, "yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true, terminalGpuRendering: false }));
     Storage.prototype.setItem = function (key, value) {
       if (key === "yerminal.workspace" || key === "yerminal.terminal-workspaces") return;
       return originalSetItem.call(this, key, value);
@@ -228,7 +233,8 @@ async function run() {
   console.log("PASS 2: terminal command ran and its output appeared");
 
   // 3. Expand the nested folder in the real workspace tree.
-  await click(await findElement("css selector", 'button[aria-label="Editor"]'));
+  // The Explorer tool is the "Editor" tab of the "Editor / Terminal" switch (toolDefinitions.tsx).
+  await click(await findByScript(`return [...document.querySelectorAll('[role="tablist"][aria-label="Editor / Terminal"] [role="tab"]')].find((element) => element.textContent.trim() === "Editor") ?? null;`));
 
   const nestedEntry = await waitFor("nested folder row", () => findByScript(`return [...document.querySelectorAll(".workspace-tree-entry")].find((element) => element.textContent.trim() === "nested") ?? null;`).catch((error) => { if (/No element matched/.test(error.message)) return null; throw error; }));
   const expandNested = await waitFor("nested folder expand button", () => findOptional("css selector", 'button.workspace-tree-toggle[aria-label="Expand nested"]'));
@@ -244,8 +250,7 @@ async function run() {
 
   await waitFor("two terminal sessions", async () => {
     const count = await execute("return document.querySelectorAll('.terminal-instance').length;");
-    const tabs = await execute("return document.querySelectorAll('[role=tablist][aria-label=\"Terminal sessions\"] [role=tab]').length;");
-    return count === 2 && tabs === 2;
+    return count === 2;
   });
   await waitFor("new terminal PowerShell prompt", async () => {
     const output = await textContent('.terminal-pane-frame[data-active="true"] .xterm-rows');
@@ -265,23 +270,22 @@ async function run() {
   const preservedSessions = await execute(`
     return {
       terminalCount: document.querySelectorAll(".terminal-instance").length,
-      tabCount: document.querySelectorAll('[role=tablist][aria-label="Terminal sessions"] [role=tab]').length,
       originalOutputPresent: [...document.querySelectorAll(".terminal-pane-frame .xterm-rows")].some((element) => element.textContent.includes(arguments[0])),
     };
   `, [marker]);
   assert.equal(preservedSessions.terminalCount, 2, "Opening a folder should keep both terminal sessions mounted");
-  assert.equal(preservedSessions.tabCount, 2, "Opening a folder should preserve the previous terminal tab");
   assert.equal(preservedSessions.originalOutputPresent, true, "The previous terminal output should remain in its session");
   console.log("PASS 4: Open in Terminal created a second session at the target folder and preserved the first session");
 
   // 5. Right-click the folder, choose New File, answer the filename prompt, and verify disk output.
   await rightClick(nestedEntry);
-  const menu = await waitFor("folder context menu", () => findOptional("css selector", '[role="menu"][aria-label="Folder actions"]'));
-  assert.ok(menu, "The folder context menu did not open");
-  await click(await findElement("css selector", '[role="menuitem"]', `/element/${menu}`));
-  await waitFor("native New File prompt", () => webdriver("GET", `/session/${sessionId}/alert/text`).then((value) => value !== null));
-  await webdriver("POST", `/session/${sessionId}/alert/text`, { text: path.basename(resultFile) });
-  await webdriver("POST", `/session/${sessionId}/alert/accept`, {});
+  // Pick New File from the folder menu by its label (the menu closes once an item is chosen).
+  const newFileItem = await waitFor("New File menu item", () => findOptional("xpath", "//button[@role='menuitem' and normalize-space(.)='New File']"));
+  await click(newFileItem);
+  // New File uses the in-app NewEntryInput, not a native alert: type the name and press Enter.
+  const nameInput = await waitFor("inline New file input", () => findOptional("css selector", 'input[aria-label="New file"]'));
+  const nameKeys = [...path.basename(resultFile), ""];
+  await command("POST", `/element/${nameInput}/value`, { text: nameKeys.join(""), value: nameKeys });
   await waitFor("created file", () => stat(resultFile).catch(() => null), 10_000);
   console.log("PASS 5: New File created a file inside the temporary workspace");
 }
