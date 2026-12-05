@@ -67,7 +67,7 @@ function installGitMock(options: GitMockOptions = {}) {
   const history = options.history ?? commits;
   let failedOnce = false;
   vi.mocked(invoke).mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-    if (command === "terminal_output_snapshot") return { events: [] };
+    if (command === "attach_terminal_output") return { events: [] };
     if (command === "git_repository_info") return options.repo === false ? undefined : { root: rootPath, branch: "develop", state: "clean" };
     if (command === "git_history") {
       const skip = Number(args?.skip ?? 0);
@@ -239,7 +239,7 @@ describe("Git Graph repository picker", () => {
     }));
     const branchCalls: string[] = [];
     vi.mocked(invoke).mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "git_repository_info") return { root: args?.path, branch: args?.path === otherPath ? "trunk" : "develop", state: "clean" };
       if (command === "git_branches") { branchCalls.push(String(args?.path)); return branches; }
       if (command === "git_history") return commits;
@@ -260,7 +260,7 @@ describe("Git Graph branch switcher", () => {
     let current = "develop";
     let branchLoads = 0;
     vi.mocked(invoke).mockImplementation(async (command: string, args?: Record<string, unknown>) => {
-      if (command === "terminal_output_snapshot") return { events: [] };
+      if (command === "attach_terminal_output") return { events: [] };
       if (command === "git_repository_info") return { root: rootPath, branch: current, state: "clean" };
       if (command === "git_branches") { branchLoads += 1; return branches.map((branch) => ({ ...branch, isHead: branch.name === current })); }
       if (command === "git_history") return commits;

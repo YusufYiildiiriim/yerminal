@@ -1,6 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { normalizeTerminalName, TERMINAL_NAME_MAX_LENGTH, type TerminalGroupChoice, type TerminalOpenAsk, type TerminalOpenChoice } from "./terminalOpenTarget";
 import "./terminal-open-dialog.css";
+
+/** Directory listing entry as returned by the existing list_workspace_directory command (only folders are used here). */
+type DirectoryEntry = { name: string; path: string; isDir: boolean };
+type SubfolderEntry = { name: string; path: string };
 
 type Props = {
   ask: TerminalOpenAsk;
@@ -27,6 +32,10 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
   const [groupChoice, setGroupChoice] = useState<string>(activeGroupId);
   const [newName, setNewName] = useState("");
   const [terminalName, setTerminalName] = useState("");
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
+  const [subfolders, setSubfolders] = useState<Record<string, SubfolderEntry[]>>({});
+  const [loadingFolders, setLoadingFolders] = useState<Record<string, boolean>>({});
+  const [failedFolders, setFailedFolders] = useState<Record<string, boolean>>({});
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => { confirmRef.current?.focus(); }, []);
@@ -36,6 +45,60 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
     if (!picked) return;
     setFolderList((current) => (current.includes(picked) ? current : [...current, picked]));
     setFolder(picked);
+  };
+
+  // Subfolders are listed on first expand only. The top-level folder is the listing root, so the
+  // command's scope check accepts every folder shown under it.
+  const loadSubfolders = async (root: string, path: string) => {
+    setLoadingFolders((current) => ({ ...current, [path]: true }));
+    setFailedFolders((current) => ({ ...current, [path]: false }));
+    try {
+      if (!isTauri()) throw new Error("File browsing is available in the desktop app.");
+      const entries = await invoke<DirectoryEntry[]>("list_workspace_directory", { root, path });
+      const folders = entries.filter((entry) => entry.isDir).map((entry) => ({ name: entry.name, path: entry.path }));
+      setSubfolders((current) => ({ ...current, [path]: folders }));
+    } catch {
+      setFailedFolders((current) => ({ ...current, [path]: true }));
+    } finally {
+      setLoadingFolders((current) => ({ ...current, [path]: false }));
+    }
+  };
+
+  const toggleFolder = (root: string, path: string) => {
+    const open = Boolean(expandedFolders[path]);
+    setExpandedFolders((current) => ({ ...current, [path]: !open }));
+    if (!open && !subfolders[path] && !loadingFolders[path]) void loadSubfolders(root, path);
+  };
+
+  // Arrow keys expand and collapse; Up and Down keep the radio group's native selection movement.
+  const onFolderKeyDown = (event: KeyboardEvent<HTMLInputElement>, root: string, path: string) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const open = Boolean(expandedFolders[path]);
+    if (event.key === "ArrowRight" && !open) toggleFolder(root, path);
+    if (event.key === "ArrowLeft" && open) toggleFolder(root, path);
+  };
+
+  // One folder row, then (when expanded) its subfolders indented beneath it, recursively.
+  const renderFolder = (root: string, path: string, name: string, depth: number): ReactElement[] => {
+    const open = Boolean(expandedFolders[path]);
+    const children = subfolders[path];
+    const rows = [<div className="terminal-open-folder-row" key={path} style={{ paddingLeft: depth * 14 }}>
+      <button className={`terminal-open-chevron${open ? " is-open" : ""}`} type="button" tabIndex={-1} aria-label={`${open ? "Collapse" : "Expand"} ${path}`} aria-expanded={open} onClick={() => toggleFolder(root, path)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6" /></svg>
+      </button>
+      <label className="terminal-open-option">
+        <input type="radio" name="terminal-open-folder" value={path} checked={folder === path} onChange={() => setFolder(path)} onKeyDown={(event) => onFolderKeyDown(event, root, path)} />
+        <span title={path}>{name}</span>
+      </label>
+    </div>];
+    if (!open) return rows;
+    const indent = { paddingLeft: (depth + 1) * 14 };
+    if (!children && loadingFolders[path]) rows.push(<p className="terminal-open-status" key={`${path}#status`} style={indent}>Loading…</p>);
+    else if (!children && failedFolders[path]) rows.push(<p className="terminal-open-status" key={`${path}#status`} style={indent}>Could not read this folder</p>);
+    else if (children?.length === 0) rows.push(<p className="terminal-open-status" key={`${path}#status`} style={indent}>No subfolders</p>);
+    else children?.forEach((child) => rows.push(...renderFolder(root, child.path, child.name, depth + 1)));
+    return rows;
   };
 
   const confirm = () => {
@@ -69,10 +132,7 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
       {ask.folder && <fieldset className="terminal-open-group">
         <legend>Folder</legend>
         <div className="terminal-open-options">
-          {folderList.map((path) => <label className="terminal-open-option" key={path}>
-            <input type="radio" name="terminal-open-folder" value={path} checked={folder === path} onChange={() => setFolder(path)} />
-            <span title={path}>{path}</span>
-          </label>)}
+          {folderList.flatMap((path) => renderFolder(path, path, path, 0))}
         </div>
         <button className="terminal-open-browse" type="button" aria-label="Browse for a folder" onClick={() => void browse()}>Browse…</button>
       </fieldset>}

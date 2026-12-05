@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -47,11 +48,31 @@ describe("explorer root row: name and path on separate lines", () => {
     expect(path).toMatch(/line-height:\s*1\.[3-9]/);
   });
 
-  it("renders the path in the muted text token with an ellipsis", () => {
+  it("renders the path in the muted text token and lets it wrap instead of clipping", () => {
     const path = ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-label small");
     expect(path).toMatch(/color:\s*var\(--text-muted\)/);
-    expect(path).toMatch(/text-overflow:\s*ellipsis/);
-    expect(path).toMatch(/white-space:\s*nowrap/);
+    expect(path).toMatch(/white-space:\s*normal/);
+    expect(path).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(path).not.toMatch(/white-space:\s*nowrap/);
+    expect(path).not.toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("resets the generic path clipping (overflow hidden, ellipsis) on the root path", () => {
+    // app.css sets overflow:hidden and text-overflow:ellipsis on every folder-label small; the root-row rule must override both.
+    const path = ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-label small");
+    expect(path).toMatch(/overflow:\s*visible/);
+    expect(path).toMatch(/text-overflow:\s*clip/);
+    expect(path).not.toMatch(/overflow:\s*hidden/);
+  });
+
+  it("aligns the chevron, name line and remove button at the top of a wrapped root row", () => {
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row")).toMatch(/align-items:\s*flex-start/);
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-folder-remove")).toMatch(/margin-top:\s*4px/);
+  });
+
+  it("centres the root-row chevron on the name line with a top margin", () => {
+    // The name line is 1.3 em tall and starts at the select's 4 px top padding; the toggle uses the same line box and offset.
+    expect(ruleBody(".app-shell[data-theme] .workspace-root-row .workspace-tree-toggle")).toMatch(/margin-top:\s*4px/);
   });
 
   it("keeps the name on the --fs-md token and uses no literal font size", () => {
@@ -59,9 +80,12 @@ describe("explorer root row: name and path on separate lines", () => {
     expect(name).toMatch(/font-size:\s*var\(--fs-md\)/);
   });
 
-  it("gives the path element the full folder path as its title", () => {
-    const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
-    expect(app).toMatch(/<small title=\{folder\}>\{folder\}<\/small>/);
+  it("renders the root path through FolderPath, which breaks after separators", () => {
+    const app = readAppSource();
+    expect(app).toMatch(/<FolderPath path=\{folder\} \/>/);
+    const component = readFileSync(join(srcDir, "features", "workspace", "FolderPath.tsx"), "utf8");
+    expect(component).toMatch(/<small title=\{path\}>/);
+    expect(component).toMatch(/<wbr \/>/);
   });
 
   it("keeps the divider between open folder roots", () => {

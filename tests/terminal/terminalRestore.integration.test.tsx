@@ -74,7 +74,7 @@ beforeEach(() => {
       return undefined;
     }
     if (command === "list_workspace_directory") return [];
-    if (command === "terminal_output_snapshot") return { events: [] };
+    if (command === "attach_terminal_output") return { events: [] };
     if (command === "terminal_resource_usage") return [];
     return undefined;
   });

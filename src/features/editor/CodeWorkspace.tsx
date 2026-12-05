@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { MonacoCodeEditor } from "./MonacoCodeEditor";
+import { getEditorTabLineCount, subscribeEditorTabEdits } from "./editorModelStore";
 import { DEFAULT_LANGUAGES, type EditorLanguageId } from "./editorLanguages";
 import type { AppSettings } from "../settings/SettingsDialog";
 import { DiffView } from "../git/DiffView";
@@ -27,6 +28,8 @@ export type EditorFileTab = {
   snapshot: { shortId: string; message: string; changeKind: string; author: string; timestamp: number } | null;
   isSaving: boolean;
   saveError: string | null;
+  /** Mirror of the Monaco model's dirty state, updated only when it flips. Guards read the live value via isEditorTabUnsaved. */
+  dirty?: boolean;
 };
 
 export type EditorGroupState = {
@@ -47,7 +50,6 @@ type CodeWorkspaceProps = {
   onSelect: (groupId: string, tabId: string) => void;
   onActivateGroup: (groupId: string) => void;
   onClose: (tabId: string) => void | Promise<void>;
-  onChange: (tabId: string, content: string) => void;
   onSave: (tabId: string) => void;
   onMoveTab: (tabId: string, groupId: string) => void;
   onCloseGroup: (groupId: string) => void;
@@ -80,21 +82,16 @@ type EditorGroupPaneProps = {
   onSelect: (groupId: string, tabId: string) => void;
   onActivateGroup: (groupId: string) => void;
   onClose: (tabId: string) => void | Promise<void>;
-  onChange: (tabId: string, content: string) => void;
   onSave: (tabId: string) => void;
   onMoveTab: (tabId: string, groupId: string) => void;
   onCloseGroup: (groupId: string) => void;
 };
 
-function normalizeNewlines(content: string | null): string {
-  return (content ?? "").replace(/\r\n/g, "\n");
-}
-
-function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, theme, layoutMode, groupStyle, dragging, resizing, onStartDrag, onMoveDrag, onEndDrag, onCancelDrag, onStartResize, onMoveResize, onEndResize, onCancelResize, onNudgeResize, group, groups, tabs, isActive, onSelect, onActivateGroup, onClose, onChange, onSave, onMoveTab, onCloseGroup }: EditorGroupPaneProps) {
+function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, theme, layoutMode, groupStyle, dragging, resizing, onStartDrag, onMoveDrag, onEndDrag, onCancelDrag, onStartResize, onMoveResize, onEndResize, onCancelResize, onNudgeResize, group, groups, tabs, isActive, onSelect, onActivateGroup, onClose, onSave, onMoveTab, onCloseGroup }: EditorGroupPaneProps) {
   const groupTabs = group.tabIds.map((id) => tabs.find((tab) => tab.id === id)).filter((tab): tab is EditorFileTab => Boolean(tab));
   const activeTab = groupTabs.find((tab) => tab.id === group.activeTabId) ?? null;
   const isReadOnly = Boolean(activeTab?.sourceCommitId) || activeTab?.view === "diff";
-  const isDirty = Boolean(activeTab && activeTab.content !== null && normalizeNewlines(activeTab.content) !== normalizeNewlines(activeTab.savedContent));
+  const isDirty = activeTab?.dirty === true;
   const [tabMenu, setTabMenu] = useState<PointerMenuTarget | null>(null);
   const closeTabMenu = useCallback(() => setTabMenu(null), []);
   // One at a time: each close can stop at its own unsaved-changes prompt, and a cancelled prompt must not skip the rest.
@@ -178,7 +175,7 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
         <button className="editor-file-tab-select" role="tab" aria-selected={group.activeTabId === tab.id} onClick={() => onSelect(group.id, tab.id)} type="button" title={tab.path + " · Middle-click to close"}>
           <span className="editor-file-tab-icon" aria-hidden="true">{tab.name.split(".").pop()?.slice(0, 2).toUpperCase() ?? "·"}</span>
           <span>{tab.name}</span>
-          {tab.sourceCommitId ? <span className="editor-file-tab-readonly-mark" aria-label="Read only" title="Commit snapshot">◉</span> : tab.content !== null && normalizeNewlines(tab.content) !== normalizeNewlines(tab.savedContent) ? <span className="editor-file-tab-dirty-mark" aria-label="Unsaved changes" title="Unsaved changes">●</span> : null}
+          {tab.sourceCommitId ? <span className="editor-file-tab-readonly-mark" aria-label="Read only" title="Commit snapshot">◉</span> : tab.dirty ? <span className="editor-file-tab-dirty-mark" aria-label="Unsaved changes" title="Unsaved changes">●</span> : null}
           {tab.status === "loading" && <span className="editor-file-tab-loading" aria-label="Loading" />}
         </button>
         <button className="editor-file-tab-close" aria-label={"Close " + tab.name} title={"Close " + tab.name} onClick={() => onClose(tab.id)} type="button">×</button>
@@ -188,18 +185,18 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
     {activeTab ? <>
       <div className="code-editor-layout">
       <div className={"code-editor-content" + (activeTab.view === "diff" ? " is-diff" : " is-monaco")}>
-        {activeTab.view === "diff" ? activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this diff</strong><span>{activeTab.error}</span></div> : <DiffView diff={activeTab.content ?? ""} path={activeTab.path} root={activeTab.root} staged={activeTab.diffStaged === true} sideLabel={activeTab.sourceCommitId ? activeTab.snapshot?.shortId ?? activeTab.sourceCommitId.slice(0, 8) : undefined} loading={activeTab.status === "loading"} emptyMessage="No diff available for this selection." versions={activeTab.diffVersions ?? null} enabledLanguages={enabledLanguages} theme={theme} fontFamily={fontFamily} fontSize={fontSize} /> : activeTab.status === "loading" ? <div className="code-editor-message" role="status"><span className="editor-loading-indicator" /><span>Loading file content…</span></div> : activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this file</strong><span>{activeTab.error}</span></div> : <MonacoCodeEditor key={activeTab.id} id={activeTab.id} path={activeTab.path} name={activeTab.name} value={activeTab.content ?? ""} readOnly={isReadOnly} enabledLanguages={enabledLanguages} fontFamily={fontFamily} fontSize={fontSize} minimap={minimap} theme={theme} onChange={(content) => onChange(activeTab.id, content)} onSave={() => onSave(activeTab.id)} />}
+        {activeTab.view === "diff" ? activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this diff</strong><span>{activeTab.error}</span></div> : <DiffView diff={activeTab.content ?? ""} path={activeTab.path} root={activeTab.root} staged={activeTab.diffStaged === true} sideLabel={activeTab.sourceCommitId ? activeTab.snapshot?.shortId ?? activeTab.sourceCommitId.slice(0, 8) : undefined} loading={activeTab.status === "loading"} emptyMessage="No diff available for this selection." versions={activeTab.diffVersions ?? null} enabledLanguages={enabledLanguages} theme={theme} fontFamily={fontFamily} fontSize={fontSize} /> : activeTab.status === "loading" ? <div className="code-editor-message" role="status"><span className="editor-loading-indicator" /><span>Loading file content…</span></div> : activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this file</strong><span>{activeTab.error}</span></div> : <MonacoCodeEditor key={activeTab.id} id={activeTab.id} path={activeTab.path} name={activeTab.name} value={activeTab.content ?? ""} readOnly={isReadOnly} enabledLanguages={enabledLanguages} fontFamily={fontFamily} fontSize={fontSize} minimap={minimap} theme={theme} onSave={() => onSave(activeTab.id)} />}
       </div>
       </div>
       <footer className="code-editor-statusbar" aria-live="polite">
         <span className={activeTab.saveError ? "code-editor-save-error" : ""}>{activeTab.saveError ?? (activeTab.isSaving ? "Saving changes…" : isDirty ? "Unsaved changes" : isReadOnly ? activeTab.view === "diff" ? "Read-only diff" : "Read-only commit snapshot" : activeTab.status === "ready" ? "All changes saved" : activeTab.status === "loading" ? "Loading" : "Unavailable")}</span>
-        <span>{activeTab.status === "ready" ? (activeTab.content?.split(/\r?\n/).length ?? 0) + " lines" : ""}</span><span>UTF-8</span>
+        <EditorStatusLineCount ready={activeTab.status === "ready"} tabId={activeTab.id} content={activeTab.content} /><span>UTF-8</span>
       </footer>
     </> : <div className="code-editor-empty"><h2>No file open</h2><p>Open a file from the explorer or Git history.</p></div>}
   </section>;
 }
 
-export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConfirmLanguages, tabs, groups, activeGroupId, onSelect, onActivateGroup, onClose, onChange, onSave, onMoveTab, onCloseGroup, onModeState }: CodeWorkspaceProps) {
+export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConfirmLanguages, tabs, groups, activeGroupId, onSelect, onActivateGroup, onClose, onSave, onMoveTab, onCloseGroup, onModeState }: CodeWorkspaceProps) {
   const layout = useFloatingEditorLayout(workspaceId, groups.map((group) => group.id));
   const [surfaceWidth, setSurfaceWidth] = useState(0);
   useEffect(() => onModeState(layout.mode, layout.setMode), [workspaceId, layout.mode, layout.setMode, onModeState]);
@@ -239,7 +236,6 @@ export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConf
         onSelect={onSelect}
         onActivateGroup={onActivateGroup}
         onClose={onClose}
-        onChange={onChange}
         onSave={onSave}
         onMoveTab={onMoveTab}
         onCloseGroup={onCloseGroup}
@@ -271,4 +267,22 @@ export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConf
       </div>}
     </div>
   </section>;
+}
+
+function countContentLines(content: string | null): number {
+  return content === null ? 0 : content.split(/\r?\n/).length;
+}
+
+// Counts from the tab's Monaco model. The status bar re-renders only when the count changes, not per keystroke.
+function EditorStatusLineCount({ ready, tabId, content }: { ready: boolean; tabId: string; content: string | null }) {
+  const [lines, setLines] = useState(() => getEditorTabLineCount(tabId) ?? countContentLines(content));
+  useEffect(() => {
+    setLines(getEditorTabLineCount(tabId) ?? countContentLines(content));
+    return subscribeEditorTabEdits((editedId) => {
+      if (editedId !== tabId) return;
+      const next = getEditorTabLineCount(tabId);
+      if (next !== null) setLines(next);
+    });
+  }, [tabId, content]);
+  return <span>{ready ? lines + " lines" : ""}</span>;
 }

@@ -1,0 +1,15 @@
+export const HELP_SHORTCUTS = [
+  { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
+  { keys: "Ctrl/⌘ + Shift + W", label: "Close active terminal" },
+  { keys: "Ctrl/⌘ + Shift + H", label: "Split terminal horizontally" },
+  { keys: "Ctrl/⌘ + Shift + V", label: "Split terminal vertically" },
+  { keys: "Ctrl/⌘ + Shift + G", label: "Open Git Changes" },
+  { keys: "Ctrl/⌘ + Shift + B", label: "Open Git Graph" },
+  { keys: "Ctrl/⌘ + Tab", label: "Focus next terminal" },
+  { keys: "Ctrl/⌘ + Shift + Tab", label: "Focus previous terminal" },
+  { keys: "Alt + Shift + Arrow", label: "Resize a Free pane/group (focus a resize edge)" },
+  { keys: "Ctrl/⌘ + P", label: "Quick Open files" },
+  { keys: "Ctrl/⌘ + S", label: "Save active code file" },
+  { keys: "Tab", label: "Insert four spaces in the code editor" },
+  { keys: "Esc", label: "Close Help or commit details; cancel terminal rename" },
+] as const;

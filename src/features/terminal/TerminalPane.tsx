@@ -1,14 +1,15 @@
 import { useEffect, useRef } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
+import { createTerminalInputQueue } from "./terminalInput";
 import { registerUrlLinks } from "./terminalLinks";
+import { openTerminalOutput, type TerminalOutputAttachment } from "./terminalOutput";
+import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "./terminalScrollback";
+import { webglRenderers, type TerminalRendererHandle } from "./terminalRenderer";
 import "@xterm/xterm/css/xterm.css";
 
-type TerminalOutput = { sessionId: string; sequence: number; data: string };
-type TerminalOutputSnapshot = { throughSequence: number; events: TerminalOutput[] };
 type ShellKind = "powershell" | "bash" | "zsh";
 type TerminalPaneProps = { sessionId: string; shell: ShellKind; profileId?: string; workingDirectory: string | null; active: boolean; visible: boolean; onLinkHint?: (message: string) => void; onFocus: (sessionId: string) => void; onExit: (sessionId: string, options?: TerminalExitOptions) => void };
 /** startFailed: the shell could not start at all (not a process that ran and ended). */
@@ -38,7 +39,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       cursorBlink: true,
       fontFamily: '"Cascadia Code", Consolas, monospace',
       fontSize: 13,
-      scrollback: 10000,
+      scrollback: DEFAULT_TERMINAL_SCROLLBACK,
       // ConPTY re-emits lines itself on resize; tell xterm so it does not also reflow them (garbled or erased lines).
       ...(/Windows/i.test(navigator.userAgent) ? { windowsPty: { backend: "conpty" as const, buildNumber: 22621 } } : {}),
       allowProposedApi: false,
@@ -65,6 +66,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
         brightWhite: "#f1f1f4",
       },
     });
+    let gpuRenderingWanted = true;
     const applyAppearance = () => {
       const host = hostRef.current;
       if (!host) return;
@@ -73,6 +75,8 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       const fontSize = Number.parseFloat(value("--terminal-font-size", "13"));
       terminal.options.fontFamily = value("--terminal-font-family", '"Cascadia Code", Consolas, monospace');
       terminal.options.fontSize = Number.isFinite(fontSize) ? Math.min(32, Math.max(8, fontSize)) : 13;
+      terminal.options.scrollback = normalizeTerminalScrollback(Number(value("--terminal-scrollback", "")));
+      gpuRenderingWanted = value("--terminal-gpu-rendering", "on") !== "off";
       terminal.options.theme = {
         ...terminal.options.theme,
         background: value("--theme-terminal", "#101114"),
@@ -136,10 +140,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
     hostRef.current.addEventListener("contextmenu", handleContextMenu);
 
     let disposed = false;
-    let replayingOutput = true;
-    const pendingOutput: TerminalOutput[] = [];
-    let outputUnlisten: (() => void) | undefined;
-    let exitUnlisten: (() => void) | undefined;
+    let outputAttachment: TerminalOutputAttachment | undefined;
     let ptyReady = false;
     let resizeInFlight = false;
     let inFlightPtySizeKey: string | null = null;
@@ -213,26 +214,6 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
         terminal.writeln("Rust and Cargo must be installed to start the Tauri application.");
         return;
       }
-      outputUnlisten = await listen<TerminalOutput>("terminal-output", ({ payload }) => {
-        if (payload.sessionId !== sessionId) return;
-        if (replayingOutput) pendingOutput.push(payload);
-        else terminal.write(payload.data);
-      });
-      if (disposed) {
-        outputUnlisten();
-        return;
-      }
-      exitUnlisten = await listen<string>("terminal-exited", ({ payload }) => {
-        if (payload === sessionId) {
-          terminal.writeln("\r\n[process exited]");
-          onExitRef.current(sessionId);
-        }
-      });
-      if (disposed) {
-        outputUnlisten();
-        exitUnlisten();
-        return;
-      }
       fit.fit();
       const initialSize = readTerminalSize();
       try {
@@ -250,30 +231,51 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       ptyReady = true;
       lastPtySize = initialSize.key;
       fitAndSchedulePtyResize();
-      let throughSequence = 0;
+      // Opened before the attach resolves, so a pane disposed meanwhile still detaches its sink in order.
+      const output = openTerminalOutput({
+        sessionId,
+        terminal,
+        onExit: () => {
+          terminal.writeln("\r\n[process exited]");
+          onExitRef.current(sessionId);
+        },
+      });
+      outputAttachment = output;
       try {
-        const snapshot = await invoke<TerminalOutputSnapshot>("terminal_output_snapshot", { sessionId });
-        if (disposed) return;
-        for (const event of snapshot.events) terminal.write(event.data);
-        throughSequence = snapshot.throughSequence;
+        await output.ready;
       } catch (error) {
-        console.warn(`Could not restore terminal output for ${sessionId}:`, error);
+        console.warn(`Could not attach terminal output for ${sessionId}:`, error);
       }
-      for (const event of pendingOutput) {
-        if (event.sequence > throughSequence) terminal.write(event.data);
-      }
-      pendingOutput.length = 0;
-      replayingOutput = false;
+      if (disposed) return;
+      const queueInput = createTerminalInputQueue(
+        (chunk) => invoke<void>("write_terminal", { sessionId, data: chunk }),
+        (error) => terminal.writeln(`\r\n[terminal input error: ${String(error)}]`),
+      );
       terminal.onData((data) => {
-        void invoke("write_terminal", { sessionId, data }).catch((error: unknown) => {
-          terminal.writeln(`\r\n[terminal input error: ${String(error)}]`);
-        });
+        void queueInput(data);
       });
       fitAndSchedulePtyResize();
     };
     void initialize().catch((error: unknown) => {
       terminal.writeln(`\r\n[terminal initialization error: ${String(error)}]`);
     });
+
+    // WebGL is requested once per enabled period. A failed or lost addon is not retried until the setting is toggled again.
+    let webglRequested = false;
+    let renderer: TerminalRendererHandle | null = null;
+    const syncRenderer = () => {
+      if (disposed) return;
+      if (!gpuRenderingWanted) {
+        renderer?.dispose();
+        renderer = null;
+        webglRequested = false;
+        return;
+      }
+      if (webglRequested) return;
+      webglRequested = true;
+      renderer = webglRenderers.attach(terminal);
+    };
+    syncRenderer();
 
     const resizeObserver = new ResizeObserver(() => {
       if (!visibleRef.current || disposed || !hostHasSize()) return;
@@ -284,6 +286,7 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
     const appearanceObserver = new MutationObserver(() => {
       if (disposed) return;
       applyAppearance();
+      syncRenderer();
       if (visibleRef.current) fitAndSchedulePtyResize();
     });
     if (appearanceRoot) appearanceObserver.observe(appearanceRoot, { attributes: true, attributeFilter: ["style", "data-theme"] });
@@ -295,10 +298,11 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       linkProvider.dispose();
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       if (resizeSyncRef.current === fitAndSchedulePtyResize) resizeSyncRef.current = () => {};
-      outputUnlisten?.();
-      exitUnlisten?.();
+      outputAttachment?.dispose();
       hostRef.current?.removeEventListener("focusin", handleFocus);
       hostRef.current?.removeEventListener("contextmenu", handleContextMenu);
+      renderer?.dispose();
+      renderer = null;
       terminal.dispose();
       terminalRef.current = null;
       fitRef.current = null;

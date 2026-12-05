@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -25,7 +26,7 @@ function ruleBody(selector: string): string {
   return bodies.join(";");
 }
 
-const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+const app = readAppSource();
 const sync = readFileSync(join(srcDir, "features", "git", "SyncBar.tsx"), "utf8");
 
 describe("Git Changes layout A: row actions show on hover and keyboard focus", () => {
@@ -57,7 +58,8 @@ describe("Git Changes layout A: commit hint line", () => {
   });
 
   it("opens the commit box only when staged changes exist", () => {
-    expect(app).toMatch(/stagedChanges\.length > 0 && <section className="git-commit-box"/);
+    expect(app).toMatch(/stagedChanges\.length > 0 && <CommitBox/);
+    expect(app).toMatch(/<section className="git-commit-box"/);
     expect(app).toMatch(/className="git-commit-min"/);
   });
 });

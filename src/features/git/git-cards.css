@@ -6,11 +6,17 @@
 
 .git-card { display: flex; flex-direction: column; min-width: 0; }
 
-.git-card-band {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: var(--control-h-md);
-  padding: var(--space-1) var(--space-2); border: 0; border-bottom: 1px solid var(--git-card-rule); border-radius: 8px 8px 0 0;
-  background: var(--git-card-band); color: var(--theme-text); font: inherit; text-align: left; cursor: pointer;
+/* The header row carries the band tone and rule; the toggle fills it and an optional action sits at its end. */
+.git-card-head {
+  display: flex; align-items: center; gap: 4px; min-width: 0; min-height: var(--control-h-md); padding-right: var(--space-1);
+  border-bottom: 1px solid var(--git-card-rule); border-radius: 8px 8px 0 0; background: var(--git-card-band);
 }
+.git-card-band {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 auto; width: 100%; min-width: 0; min-height: var(--control-h-md);
+  padding: var(--space-1) var(--space-2); border: 0; border-radius: 8px 0 0 0; background: transparent;
+  color: var(--theme-text); font: inherit; text-align: left; cursor: pointer;
+}
+.git-card-actions { display: flex; align-items: center; flex: none; }
 .git-card-band:hover { background: var(--hover); }
 .git-card-band:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
@@ -33,19 +39,20 @@
 
 /* The repository body is the size container: the rail width (not the window) decides when the action row stacks. */
 .git-repository-body { container-type: inline-size; }
-/* The action row: branch picker and sync toolbar share one line in a wide rail. In a narrow rail (the sidebar minimum)
-   they stack: the picker takes the full width on its own line and the toolbar sits under it at full width. */
-.git-action-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-3) var(--space-2); container-type: inline-size; }
+/* The action row is ONE flex row at every rail width, in a fixed order: branch picker, then the sync toolbar.
+   The branch picker is the only flexible item (it takes the free width and truncates with an ellipsis);
+   the toolbar (Push, ⋯) is flex: none, so the ⋯ button always sits at the right end and never wraps or moves. */
+.git-action-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-3) var(--space-2); container-type: inline-size; }
 .git-action-label { flex: none; font-size: var(--fs-xs); color: var(--text-muted); }
 @container (max-width: 260px) {
   .git-action-label { display: none; }
-  .git-action-row { grid-template-columns: minmax(0, 1fr); }
-  .git-action-row .git-repository-branch-row .branch-picker { flex: 1 1 auto; }
   /* Narrow rail: a card title wraps onto a second line instead of cutting its words, and commit metadata drops its dot separators. */
   .git-card-title { white-space: normal; }
   .gb-sub > [aria-hidden="true"] { display: none; }
 }
 
 /* Inside the action row the toolbar and the branch picker sit on one line without their own top padding. */
-.git-action-row > .sync-bar { padding: 0; }
-.git-action-row > .git-repository-branch-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0; }
+.git-action-row > .sync-bar { flex: none; padding: 0; }
+.git-action-row > .sync-bar .sync-button { flex: none; }
+.git-action-row > .git-repository-branch-row { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; padding: 0; overflow: hidden; }
+.git-action-row .git-repository-branch-row .branch-picker { flex: 1 1 auto; }

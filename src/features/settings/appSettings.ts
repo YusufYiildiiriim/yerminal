@@ -1,0 +1,34 @@
+import { DEFAULT_LANGUAGES, normalizeEnabledLanguages } from "../editor/editorLanguages";
+import { DEFAULT_TERMINAL_GPU_RENDERING, normalizeTerminalGpuRendering } from "../terminal/terminalGpuRendering";
+import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "../terminal/terminalScrollback";
+import { clampFontSize, type AppSettings } from "./SettingsDialog";
+import { normalizeInterfaceSize } from "./interfaceSize";
+
+export const SETTINGS_KEY = "yerminal.app-settings.v1";
+const DEFAULT_SETTINGS: AppSettings = { theme: "obsidian", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING };
+export function readAppSettings(): AppSettings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    return {
+      theme: raw.theme === "nordic" || raw.theme === "foundry" ? raw.theme : "obsidian",
+      editorFontFamily: typeof raw.editorFontFamily === "string" && raw.editorFontFamily.trim() ? raw.editorFontFamily : DEFAULT_SETTINGS.editorFontFamily,
+      terminalFontFamily: typeof raw.terminalFontFamily === "string" && raw.terminalFontFamily.trim() ? raw.terminalFontFamily : DEFAULT_SETTINGS.terminalFontFamily,
+      editorFontSize: typeof raw.editorFontSize === "number" && Number.isFinite(raw.editorFontSize) ? clampFontSize(raw.editorFontSize) : DEFAULT_SETTINGS.editorFontSize,
+      terminalFontSize: typeof raw.terminalFontSize === "number" && Number.isFinite(raw.terminalFontSize) ? clampFontSize(raw.terminalFontSize) : DEFAULT_SETTINGS.terminalFontSize,
+      quickOpenScope: raw.quickOpenScope === "all" ? "all" : "active",
+      collapseOtherFolders: raw.collapseOtherFolders === true,
+      autoSave: raw.autoSave === true,
+      agentUsageEnabled: raw.agentUsageEnabled === true,
+      editorMinimap: raw.editorMinimap !== false,
+      enabledLanguages: normalizeEnabledLanguages(raw.enabledLanguages),
+      languageSetupComplete: raw.languageSetupComplete === true,
+      interfaceSize: normalizeInterfaceSize(raw.interfaceSize),
+      terminalUseDefaults: raw.terminalUseDefaults === true,
+      terminalDefaultPath: typeof raw.terminalDefaultPath === "string" ? raw.terminalDefaultPath.trim().slice(0, 500) : "",
+      terminalDefaultGroup: typeof raw.terminalDefaultGroup === "string" ? raw.terminalDefaultGroup.trim().slice(0, 80) : "",
+      terminalRestoreOnStartup: raw.terminalRestoreOnStartup !== false,
+      terminalScrollback: normalizeTerminalScrollback(raw.terminalScrollback),
+      terminalGpuRendering: normalizeTerminalGpuRendering(raw.terminalGpuRendering),
+    };
+  } catch { return DEFAULT_SETTINGS; }
+}

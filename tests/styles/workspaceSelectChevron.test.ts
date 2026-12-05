@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -48,7 +49,7 @@ describe("workspace selector: chevron stays inside the select box", () => {
   });
 
   it("keeps select and chevron as siblings inside the same .ws-select wrapper", () => {
-    const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+    const app = readAppSource();
     expect(app).toMatch(
       /<div className="ws-select">\s*<select className="workspace-name-select"[\s\S]*?<\/select>\s*<svg className="ws-chevron"[\s\S]*?<\/div>/,
     );

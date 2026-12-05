@@ -1,4 +1,5 @@
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,7 +9,51 @@ pub const WORKSPACE_FS_CHANGED_EVENT: &str = "workspace-fs-changed";
 const DRAIN_INTERVAL: Duration = Duration::from_millis(250);
 const MAX_QUEUED_PATHS: usize = 1_000;
 
-type EventQueue = Arc<Mutex<Vec<String>>>;
+type EventQueue = Arc<Mutex<PendingPaths>>;
+
+/// Changed paths waiting for the next drain. `seen` makes the duplicate check O(1),
+/// `order` keeps arrival order so the oldest entry is the one dropped past the cap.
+#[derive(Default)]
+struct PendingPaths {
+    seen: HashSet<String>,
+    order: VecDeque<String>,
+}
+
+impl PendingPaths {
+    /// Returns false when the path is already queued.
+    fn push(&mut self, path: String) -> bool {
+        if !self.seen.insert(path.clone()) {
+            return false;
+        }
+        self.order.push_back(path);
+        if self.order.len() > MAX_QUEUED_PATHS {
+            if let Some(oldest) = self.order.pop_front() {
+                self.seen.remove(&oldest);
+            }
+        }
+        true
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.order.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
+    #[cfg(test)]
+    fn iter(&self) -> impl Iterator<Item = &String> {
+        self.order.iter()
+    }
+
+    /// Empties the queue and returns the batch in arrival order.
+    fn take(&mut self) -> Vec<String> {
+        self.seen.clear();
+        self.order.drain(..).collect()
+    }
+}
 
 #[derive(Default)]
 pub struct WorkspaceWatchState {
@@ -26,6 +71,11 @@ pub fn sync_roots(
     roots: Vec<String>,
 ) -> Result<(), String> {
     start_drain(app, state)?;
+    // Held for the whole sync: calls may run concurrently on the async pool, and the last call must win.
+    let mut slot = state
+        .watcher
+        .lock()
+        .map_err(|_| "Workspace watcher is unavailable".to_owned())?;
 
     let roots: Vec<PathBuf> = roots
         .iter()
@@ -42,10 +92,6 @@ pub fn sync_roots(
         }
     }
 
-    let mut slot = state
-        .watcher
-        .lock()
-        .map_err(|_| "Workspace watcher is unavailable".to_owned())?;
     *slot = watched_any.then_some(watcher);
     Ok(())
 }
@@ -73,14 +119,7 @@ fn create_watcher(queue: EventQueue, roots: Vec<PathBuf>) -> Result<RecommendedW
             if is_ignored_watch_path(&path, &roots) {
                 continue;
             }
-            let path = path.to_string_lossy().into_owned();
-            if pending.contains(&path) {
-                continue;
-            }
-            pending.push(path);
-            if pending.len() > MAX_QUEUED_PATHS {
-                pending.remove(0);
-            }
+            pending.push(path.to_string_lossy().into_owned());
         }
     })
     .map_err(|error| format!("Cannot watch workspace folders: {error}"))
@@ -97,8 +136,10 @@ fn drain_loop(app: AppHandle, queue: EventQueue) {
             if pending.is_empty() {
                 continue;
             }
-            std::mem::take(&mut *pending)
+            pending.take()
         };
+        // Keeps the Quick Open file index in step with the same batch the explorer sees.
+        crate::workspace_fs::record_changed_paths(&batch);
         let _ = app.emit(WORKSPACE_FS_CHANGED_EVENT, batch);
     }
 }
@@ -114,19 +155,65 @@ fn is_ignored_watch_path(path: &Path, roots: &[PathBuf]) -> bool {
         .min_by_key(|relative| relative.components().count())
         .unwrap_or(path);
     let normalized = relative.to_string_lossy().replace('\\', "/");
-    normalized
+    let segments: Vec<String> = normalized
         .split('/')
-        .any(|segment| {
-            matches!(
-                segment.to_ascii_lowercase().as_str(),
-                ".git" | "node_modules" | "target" | "dist" | "build" | "coverage" | ".next" | ".turbo" | ".venv" | "venv"
-            )
-        })
+        .map(|segment| segment.to_ascii_lowercase())
+        .collect();
+    segments.iter().enumerate().any(|(index, segment)| {
+        if segment == ".git" {
+            // Git internals are ignored except the files that change what the explorer shows.
+            return !is_visible_git_path(&segments[index + 1..]);
+        }
+        matches!(
+            segment.as_str(),
+            "node_modules"
+                | "target"
+                | "dist"
+                | "build"
+                | "coverage"
+                | ".next"
+                | ".turbo"
+                | ".venv"
+                | "venv"
+        )
+    })
+}
+
+/// Parts of `.git` after the `.git` segment that the explorer needs: the index (staging),
+/// HEAD (branch switches) and branch refs (commits). Lock files are never visible.
+fn is_visible_git_path(after_git: &[String]) -> bool {
+    if after_git.iter().any(|segment| segment.ends_with(".lock")) {
+        return false;
+    }
+    match after_git {
+        [name] => name == "index" || name == "head",
+        [refs, heads, ..] => refs == "refs" && heads == "heads" && after_git.len() > 2,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_paths_skip_duplicates_and_drop_the_oldest_past_the_cap() {
+        let mut pending = PendingPaths::default();
+        assert!(pending.push("a".to_owned()));
+        assert!(!pending.push("a".to_owned()), "duplicate path was queued twice");
+        for index in 0..MAX_QUEUED_PATHS {
+            pending.push(format!("p{index}"));
+        }
+        // "a" was the oldest entry and is evicted once the cap is exceeded.
+        assert_eq!(pending.len(), MAX_QUEUED_PATHS);
+        assert!(pending.push("a".to_owned()), "evicted path should be queueable again");
+
+        let batch = pending.take();
+        assert_eq!(batch.len(), MAX_QUEUED_PATHS);
+        assert_eq!(batch.first().map(String::as_str), Some("p1"));
+        assert_eq!(batch.last().map(String::as_str), Some("a"));
+        assert!(pending.is_empty());
+    }
 
     fn wait_for_queue_entry(queue: &EventQueue, needle: &str) -> Option<String> {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
@@ -144,7 +231,7 @@ mod tests {
     #[test]
     fn create_watcher_enqueues_external_changes() {
         let dir = tempfile::tempdir().expect("create temp directory");
-        let queue: EventQueue = Arc::new(Mutex::new(Vec::new()));
+        let queue: EventQueue = Arc::new(Mutex::new(PendingPaths::default()));
         let mut watcher = create_watcher(queue.clone(), Vec::new()).expect("create watcher");
         watcher
             .watch(dir.path(), RecursiveMode::Recursive)
@@ -163,7 +250,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("create temp directory");
         let root = dir.path().join("build").join("project");
         std::fs::create_dir_all(&root).expect("create nested root");
-        let queue: EventQueue = Arc::new(Mutex::new(Vec::new()));
+        let queue: EventQueue = Arc::new(Mutex::new(PendingPaths::default()));
         let mut watcher = create_watcher(queue.clone(), vec![root.clone()]).expect("create watcher");
         watcher
             .watch(&root, RecursiveMode::Recursive)
@@ -188,6 +275,35 @@ mod tests {
     }
 
     #[test]
+    fn git_index_and_head_changes_pass_the_filter() {
+        let root = PathBuf::from("C:\\repo");
+        let roots = vec![root.clone()];
+        let git = |parts: &[&str]| {
+            parts
+                .iter()
+                .fold(root.join(".git"), |path, part| path.join(part))
+        };
+        // Changes that tell the explorer the index or the branch moved.
+        assert!(!is_ignored_watch_path(&git(&["index"]), &roots));
+        assert!(!is_ignored_watch_path(&git(&["HEAD"]), &roots));
+        assert!(!is_ignored_watch_path(
+            &git(&["refs", "heads", "main"]),
+            &roots
+        ));
+        // Object store, lock files and other git internals stay out of the queue.
+        assert!(is_ignored_watch_path(
+            &git(&["objects", "ab", "cd"]),
+            &roots
+        ));
+        assert!(is_ignored_watch_path(&git(&["index.lock"]), &roots));
+        assert!(is_ignored_watch_path(
+            &git(&["refs", "heads", "main.lock"]),
+            &roots
+        ));
+        assert!(is_ignored_watch_path(&git(&["config"]), &roots));
+    }
+
+    #[test]
     fn is_ignored_watch_path_only_checks_segments_below_the_root() {
         let base = std::env::temp_dir();
         let root = base.join("build").join("project");
@@ -209,7 +325,7 @@ mod tests {
 
     #[test]
     fn create_watcher_rejects_missing_roots() {
-        let queue: EventQueue = Arc::new(Mutex::new(Vec::new()));
+        let queue: EventQueue = Arc::new(Mutex::new(PendingPaths::default()));
         let mut watcher = create_watcher(queue.clone(), Vec::new()).expect("create watcher");
         let missing = std::env::temp_dir().join("yerminal-missing-root-does-not-exist");
         assert!(

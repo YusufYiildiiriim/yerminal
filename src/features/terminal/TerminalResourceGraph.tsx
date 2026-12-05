@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { usePageVisible } from "../../shell/usePageVisible";
 import "./terminal-resource-graph.css";
 
 type TerminalSummary = { id: string; name: string; shellLabel: string };
@@ -26,24 +27,26 @@ export function TerminalResourceGraph({ enabled, terminals, activeTerminalId, on
   const [metrics, setMetrics] = useState<TerminalResourceMetric[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const visible = usePageVisible();
 
+  // Resets only when the monitored set changes; a visibility change keeps the last values.
   useEffect(() => {
-    let mounted = true;
-    let inFlight = false;
-    let requestId = 0;
     setMetrics([]);
     setLoading(enabled && sessionIds.length > 0);
     setError(null);
+    if (!enabled || sessionIds.length === 0) setLoading(false);
+  }, [enabled, sessionKey]);
 
-    if (!enabled || sessionIds.length === 0) {
-      setLoading(false);
-      return () => { mounted = false; };
-    }
+  useEffect(() => {
+    if (!visible || !enabled || sessionIds.length === 0) return;
     if (!isTauri()) {
       setError("Terminal resource monitoring is available in the desktop app.");
       setLoading(false);
-      return () => { mounted = false; };
+      return;
     }
+    let mounted = true;
+    let inFlight = false;
+    let requestId = 0;
 
     const refresh = async () => {
       if (inFlight) return;
@@ -73,7 +76,7 @@ export function TerminalResourceGraph({ enabled, terminals, activeTerminalId, on
       requestId += 1;
       window.clearInterval(interval);
     };
-  }, [enabled, sessionKey]);
+  }, [enabled, sessionKey, visible]);
 
   const metricBySession = new Map(metrics.map((metric) => [metric.sessionId, metric]));
 

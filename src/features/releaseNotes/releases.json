@@ -2,6 +2,36 @@
   "repository": "https://github.com/YusufYiildiiriim/yerminal",
   "releases": [
     {
+      "version": "0.4.4",
+      "date": "2026-12-05",
+      "issues": [
+        { "number": 8, "title": "Add .cshtml, .razor and .csproj language mappings" },
+        { "number": 75, "title": "Performance and hardening pass (tracking)" },
+        { "number": 76, "title": "Sidebar auto-hide collapses on clicks inside the sidebar" },
+        { "number": 77, "title": "Explorer: horizontal scroll for long or deeply nested names" },
+        { "number": 78, "title": "Git Changes header reflows when the sidebar narrows (app dock open)" },
+        { "number": 79, "title": "Git Changes: Stage all / Unstage all" },
+        { "number": 80, "title": "App panel: ask whether to close hosted apps when yerminal closes" },
+        { "number": 81, "title": "Git Changes: discard changes per folder and Discard all" },
+        { "number": 82, "title": "Git status refresh can get stuck; add a reliable index refresh pipeline" },
+        { "number": 83, "title": "Explorer: add-folder button in the Explorer header, wrap long folder paths" },
+        { "number": 84, "title": "Git Changes: Stage all / Unstage all should use the batched stage command" },
+        { "number": 85, "title": "Git Changes: virtualize the changes list and isolate the commit message input" },
+        { "number": 86, "title": "Editor: keep content in Monaco models with per-tab view state" },
+        { "number": 87, "title": "Editor: load a Monaco contribution subset and manage the TypeScript worker lifecycle" },
+        { "number": 88, "title": "Explorer: refresh only affected folders and virtualize the tree" },
+        { "number": 89, "title": "Git history: cache the walk per HEAD and refresh only on HEAD/upstream change" },
+        { "number": 90, "title": "Quick Open: in-memory file index with cancellation" },
+        { "number": 91, "title": "Pause polling while the window is hidden" },
+        { "number": 92, "title": "Explorer: replace the native prompt for New file / New folder with an in-app input" },
+        { "number": 93, "title": "Terminal open dialog: choose a subfolder of a workspace folder as the working directory" },
+        { "number": 94, "title": "Terminal: switching to another group should focus the clicked terminal, not open the all-terminals view" },
+        { "number": 95, "title": "Explorer: folder row chevron is misaligned with the folder name after path wrapping" },
+        { "number": 96, "title": "Refactor: split oversized source modules into smaller files" },
+        { "number": 98, "title": "Desktop smoke test does not handle terminal startup or the inline New File input" }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": null,
       "issues": [

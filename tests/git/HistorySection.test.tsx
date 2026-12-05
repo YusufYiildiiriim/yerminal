@@ -216,3 +216,18 @@ describe("HistorySection", () => {
     await waitFor(() => expect(calls("git_pushed_history")).toHaveLength(2));
   });
 });
+
+describe("HistorySection refresh by HEAD and upstream", () => {
+  it("does not reload for a status refresh that leaves HEAD and upstream unchanged", async () => {
+    const user = userEvent.setup();
+    const { rerender, props } = renderSection({ headKey: "head-1" });
+    await user.click(historyToggle());
+    await screen.findByRole("list", { name: "Pushed commits" });
+
+    rerender(<HistorySection {...props} refreshKey={1} />);
+    expect(calls("git_pushed_history")).toHaveLength(1);
+
+    rerender(<HistorySection {...props} refreshKey={2} headKey="head-2" />);
+    await waitFor(() => expect(calls("git_pushed_history")).toHaveLength(2));
+  });
+});

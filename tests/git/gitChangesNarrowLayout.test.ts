@@ -18,8 +18,9 @@ function declarations(selector: string): string {
 }
 
 describe("Git Changes panel keeps its controls readable in a narrow rail", () => {
-  it("wraps the remote sync toolbar instead of overflowing it", () => {
-    expect(declarations(".sync-bar")).toMatch(/flex-wrap:\s*wrap/);
+  it("keeps the remote sync toolbar on one row instead of wrapping its More button", () => {
+    expect(declarations(".sync-bar")).toMatch(/flex-wrap:\s*nowrap/);
+    expect(declarations(".sync-bar")).not.toMatch(/flex-wrap:\s*wrap/);
     expect(declarations(".sync-button")).toMatch(/min-width:\s*\d+px/);
   });
 

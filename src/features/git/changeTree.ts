@@ -53,3 +53,32 @@ function convert<T extends TreeChange>(dir: MutableDir<T>): ChangeTreeNode<T>[] 
 export function baseName(path: string): string {
   return path.split("/").filter(Boolean).pop() ?? path;
 }
+
+export type FlatTreeRow<T extends TreeChange = TreeChange> =
+  | { kind: "dir"; depth: number; node: Extract<ChangeTreeNode<T>, { kind: "dir" }> }
+  | { kind: "file"; depth: number; change: T };
+
+/**
+ * Flattens the tree into the rows a list shows, in display order. A folder's children are included only
+ * when `isOpen` says so for that folder, so a collapsed folder adds one row.
+ */
+export function flattenTree<T extends TreeChange>(nodes: ChangeTreeNode<T>[], isOpen: (node: Extract<ChangeTreeNode<T>, { kind: "dir" }>) => boolean, depth = 0): FlatTreeRow<T>[] {
+  return nodes.flatMap((node): FlatTreeRow<T>[] => {
+    if (node.kind === "file") return [{ kind: "file", depth, change: node.change }];
+    const row: FlatTreeRow<T> = { kind: "dir", depth, node };
+    return isOpen(node) ? [row, ...flattenTree(node.children, isOpen, depth + 1)] : [row];
+  });
+}
+
+/**
+ * The index range [start, end) of rows to render for a fixed-height list: the rows under the viewport
+ * plus `overscan` rows on each side. The range is clamped to the list.
+ */
+export function windowRange(count: number, rowHeight: number, scrollTop: number, viewportHeight: number, overscan = 6): { start: number; end: number } {
+  if (count <= 0) return { start: 0, end: 0 };
+  const first = Math.floor(Math.max(0, scrollTop) / rowHeight);
+  const visible = Math.ceil(Math.max(0, viewportHeight) / rowHeight);
+  const start = Math.min(Math.max(0, first - overscan), count);
+  const end = Math.min(count, first + visible + overscan);
+  return { start, end: Math.max(start, end) };
+}

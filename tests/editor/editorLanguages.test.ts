@@ -6,7 +6,8 @@ describe("editor language selection", () => {
     ["C:\\repo\\Page.CSHTML", "razor"], ["Views/Home.razor", "razor"], ["App.tsx", "typescript"],
     ["App.jsx", "javascript"], ["module.cts", "typescript"], ["config.jsonc", "json"],
     ["script.ps1", "powershell"], ["script.sh", "shell"], ["Dockerfile.prod", "dockerfile"],
-    ["unknown.bin", "plaintext"], ["README", "plaintext"],
+    ["Web/App.CSPROJ", "xml"], ["Directory.Build.props", "xml"], ["Common.targets", "xml"],
+    ["Solution.sln", "plaintext"], ["unknown.bin", "plaintext"], ["README", "plaintext"],
   ])("maps %s to %s", (path, id) => expect(detectEditorLanguage(path).id).toBe(id));
 
   it("enables the agreed defaults and preserves an explicit empty selection", () => {

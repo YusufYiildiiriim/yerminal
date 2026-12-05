@@ -23,7 +23,7 @@ export const EDITOR_LANGUAGES = [
   { id: "rust", label: "Rust", extensions: ["rs"], defaultEnabled: false },
   { id: "scss", label: "SCSS", extensions: ["scss"], defaultEnabled: false },
   { id: "swift", label: "Swift", extensions: ["swift"], defaultEnabled: false },
-  { id: "xml", label: "XML", extensions: ["xml", "svg"], defaultEnabled: false },
+  { id: "xml", label: "XML", extensions: ["xml", "svg", "csproj", "props", "targets"], defaultEnabled: false },
   { id: "dockerfile", label: "Dockerfile", extensions: [], defaultEnabled: false },
 ] as const;
 

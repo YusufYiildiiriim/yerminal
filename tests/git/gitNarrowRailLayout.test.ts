@@ -1,3 +1,4 @@
+import { readAppSource } from "../support/appSource";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -30,7 +31,7 @@ function narrowContainers(): string {
   return [...css.matchAll(/@container\s*\(max-width:\s*\d+px\)\s*\{([\s\S]*?)\n\}/g)].map((match) => match[1]).join("\n");
 }
 
-const app = readFileSync(join(srcDir, "App.tsx"), "utf8");
+const app = readAppSource();
 const outgoing = readFileSync(join(srcDir, "features", "git", "OutgoingCommits.tsx"), "utf8");
 const history = readFileSync(join(srcDir, "features", "git", "HistorySection.tsx"), "utf8");
 const sidebar = readFileSync(join(srcDir, "features", "workspace", "sidebarWidth.ts"), "utf8");
@@ -40,8 +41,18 @@ describe("Git Changes action row stacks in the narrow rail instead of crushing t
     expect(ruleBody(".git-repository-body")).toMatch(/container-type:\s*inline-size/);
   });
 
-  it("stacks the branch picker and the sync toolbar on one column at narrow widths", () => {
-    expect(narrowContainers()).toMatch(/\.git-action-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  it("keeps the branch picker and the sync toolbar on one row at every width, never stacked", () => {
+    expect(ruleBody(".git-action-row")).toMatch(/display:\s*flex/);
+    expect(ruleBody(".git-action-row")).toMatch(/flex-wrap:\s*nowrap/);
+    expect(narrowContainers()).not.toMatch(/\.git-action-row\s*\{[^}]*grid-template-columns/);
+  });
+
+  it("lets the branch picker take the free width and truncate, with the More button fixed at the end", () => {
+    const branch = ruleBody(".git-action-row > .git-repository-branch-row");
+    expect(branch).toMatch(/flex:\s*1\s+1\s+(?:0|auto|0%)/);
+    expect(branch).toMatch(/min-width:\s*0/);
+    expect(ruleBody(".git-action-row > .sync-bar")).toMatch(/flex:\s*none/);
+    expect(ruleBody(".sync-bar .sync-more")).toMatch(/flex:\s*0 0 var\(--hit-icon\)|flex:\s*none/);
   });
 
   it("keeps the branch picker out of absolute or fixed positioning", () => {

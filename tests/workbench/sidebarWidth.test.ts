@@ -1,5 +1,49 @@
 import { describe, expect, it } from "vitest";
-import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, clampSidebarWidth, sidebarLimitPercent } from "../../src/features/workspace/sidebarWidth";
+import { SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, clampSidebarWidth, preservedSidebarPercent, sidebarLimitPercent, workspaceWidthPx } from "../../src/features/workspace/sidebarWidth";
+
+describe("sidebar keeps its px width when the workspace width changes", () => {
+  it("keeps the same px when the dock opens and the workspace shrinks", () => {
+    const percent = preservedSidebarPercent(400, 1020);
+    expect(percent * 1020 / 100).toBeCloseTo(400, 6);
+  });
+
+  it("returns to the same px when the dock closes and the workspace grows again", () => {
+    const shrunk = preservedSidebarPercent(400, 1020);
+    const grown = preservedSidebarPercent(400, 1400);
+    expect(grown * 1400 / 100).toBeCloseTo(400, 6);
+    expect(grown).toBeLessThan(shrunk);
+  });
+
+  it("clamps the remembered px to the minimum and maximum", () => {
+    expect(preservedSidebarPercent(200, 1020) * 1020 / 100).toBeCloseTo(SIDEBAR_MIN_PX, 6);
+    expect(preservedSidebarPercent(900, 1020) * 1020 / 100).toBeCloseTo(SIDEBAR_MAX_PX, 6);
+  });
+
+  it("falls back to the minimum for a non-finite remembered width", () => {
+    expect(preservedSidebarPercent(Number.NaN, 1020) * 1020 / 100).toBeCloseTo(SIDEBAR_MIN_PX, 6);
+  });
+});
+
+describe("sidebar limits when the right app dock takes space", () => {
+  it("gives the workspace the shell width minus the open dock", () => {
+    expect(workspaceWidthPx(1400, 380)).toBe(1020);
+  });
+
+  it("uses the whole shell when the dock is closed (width 0)", () => {
+    expect(workspaceWidthPx(1400, 0)).toBe(1400);
+  });
+
+  it("never reports less than 1 px and ignores a non-finite dock width", () => {
+    expect(workspaceWidthPx(300, 380)).toBe(1);
+    expect(workspaceWidthPx(1400, Number.NaN)).toBe(1400);
+  });
+
+  it("keeps the sidebar minimum in px of the remaining workspace, not of the window", () => {
+    const workspace = workspaceWidthPx(1400, 380);
+    const minPercent = sidebarLimitPercent(SIDEBAR_MIN_PX, workspace);
+    expect(minPercent * workspace / 100).toBeCloseTo(SIDEBAR_MIN_PX, 6);
+  });
+});
 
 describe("sidebar width limits", () => {
   it("uses a 320 px minimum and a 560 px maximum", () => {

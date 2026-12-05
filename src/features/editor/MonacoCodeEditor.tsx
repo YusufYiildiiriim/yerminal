@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import type { editor } from "monaco-editor/editor";
 import type { EditorLanguageId } from "./editorLanguages";
 import { loadMonaco, type MonacoRuntime } from "./monacoRuntime";
+import { acquireEditorTabModel, discardEditorTabModel, getEditorTabViewState, noteEditorTabEdit, setEditorTabViewState } from "./editorModelStore";
 import type { ThemeId } from "../settings/SettingsDialog";
 import { applyYerminalTheme } from "./monacoTheme";
 import "./monaco-editor.css";
 
 export type MonacoCodeEditorProps = {
-  id: string; path: string; name: string; value: string; readOnly: boolean;
+  id: string; path: string; name: string;
+  /** Initial content, read only when the tab's model is created. After that the Monaco model owns the content. */
+  value: string; readOnly: boolean;
   enabledLanguages: readonly EditorLanguageId[]; fontFamily: string; fontSize: number; theme: ThemeId; minimap?: boolean;
-  onChange: (value: string) => void; onSave: () => void;
+  onSave: () => void;
 };
 type MountedEditor = { runtime: MonacoRuntime; model: editor.ITextModel; editor: editor.IStandaloneCodeEditor };
 let nextModelId = 0;
@@ -17,7 +20,6 @@ let nextModelId = 0;
 export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(props); latest.current = props;
-  const applying = useRef(false);
   const [mounted, setMounted] = useState<MountedEditor | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -31,29 +33,28 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
       if (closed || !host.current) return;
       const current = latest.current;
       const { monaco } = runtime;
-      const model = monaco.editor.createModel(current.value, "plaintext", monaco.Uri.parse(`inmemory://yerminal/${++nextModelId}/${encodeURIComponent(current.name)}`));
+      const model = acquireEditorTabModel(current.id, () => monaco.editor.createModel(current.value, "plaintext", monaco.Uri.parse(`inmemory://yerminal/${++nextModelId}/${encodeURIComponent(current.name)}`)));
       model.updateOptions({ tabSize: 4, insertSpaces: true });
       let instance: editor.IStandaloneCodeEditor;
       try {
         instance = monaco.editor.create(host.current, { model, automaticLayout: true, readOnly: current.readOnly, ariaLabel: (current.readOnly ? "Contents of " : "Edit ") + current.name, fontFamily: current.fontFamily, fontSize: current.fontSize, minimap: { enabled: current.minimap !== false }, scrollBeyondLastLine: false, wordBasedSuggestions: "currentDocument", padding: { top: 12 }, theme: "vs-dark" });
-      } catch (reason) { model.dispose(); throw reason; }
+      } catch (reason) { discardEditorTabModel(current.id); throw reason; }
+      const savedViewState = getEditorTabViewState(current.id);
+      if (savedViewState) instance.restoreViewState(savedViewState);
+      // Per keystroke this only updates the store; React hears about it through the store's dirty listeners on flips.
       const changes = instance.onDidChangeModelContent(() => {
-        if (!applying.current && !latest.current.readOnly) latest.current.onChange(model.getValue());
+        if (!latest.current.readOnly) noteEditorTabEdit(current.id);
       });
       instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { if (!latest.current.readOnly) latest.current.onSave(); });
-      dispose = () => { changes.dispose(); instance.dispose(); model.dispose(); };
+      // Teardown keeps the model alive for the next switch; the model is released only when its tab closes.
+      dispose = () => {
+        try { setEditorTabViewState(current.id, instance.saveViewState()); } catch { /* model already released with its tab */ }
+        changes.dispose(); instance.dispose();
+      };
       setMounted({ runtime, model, editor: instance });
     }).catch(() => { if (!closed) setError("Could not load the editor. Your file content is preserved."); });
     return () => { closed = true; dispose?.(); };
   }, [props.id, attempt]);
-
-  useEffect(() => {
-    if (!mounted) return;
-    if (mounted.model.getValue() !== props.value) {
-      applying.current = true;
-      try { mounted.model.setValue(props.value); } finally { applying.current = false; }
-    }
-  }, [mounted, props.value]);
 
   useEffect(() => {
     if (!mounted) return;

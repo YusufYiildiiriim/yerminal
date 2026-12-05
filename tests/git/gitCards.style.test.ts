@@ -51,10 +51,10 @@ describe("Git Changes section cards: structure and scroll", () => {
     expect(ruleBody(".git-cards")).toMatch(/gap:\s*16px/);
   });
 
-  it("gives the header band the surface tone, a rule under it and a 12 px / 600 title", () => {
-    const band = ruleBody(".git-card-band");
-    expect(band).toMatch(/background:\s*var\(--git-card-band\)/);
-    expect(band).toMatch(/border-bottom:\s*1px solid var\(--git-card-rule\)/);
+  it("gives the header row the surface tone and a rule under it, with a 12 px / 600 title", () => {
+    const head = ruleBody(".git-card-head");
+    expect(head).toMatch(/background:\s*var\(--git-card-band\)/);
+    expect(head).toMatch(/border-bottom:\s*1px solid var\(--git-card-rule\)/);
     expect(ruleBody(".git-card-title")).toMatch(/font:\s*600 var\(--fs-sm\)|font-size:\s*var\(--fs-sm\)[^}]*font-weight:\s*600|font-weight:\s*600[^}]*font-size:\s*var\(--fs-sm\)/);
     expect(ruleBody(".git-card-title")).toMatch(/text-overflow:\s*ellipsis/);
   });

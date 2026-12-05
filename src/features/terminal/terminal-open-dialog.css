@@ -16,3 +16,9 @@
 .terminal-open-actions button.is-primary { border-color: color-mix(in srgb, var(--theme-accent) 55%, var(--theme-border)); background: color-mix(in srgb, var(--theme-accent) 18%, transparent); }
 .terminal-open-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; color: var(--text-muted); font-size: var(--fs-xs); }
 .terminal-open-field .terminal-open-name { width: 100%; }
+.terminal-open-folder-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.terminal-open-folder-row .terminal-open-option { flex: 1; min-width: 0; }
+.terminal-open-chevron { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.terminal-open-chevron svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 120ms; }
+.terminal-open-chevron.is-open svg { transform: rotate(90deg); }
+.terminal-open-status { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); }

@@ -27,6 +27,8 @@ type Props = {
   /** Stable key for the repository (see repoExpansionKey) that remembers whether History is open. */
   repoKey: string;
   branch: string;
+  /** Identifies the HEAD and upstream this list reads. When given, status refreshes that leave it unchanged do not reload. */
+  headKey?: string;
   refreshKey?: number;
   onError: (message: string) => void;
   onOpenFile: (commit: CommitInfo, file: CommitFileChange) => void;
@@ -36,12 +38,14 @@ type Props = {
  * Commits this branch has already pushed, read from its upstream. Collapsed by default and loaded on first open,
  * then 20 at a time. A commit expands to its changed files; a file opens that commit's diff, as in Outgoing commits.
  */
-export function HistorySection({ repoPath, repoKey, branch, refreshKey = 0, onError, onOpenFile }: Props) {
+export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey = 0, onError, onOpenFile }: Props) {
   const [open, setOpen] = useState(() => readOpenHistory().has(repoKey));
   const [list, setList] = useState<HistoryList>(EMPTY_LIST);
   const [openId, setOpenId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, CommitDetails>>({});
-  const stamp = `${repoPath}\n${branch}\n${refreshKey}`;
+  const stamp = headKey !== undefined
+    ? `${repoPath}\n${branch}\n${headKey}`
+    : `${repoPath}\n${branch}\n${refreshKey}`;
   const stampRef = useRef(stamp);
   stampRef.current = stamp;
   const requestRef = useRef(0);

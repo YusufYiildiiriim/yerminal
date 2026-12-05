@@ -1,6 +1,30 @@
 import { createMonacoLanguages } from "./monacoLanguages";
 import { createTypeScriptService } from "./typeScriptService";
 
+// Declared as an untyped module in monacoDefinitions.d.ts; only the two defaults objects are used here.
+type TypeScriptDefaults = { modeConfiguration: unknown; setModeConfiguration(configuration: unknown): void };
+type TypeScriptContribution = { typescriptDefaults: TypeScriptDefaults; javascriptDefaults: TypeScriptDefaults };
+let typeScriptContribution: TypeScriptContribution | undefined;
+const typeScript = createTypeScriptService(
+  async () => { typeScriptContribution = await import("monaco-editor/language/typescript/monaco.contribution") as TypeScriptContribution; },
+  () => {
+    // Changing the mode configuration makes Monaco dispose its worker; the next TS/JS request starts a fresh one.
+    const contribution = typeScriptContribution;
+    if (!contribution) return;
+    for (const defaults of [contribution.typescriptDefaults, contribution.javascriptDefaults]) defaults.setModeConfiguration(defaults.modeConfiguration);
+  },
+);
+
+/** Feeds the ids of open TypeScript/JavaScript tabs; the worker is released once none stay open. */
+export function syncOpenTypeScriptTabs(openTabIds: ReadonlySet<string>): void {
+  typeScript.syncOpenTabs(openTabIds);
+}
+
+/** Cancels any pending worker release when the editor host unmounts. */
+export function disposeTypeScriptTabSync(): void {
+  typeScript.dispose();
+}
+
 const TYPESCRIPT_WORKER_LABELS = new Set(["typescript", "javascript"]);
 
 async function initialize() {
@@ -19,7 +43,6 @@ async function initialize() {
   const { ModesRegistry } = await import("monaco-editor/editor/common/languages/modesRegistry");
   // Pinned Monaco adapter: the public register API drops the registry disposable.
   const languages = createMonacoLanguages(monaco, (language) => ModesRegistry.registerLanguage(language));
-  const typeScript = createTypeScriptService(() => import("monaco-editor/language/typescript/monaco.contribution").then(() => undefined));
   return {
     monaco,
     languages: {

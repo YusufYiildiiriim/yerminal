@@ -44,7 +44,7 @@ describe("terminal groups", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   it("isolates group tabs and preserves live PTYs while switching, moving, and closing groups", async () => {
@@ -280,6 +280,30 @@ describe("terminal groups", () => {
     expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
     expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 2");
   });
+
+  it("focuses the clicked terminal when it belongs to another group, not that group's all-terminals view (refs #94)", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
+    await screen.findByTestId("mock-terminal");
+
+    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "New terminal group" }));
+    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
+
+    const explorerGroups = screen.getByRole("region", { name: "Terminal groups" });
+    await user.click(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" }));
+    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveAttribute("aria-pressed", "true");
+
+    const secondGroup = explorerGroups.querySelectorAll<HTMLElement>(".workspace-terminal-group")[1];
+    await user.click(within(secondGroup).getByRole("button", { name: "Select terminal Terminal 1" }));
+    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(secondGroup).getByRole("button", { name: "Select terminal Terminal 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 1");
+    expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
+  });
 });
 
 describe("terminal right-click menus", () => {
@@ -291,7 +315,7 @@ describe("terminal right-click menus", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   async function twoGroups(user: ReturnType<typeof userEvent.setup>) {
@@ -350,12 +374,12 @@ describe("remembered terminal view per group", () => {
       activeId: "workspace-1",
     }));
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "terminal_output_snapshot" ? { events: [] } : undefined);
+    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
   });
 
   const visiblePanes = () => [...document.querySelectorAll<HTMLElement>(".terminal-pane-frame")].filter((pane) => pane.style.display !== "none");
 
-  it("keeps a group on 'all terminals' after visiting another group and picking its terminal from the sidebar", async () => {
+  it("focuses the picked terminal, not the remembered 'all terminals' view, after visiting another group (refs #94)", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
@@ -370,7 +394,9 @@ describe("remembered terminal view per group", () => {
 
     const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
     await user.click(groups.getByRole("button", { name: "Select terminal bash" }));
-    await waitFor(() => expect(visiblePanes()).toHaveLength(2));
+    await waitFor(() => expect(visiblePanes()).toHaveLength(1));
+    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("bash");
+    expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
   });
 
   it("remembers a group's focused terminal and restores it when coming back", async () => {
