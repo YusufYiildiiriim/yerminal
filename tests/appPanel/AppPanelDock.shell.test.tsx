@@ -32,7 +32,9 @@ describe("AppPanelDock", () => {
     expect(screen.getByRole("heading", { name: "Apps" })).toBeTruthy();
     expect(screen.queryByText("App path")).toBeNull();
     expect(screen.queryByText("Arguments")).toBeNull();
-    expect(document.querySelectorAll("input")).toHaveLength(0);
+    // Only the launcher search box is an input; there is no path or argument field.
+    expect(document.querySelectorAll("input")).toHaveLength(1);
+    expect(screen.getByLabelText("Search apps")).toBeTruthy();
   });
 
   it("renders nothing when closed", () => {

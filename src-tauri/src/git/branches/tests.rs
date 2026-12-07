@@ -186,3 +186,68 @@ fn rename_branch_validates_and_renames() {
     assert_eq!(head_branch(&root), "renamed");
     assert!(rename_branch(&root, "old", "x").unwrap_err().contains("not found"));
 }
+
+#[test]
+fn checkout_commit_detaches_head_and_restores_that_commit_content() {
+    let (dir, path) = init_repo();
+    add_file(dir.path(), "a.txt", "one\n");
+    let first = stage_and_commit(&path, "a.txt", "first commit");
+    add_file(dir.path(), "a.txt", "two\n");
+    stage_and_commit(&path, "a.txt", "second commit");
+
+    let info = checkout_commit(&path, &first).expect("checkout first commit");
+
+    assert_eq!(info.head_oid.as_deref(), Some(first.as_str()));
+    let repo = git2::Repository::open(dir.path()).unwrap();
+    assert!(repo.head_detached().unwrap());
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "one\n");
+}
+
+#[test]
+fn branch_labels_list_tags_as_tag_entries_on_their_commit() {
+    let (dir, path) = init_repo();
+    add_file(dir.path(), "a.txt", "a\n");
+    let id = stage_and_commit(&path, "a.txt", "first commit");
+    let repo = git2::Repository::open(dir.path()).unwrap();
+    let object = repo.find_object(git2::Oid::from_str(&id).unwrap(), None).unwrap();
+    repo.tag_lightweight("v0.1.0", &object, false).expect("create tag");
+
+    let labels = branch_labels(&repo);
+
+    assert!(labels.get(&id).is_some_and(|names| names.contains(&"tag: v0.1.0".to_owned())), "{labels:?}");
+}
+
+#[test]
+fn checkout_commit_refuses_a_local_edit_that_would_be_overwritten() {
+    let (dir, path) = init_repo();
+    add_file(dir.path(), "a.txt", "one\n");
+    let first = stage_and_commit(&path, "a.txt", "first commit");
+    add_file(dir.path(), "a.txt", "two\n");
+    let second = stage_and_commit(&path, "a.txt", "second commit");
+    add_file(dir.path(), "a.txt", "dirty edit\n");
+
+    let error = checkout_commit(&path, &first).unwrap_err();
+
+    assert!(error.contains("local changes would be overwritten"), "{error}");
+    let repo = git2::Repository::open(dir.path()).unwrap();
+    assert_eq!(repo.head().unwrap().target().unwrap().to_string(), second);
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "dirty edit\n");
+}
+
+#[test]
+fn checkout_commit_carries_a_local_edit_to_a_file_the_target_does_not_change() {
+    let (dir, path) = init_repo();
+    add_file(dir.path(), "a.txt", "one\n");
+    add_file(dir.path(), "c.txt", "c\n");
+    let first = stage_and_commit(&path, "a.txt", "first commit");
+    add_file(dir.path(), "a.txt", "two\n");
+    stage_and_commit(&path, "a.txt", "second commit");
+    add_file(dir.path(), "c.txt", "c edited locally\n");
+
+    checkout_commit(&path, &first).expect("the edit does not conflict, so checkout succeeds");
+
+    let repo = git2::Repository::open(dir.path()).unwrap();
+    assert!(repo.head_detached().unwrap());
+    assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "one\n");
+    assert_eq!(fs::read_to_string(dir.path().join("c.txt")).unwrap(), "c edited locally\n");
+}

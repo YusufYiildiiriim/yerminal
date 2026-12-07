@@ -98,7 +98,7 @@ describe("SettingsDialog layout", () => {
     const user = userEvent.setup();
     render(<SettingsDialog settings={settings} shortcuts={[{ keys: "Ctrl+P", label: "Quick Open" }]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Editor", "Languages", "Explorer", "Terminal", "Keyboard shortcuts"]);
+    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Editor", "Languages", "Explorer", "Terminal", "Keyboard shortcuts", "Release", "About"]);
     expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "true");
 
     await user.click(within(nav).getByRole("button", { name: "Terminal" }));

@@ -1,0 +1,30 @@
+/* Terminals view in the Ember look (issue #101): pane headers, usage strip,
+   new terminal dialog. Imported last in App.tsx so it wins over the earlier shell layers. */
+
+.app-shell[data-theme] .terminal-resource-stat { flex: none; font-family: var(--font-mono-ui); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+
+/* Pane header and body */
+.app-shell[data-theme] .terminal-pane-frame { background: var(--theme-terminal, var(--theme-background)); }
+.app-shell[data-theme] .terminal-pane-header { background: var(--theme-surface); border-bottom-color: var(--theme-border); }
+.app-shell[data-theme] .terminal-pane-title { font-family: var(--font-mono-ui); font-size: var(--fs-sm); font-weight: 500; color: var(--theme-text); }
+.app-shell[data-theme] .pane-cwd { font-family: var(--font-mono-ui); font-size: var(--fs-xs); color: var(--text-muted); }
+.app-shell[data-theme] .pane-dot { background: var(--theme-muted); }
+.app-shell[data-theme] .pane-dot.on { background: var(--theme-success); }
+.app-shell[data-theme] .terminal-pane-body { background: var(--theme-terminal, var(--theme-background)); }
+
+/* Usage strip: thin CPU meters, accent on the focused terminal, total line */
+.app-shell[data-theme] .terminal-resource-meter { height: 3px; border-radius: 2px; background: var(--theme-selected, color-mix(in srgb, var(--theme-surface) 70%, var(--theme-text) 14%)); overflow: hidden; }
+.app-shell[data-theme] .terminal-resource-meter > span { display: block; height: 100%; background: var(--theme-muted); }
+.app-shell[data-theme] .terminal-resource-meter > span[data-level="hot"] { background: var(--text-amber, var(--theme-accent)); }
+.app-shell[data-theme] .terminal-resource-panel .terminal-resource-card.active { border-color: var(--theme-accent); }
+.app-shell[data-theme] .terminal-resource-total { flex: none; padding: 4px 8px; border-top: 1px solid var(--theme-border); font-family: var(--font-mono-ui); font-size: var(--fs-xs); color: var(--text-muted); text-align: right; }
+
+/* New terminal dialog */
+.app-shell[data-theme] .terminal-open-dialog { border-radius: 12px; background: var(--theme-surface); }
+.app-shell[data-theme] .terminal-open-name,
+.app-shell[data-theme] .terminal-open-browse,
+.app-shell[data-theme] .terminal-open-actions button { border-radius: 8px; }
+.app-shell[data-theme] .terminal-open-actions button.is-primary { background: var(--theme-accent); border-color: transparent; color: var(--theme-on-accent, var(--theme-background)); }
+
+/* Close warnings: the shared dialog radius */
+.app-shell[data-theme] .terminal-confirm { border-radius: 12px; }

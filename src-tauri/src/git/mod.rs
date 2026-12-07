@@ -15,7 +15,7 @@ mod versions;
 #[cfg(test)]
 mod test_support;
 
-pub use branches::{branches, checkout_branch, create_branch, delete_branch, rename_branch};
+pub use branches::{branches, checkout_branch, checkout_commit, create_branch, delete_branch, rename_branch};
 pub use commit::commit_staged;
 pub use commit_files::{commit_file_content, commit_file_diff, commit_files};
 pub use conflicts::resolve_conflict;

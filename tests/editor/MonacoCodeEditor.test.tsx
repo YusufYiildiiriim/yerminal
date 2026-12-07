@@ -13,7 +13,7 @@ beforeEach(() => {
   runtime.version = 1;
   // Monaco bumps the alternative version id on every edit; the store compares it against the saved version.
   runtime.model = { getValue: () => runtime.value, setValue: vi.fn((value: string) => { runtime.value = value; runtime.version += 1; runtime.changed?.(); }), getAlternativeVersionId: () => runtime.version, updateOptions: vi.fn(), dispose: vi.fn() };
-  runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn((_key: number, callback: () => void) => { runtime.command = callback; }), updateOptions: vi.fn(), dispose: vi.fn() };
+  runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), onDidChangeCursorPosition: vi.fn(() => ({ dispose: vi.fn() })), getPosition: vi.fn(() => ({ lineNumber: 1, column: 1 })), addCommand: vi.fn((_key: number, callback: () => void) => { runtime.command = callback; }), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.create.mockImplementation(() => runtime.instance);
   runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn((value: string) => { runtime.value = value; return runtime.model; }), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled, attach: runtime.attach } });
 });

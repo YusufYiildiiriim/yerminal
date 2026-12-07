@@ -6,7 +6,9 @@ export type PointerMenuItem = { label: string; onSelect: () => void; separatorBe
 export type PointerMenuTarget = { x: number; y: number; label: string; items: PointerMenuItem[] };
 
 // Right-click menu at the pointer. Replaces the webview's native menu (emoji, undo, ...).
-export function PointerMenu({ target, onClose }: { target: PointerMenuTarget | null; onClose: () => void }) {
+// onEscape runs first, while the menu is still mounted and focused, so the caller can move focus out of it. Pass a stable callback:
+// the listeners are set up again whenever onClose or onEscape changes.
+export function PointerMenu({ target, onClose, onEscape }: { target: PointerMenuTarget | null; onClose: () => void; onEscape?: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: 0, top: 0 });
 
@@ -25,7 +27,11 @@ export function PointerMenu({ target, onClose }: { target: PointerMenuTarget | n
       if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
       onClose();
     };
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      onEscape?.();
+      onClose();
+    };
     window.addEventListener("mousedown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", onClose, true);
@@ -37,7 +43,7 @@ export function PointerMenu({ target, onClose }: { target: PointerMenuTarget | n
       window.removeEventListener("scroll", onClose, true);
       window.removeEventListener("blur", onClose);
     };
-  }, [target, onClose]);
+  }, [target, onClose, onEscape]);
 
   if (!target) return null;
   const host = document.querySelector<HTMLElement>(".app-shell") ?? document.body;

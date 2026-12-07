@@ -1,0 +1,164 @@
+/* Title bar usage popover (Stitch layout). Colors come from theme tokens; the shell (border, radius, width) is in agent-usage-titlebar.css. */
+.usage-pop {
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  color: var(--theme-text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}
+
+.usage-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-pop-heading { min-width: 0; }
+
+.usage-pop-title {
+  margin: 0;
+  color: var(--theme-text);
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.usage-pop-sub {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.usage-pop-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--theme-border);
+  border-radius: 10px;
+}
+
+.usage-pop-seg-btn {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.usage-pop-seg-btn[aria-pressed="true"] {
+  background: var(--theme-selected);
+  color: var(--theme-text);
+}
+
+.usage-pop-seg-btn:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: -2px;
+}
+
+.usage-pop-body { display: grid; gap: 12px; }
+
+.usage-pop-card {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--theme-text) 4%, transparent);
+}
+
+.usage-pop-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-pop-card-title {
+  color: var(--theme-text);
+  font-size: var(--fs-md);
+  line-height: 16px;
+}
+
+.usage-pop-card-value {
+  color: var(--theme-text);
+  font-family: var(--font-mono-ui);
+  font-size: var(--fs-xl);
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-pop-bar {
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--theme-text) 10%, transparent);
+}
+
+.usage-pop-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--theme-accent);
+}
+
+.usage-pop-reset {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.usage-pop-model {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.usage-pop-model-name {
+  color: var(--theme-text);
+  font-family: var(--font-text);
+  font-size: var(--fs-lg);
+  line-height: 20px;
+}
+
+.usage-pop-section { display: grid; gap: 6px; }
+
+.usage-pop-section-title {
+  margin: 0;
+  color: var(--theme-text);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.usage-pop-chart {
+  display: grid;
+  place-items: center;
+  height: 96px;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+}
+
+.usage-pop-empty,
+.usage-pop-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.usage-pop-error {
+  margin: 0;
+  color: var(--theme-error);
+  font-size: var(--fs-xs);
+}

@@ -97,7 +97,7 @@ describe("Auto-save", () => {
     openEditorTool();
 
     await openNotesAndEdit(user, "pending");
-    await user.click(screen.getByRole("button", { name: "Help & Settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Editor/ }));
     await user.click(screen.getByRole("checkbox", { name: "Auto Save" }));
     expect(screen.getByRole("checkbox", { name: "Auto Save" })).not.toBeChecked();

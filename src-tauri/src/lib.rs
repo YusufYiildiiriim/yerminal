@@ -77,6 +77,7 @@ pub fn run() {
             git_github_status,
             git_create_github_repo,
             git_checkout_branch,
+            git_checkout_commit,
             git_create_branch,
             git_delete_branch,
             git_rename_branch,

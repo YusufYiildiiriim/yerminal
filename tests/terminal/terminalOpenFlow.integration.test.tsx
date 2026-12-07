@@ -16,11 +16,11 @@ vi.mock("../../src/features/terminal/TerminalPane", async () => {
   const React = await import("react");
   const { invoke: tauriInvoke } = await import("@tauri-apps/api/core");
   return {
-    default: ({ sessionId, shell, workingDirectory }: { sessionId: string; shell: string; workingDirectory: string | null }) => {
+    default: ({ sessionId, shell, workingDirectory, startCommand, focusOnStart }: { sessionId: string; shell: string; workingDirectory: string | null; startCommand?: string; focusOnStart?: boolean }) => {
       React.useEffect(() => {
         void tauriInvoke("create_terminal", { sessionId, shell, workingDirectory, cols: 80, rows: 24 });
       }, [sessionId, shell, workingDirectory]);
-      return React.createElement("div", { "data-testid": "mock-terminal", "data-working-directory": workingDirectory ?? "" });
+      return React.createElement("div", { "data-testid": "mock-terminal", "data-working-directory": workingDirectory ?? "", "data-start-command": startCommand ?? "", "data-focus-on-start": String(focusOnStart !== false) });
     },
   };
 });
@@ -78,7 +78,7 @@ describe("terminal open with defaults on (no prompt)", () => {
     render(<App />);
 
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
   });
 
   it("uses the stored default path when one is set", async () => {
@@ -86,7 +86,7 @@ describe("terminal open with defaults on (no prompt)", () => {
     render(<App />);
 
     await waitFor(() => expect(createdDirectories()).toEqual([apiFolder]));
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
   });
 
   it("creates the stored default group when no group has that name", async () => {
@@ -95,7 +95,7 @@ describe("terminal open with defaults on (no prompt)", () => {
 
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
     expect(storedGroups().map((group) => group.name)).toContain("Logs");
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
   });
 });
 
@@ -117,7 +117,7 @@ describe("terminal open when the defaults setting was never saved (prompt)", () 
     seed({});
     render(<App />);
 
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     expect(createdDirectories()).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(createdDirectories()).toEqual([]);
@@ -142,10 +142,10 @@ describe("terminal open with defaults off (prompt)", () => {
     seed({ terminalUseDefaults: false });
     render(<App />);
 
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
     expect(createdDirectories()).toEqual([]);
     expect(screen.queryByTestId("mock-terminal")).toBeNull();
   });
@@ -155,18 +155,17 @@ describe("terminal open with defaults off (prompt)", () => {
     seed({ terminalUseDefaults: false });
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    const groupsBefore = storedGroups().length;
 
     // The empty group's own "New Terminal" button asks only for the folder (#44); the global shortcut asks for both.
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     await user.click(within(dialog).getByRole("radio", { name: apiFolder }));
-    await user.click(within(dialog).getByRole("radio", { name: "New group" }));
-    // user.type does not focus this input in the App harness, so the value is set directly.
-    fireEvent.change(within(dialog).getByRole("textbox", { name: "New group name" }), { target: { value: "Logs" } });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Open in a new group" }));
     await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
 
     await waitFor(() => expect(createdDirectories()).toEqual([apiFolder]));
-    expect(storedGroups().map((group) => group.name)).toContain("Logs");
+    expect(storedGroups().length).toBe(groupsBefore + 1);
     expect(JSON.parse(localStorage.getItem("yerminal.terminal-recent-folders.v1") ?? "[]")).toEqual([apiFolder]);
   });
 
@@ -189,9 +188,10 @@ describe("terminal open with defaults off (prompt)", () => {
     fireEvent.contextMenu(folderButton.closest(".workspace-tree-row")!);
     await user.click(screen.getByRole("menuitem", { name: "Open in Terminal" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     expect(within(dialog).queryByRole("radio", { name: apiFolder })).toBeNull();
-    expect(within(dialog).getByRole("radio", { name: /New group/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("group", { name: "Group" })).toBeNull();
+    expect(within(dialog).getByRole("checkbox", { name: "Open in a new group" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
 
     await waitFor(() => expect(createdDirectories()).toEqual([srcFolder]));
@@ -203,19 +203,19 @@ describe("terminal open with defaults off (prompt)", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     await user.click(await screen.findByRole("button", { name: "New Terminal" }));
-    const first = await screen.findByRole("dialog", { name: "Terminal Folder" });
+    const first = await screen.findByRole("dialog", { name: "New terminal" });
     await user.click(within(first).getByRole("button", { name: "Open terminal" }));
     await waitFor(() => expect(createdDirectories()).toHaveLength(1));
 
     fireEvent.keyDown(window, { key: "h", ctrlKey: true, shiftKey: true });
-    const splitDialog = await screen.findByRole("dialog", { name: "Terminal Folder" });
+    const splitDialog = await screen.findByRole("dialog", { name: "New terminal" });
     expect(within(splitDialog).queryByRole("textbox", { name: "New group name" })).toBeNull();
     expect(within(splitDialog).getByRole("radio", { name: root })).toBeInTheDocument();
     await user.click(within(splitDialog).getByRole("button", { name: "Cancel" }));
     expect(createdDirectories()).toHaveLength(1);
 
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    expect(await screen.findByRole("dialog", { name: "Open terminal" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "New terminal" })).toBeInTheDocument();
   });
 });
 
@@ -231,7 +231,7 @@ describe("terminal open settings persistence", () => {
     const first = render(<App />);
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
 
-    await user.click(screen.getByRole("button", { name: "Help & Settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Terminal", exact: true }));
     await user.click(screen.getByRole("checkbox", { name: "Use defaults when opening a terminal" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Terminal default group" }), { target: { value: "API" } });
@@ -249,12 +249,12 @@ describe("terminal open settings persistence", () => {
     render(<App />);
     // Startup restores saved terminals without the open prompt (#43), even with the defaults switch off (#34).
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
     expect(JSON.parse(localStorage.getItem("yerminal.app-settings.v1") ?? "{}").terminalUseDefaults).toBe(false);
   });
 });
 
-describe("group row add button asks only for the folder (#44)", () => {
+describe("group row add button (#44)", () => {
   function seedTwoGroups(settings: Record<string, unknown>) {
     localStorage.clear();
     localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
@@ -282,62 +282,64 @@ describe("group row add button asks only for the folder (#44)", () => {
     });
   });
 
-  it("asks only for the folder and starts the terminal in that row's group when defaults are off", async () => {
+  it("the general header add button asks only the folder and the terminal lands in the active group", async () => {
     const user = userEvent.setup();
     seedTwoGroups({ terminalUseDefaults: false });
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
-    await user.click(screen.getByRole("button", { name: "New terminal in Logs" }));
-    const dialog = await screen.findByRole("dialog", { name: "Terminal Folder" });
-    expect(within(dialog).queryByRole("radio", { name: /Logs|Terminal 1/ })).toBeNull();
-    expect(within(dialog).queryByRole("radio", { name: "New group" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add terminal" }));
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
+    expect(within(dialog).queryByRole("group", { name: "Group" })).toBeNull();
     await user.click(within(dialog).getByRole("radio", { name: apiFolder }));
     await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
 
     await waitFor(() => expect(createdDirectories()).toEqual([apiFolder]));
-    await waitFor(() => expect(savedGroupIds()).toEqual(["g-two"]));
+    await waitFor(() => expect(savedGroupIds()).toEqual(["g-one"]));
   });
 
-  it("cancel from the folder-only prompt opens nothing", async () => {
-    const user = userEvent.setup();
-    seedTwoGroups({ terminalUseDefaults: false });
-    render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
-
-    await user.click(screen.getByRole("button", { name: "New terminal in Logs" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Terminal Folder" })).getByRole("button", { name: "Cancel" }));
-
-    expect(createdDirectories()).toEqual([]);
-    expect(savedGroupIds()).toEqual([]);
-  });
-
-  it("the general header add button asks the group and the folder, and the terminal lands in the chosen group", async () => {
-    const user = userEvent.setup();
-    seedTwoGroups({ terminalUseDefaults: false });
-    render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
-
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
-    expect(within(dialog).getByRole("group", { name: "Group" })).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("radio", { name: "Logs" }));
-    await user.click(within(dialog).getByRole("radio", { name: apiFolder }));
-    await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
-
-    await waitFor(() => expect(createdDirectories()).toEqual([apiFolder]));
-    await waitFor(() => expect(savedGroupIds()).toEqual(["g-two"]));
-  });
-
-  it("with defaults on, the same row button asks nothing and only selects the group", async () => {
+  it("with defaults on, Add terminal asks nothing and adds a terminal to the selected group", async () => {
     const user = userEvent.setup();
     seedTwoGroups({ terminalUseDefaults: true });
     render(<App />);
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
 
-    await user.click(screen.getByRole("button", { name: "New terminal in Logs" }));
+    await user.click(screen.getByRole("button", { name: "Choose terminal group" }));
+    await user.click(screen.getByRole("menuitem", { name: "Logs" }));
+    await user.click(screen.getByRole("button", { name: "Add terminal" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.querySelector('[data-terminal-group-id="g-two"]')).toHaveClass("selected");
-    expect(createdDirectories()).toEqual([root]);
+    await waitFor(() => expect(createdDirectories()).toEqual([root, root]));
+    await waitFor(() => expect(savedGroupIds()).toContain("g-two"));
+  });
+});
+
+describe("new terminal run command and focus choice", () => {
+  beforeEach(() => {
+    tauri.invoke.mockReset();
+    tauri.open.mockReset();
+    tauri.open.mockResolvedValue(null);
+    tauri.invoke.mockImplementation(async (command: string) => {
+      if (command === "list_workspace_directory") return [];
+      if (command === "attach_terminal_output") return { events: [] };
+      if (command === "terminal_resource_usage") return [];
+      return undefined;
+    });
+  });
+
+  it("hands the run command and the focus choice to the new terminal pane", async () => {
+    const user = userEvent.setup();
+    seed({ terminalUseDefaults: false });
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
+    // user.type does not focus this input in the App harness, so the value is set directly.
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Run command" }), { target: { value: "npm test" } });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Focus after opening" }));
+    await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
+
+    await waitFor(() => expect(screen.getByTestId("mock-terminal")).toHaveAttribute("data-start-command", "npm test"));
+    expect(screen.getByTestId("mock-terminal")).toHaveAttribute("data-focus-on-start", "false");
   });
 });

@@ -56,3 +56,18 @@ export function limitResetLabel(resetsAtMs: number): string {
   const reset = new Date(resetsAtMs).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return `Resets ${reset}`;
 }
+
+/** Time left until a window resets, as "1h 48 min" or "41 min". */
+export function resetsInLabel(resetsAtMs: number, nowMs: number): string {
+  const minutes = Math.max(0, Math.round((resetsAtMs - nowMs) / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60} min` : `${minutes} min`;
+}
+
+/** Clock time of a reset ("18:30"); windows of a day or longer also get the weekday ("Mon 09:00"). */
+export function resetClockLabel(resetsAtMs: number, windowMinutes: number): string {
+  const date = new Date(resetsAtMs);
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (windowMinutes < 1440) return time;
+  return `${date.toLocaleDateString("en-US", { weekday: "short" })} ${time}`;
+}

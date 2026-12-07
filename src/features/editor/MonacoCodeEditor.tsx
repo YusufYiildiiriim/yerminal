@@ -5,6 +5,7 @@ import { loadMonaco, type MonacoRuntime } from "./monacoRuntime";
 import { acquireEditorTabModel, discardEditorTabModel, getEditorTabViewState, noteEditorTabEdit, setEditorTabViewState } from "./editorModelStore";
 import type { ThemeId } from "../settings/SettingsDialog";
 import { applyYerminalTheme } from "./monacoTheme";
+import { reportEditorCursor } from "./editorCursorStore";
 import "./monaco-editor.css";
 
 export type MonacoCodeEditorProps = {
@@ -45,11 +46,14 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
       const changes = instance.onDidChangeModelContent(() => {
         if (!latest.current.readOnly) noteEditorTabEdit(current.id);
       });
+      const cursorChanges = instance.onDidChangeCursorPosition((event) => reportEditorCursor(current.id, { line: event.position.lineNumber, column: event.position.column }));
+      const startPosition = instance.getPosition();
+      if (startPosition) reportEditorCursor(current.id, { line: startPosition.lineNumber, column: startPosition.column });
       instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { if (!latest.current.readOnly) latest.current.onSave(); });
       // Teardown keeps the model alive for the next switch; the model is released only when its tab closes.
       dispose = () => {
         try { setEditorTabViewState(current.id, instance.saveViewState()); } catch { /* model already released with its tab */ }
-        changes.dispose(); instance.dispose();
+        changes.dispose(); cursorChanges.dispose(); reportEditorCursor(current.id, null); instance.dispose();
       };
       setMounted({ runtime, model, editor: instance });
     }).catch(() => { if (!closed) setError("Could not load the editor. Your file content is preserved."); });

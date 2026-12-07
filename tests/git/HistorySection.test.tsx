@@ -91,15 +91,15 @@ describe("HistorySection", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
-  it("keeps Load more inside the capped scroll box that holds the commit list", async () => {
+  it("keeps Load more at the end of the commit list in the same section", async () => {
     const user = userEvent.setup();
     renderSection();
 
     await user.click(historyToggle());
     const list = await screen.findByRole("list", { name: "Pushed commits" });
-    const scrollBox = list.closest(".hist-list-scroll");
-    expect(scrollBox).not.toBeNull();
-    expect(within(scrollBox as HTMLElement).getByRole("button", { name: "Load more" })).toBeInTheDocument();
+    const section = list.closest(".hist-section") as HTMLElement;
+    expect(section).not.toBeNull();
+    expect(within(section).getByRole("button", { name: "Load more" })).toBeInTheDocument();
   });
 
   it("shows the short hash and relative time of each commit but not its author", async () => {
@@ -168,7 +168,7 @@ describe("HistorySection", () => {
     await user.click(await screen.findByText("Pushed change 0"));
     expect(invokeMock).toHaveBeenCalledWith("git_commit_files", { path: "C:/repo", commitId: serverHistory[0].id });
     const files = await screen.findByRole("list", { name: `Changed files in ${hashOf(0)}` });
-    expect(files.closest(".gb-files-scroll")).not.toBeNull();
+    expect(files.closest(".gb-files-scroll")).toBeNull();
 
     await user.click(await screen.findByRole("button", { name: "src/app.ts" }));
     expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ id: serverHistory[0].id }), file);

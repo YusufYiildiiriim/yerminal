@@ -59,11 +59,12 @@ describe("TerminalResourceGraph keeps metrics across visibility changes", () => 
     tauri.invoke.mockResolvedValue([{ sessionId: "one", available: true, processCount: 1, memoryBytes: 2048, cpuPercent: 3 }]);
     render(<TerminalResourceGraph enabled workspaceName="W" terminals={terminals} activeTerminalId="one" onFocusTerminal={vi.fn()} />);
     await advance(0);
-    expect(screen.getByText(/2\.00 KB/)).toBeTruthy();
+    // The card and the total line both show the value, so match the card.
+    expect(screen.getByRole("button", { name: "Focus Shell one terminal" })).toHaveTextContent("2.00 KB");
 
     setVisibility("hidden");
     setVisibility("visible");
     expect(screen.queryByText("Collecting metrics…")).toBeNull();
-    expect(screen.getByText(/2\.00 KB/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Focus Shell one terminal" })).toHaveTextContent("2.00 KB");
   });
 });

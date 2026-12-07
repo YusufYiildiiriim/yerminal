@@ -16,18 +16,23 @@ export type MonacoDiffViewProps = {
   fontSize?: number;
   theme: ThemeId;
   onUnavailable: () => void;
+  /** Side by side (default) or one column for Inline. */
+  sideBySide?: boolean;
+  /** Reports the change position (1-based index, total) whenever Monaco's changes or cursor move. */
+  onNavChange?: (nav: { index: number; total: number }) => void;
+  /** A request from the owner's footer to step to the next or previous change; each request has a new nonce. */
+  navCommand?: { direction: "next" | "previous"; nonce: number };
 };
 type MountedDiff = { runtime: MonacoRuntime; editor: editor.IStandaloneDiffEditor; original: editor.ITextModel; modified: editor.ITextModel; subscriptions: { dispose(): void }[] };
 let nextDiffId = 0;
 
 /** Read-only side-by-side Monaco diff of two full texts. Monaco loads only when this view mounts. */
 export function MonacoDiffView(props: MonacoDiffViewProps) {
-  const { original, modified, path, enabledLanguages, fontFamily, fontSize, theme } = props;
+  const { original, modified, path, enabledLanguages, fontFamily, fontSize, theme, sideBySide = true } = props;
   const host = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   latest.current = props;
   const [mounted, setMounted] = useState<MountedDiff | null>(null);
-  const [changeNav, setChangeNav] = useState({ index: 0, total: 0 });
 
   // The diff is recreated only when the texts or path change; theme, fonts and languages update in place below.
   useEffect(() => {
@@ -41,11 +46,14 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
       const originalModel = monaco.editor.createModel(original, "plaintext", monaco.Uri.parse(`inmemory://yerminal-diff/${id}/base/${name}`));
       const modifiedModel = monaco.editor.createModel(modified, "plaintext", monaco.Uri.parse(`inmemory://yerminal-diff/${id}/current/${name}`));
       const current = latest.current;
-      const instance = monaco.editor.createDiffEditor(host.current, { readOnly: true, originalEditable: false, renderSideBySide: true, automaticLayout: true, scrollBeyondLastLine: false, fontFamily: current.fontFamily, fontSize: current.fontSize, ariaLabel: "Diff of " + path });
+      const instance = monaco.editor.createDiffEditor(host.current, { readOnly: true, originalEditable: false, renderSideBySide: sideBySide, automaticLayout: true, scrollBeyondLastLine: false, fontFamily: current.fontFamily, fontSize: current.fontSize, ariaLabel: "Diff of " + path });
       instance.setModel({ original: originalModel, modified: modifiedModel });
       const modifiedEditor = instance.getModifiedEditor();
       const refresh = () => {
-        if (!closed) setChangeNav(diffPosition(instance.getLineChanges() ?? [], modifiedEditor.getPosition()?.lineNumber ?? 0));
+        if (!closed) {
+          const next = diffPosition(instance.getLineChanges() ?? [], modifiedEditor.getPosition()?.lineNumber ?? 0);
+          latest.current.onNavChange?.(next);
+        }
       };
       const subscriptions = [instance.onDidUpdateDiff(refresh), modifiedEditor.onDidChangeCursorPosition(refresh)];
       // Same keys as VS Code's Go to Next / Previous Change. Monaco's goToDiff wraps at both ends.
@@ -74,6 +82,12 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
     applyYerminalTheme(mounted.runtime.monaco, host.current, theme);
   }, [mounted, theme]);
 
+  const navCommand = props.navCommand;
+  useEffect(() => {
+    if (!mounted || !navCommand) return;
+    mounted.editor.goToDiff(navCommand.direction);
+  }, [mounted, navCommand]);
+
   useEffect(() => {
     if (!mounted) return;
     mounted.editor.updateOptions({ fontFamily, fontSize });
@@ -92,13 +106,7 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
     return () => { current = false; };
   }, [mounted, path, enabledLanguages]);
 
-  const noChanges = !mounted || changeNav.total === 0;
   return <div className="monaco-code-editor-shell diff-monaco-shell">
-    <div className="diff-monaco-nav" role="toolbar" aria-label="Change navigation">
-      <button type="button" aria-label="Previous change" title="Previous change (Shift+Alt+F5)" disabled={noChanges} onClick={() => mounted?.editor.goToDiff("previous")}>↑</button>
-      <span className="diff-monaco-position" aria-live="polite">{`${changeNav.index} / ${changeNav.total}`}</span>
-      <button type="button" aria-label="Next change" title="Next change (Alt+F5)" disabled={noChanges} onClick={() => mounted?.editor.goToDiff("next")}>↓</button>
-    </div>
     <div className="monaco-code-editor diff-monaco" ref={host} />
   </div>;
 }

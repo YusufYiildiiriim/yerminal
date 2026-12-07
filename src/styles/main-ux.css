@@ -36,8 +36,7 @@
   color: var(--theme-text); font-weight: 600;
 }
 .app-shell[data-theme] .pane-cwd {
-  flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 1px 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-chrome);
+  flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--text-muted); font-family: var(--font-mono-ui); font-size: var(--fs-xs);
 }
 .app-shell[data-theme] .pane-spacer { flex: 1 1 auto; min-width: 0; }
@@ -77,35 +76,6 @@
 .app-shell[data-theme] .pane-menu-item.pane-menu-sub { padding-left: 26px; }
 .app-shell[data-theme] .pane-menu-chevron { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--text-muted); }
 .app-shell[data-theme] .pane-menu-sep { height: 1px; margin: 4px 0; background: var(--theme-border); }
-
-/* Usage strip: flat 44px row below the panes. */
-.app-shell[data-theme] .terminal-resource-panel {
-  flex: none; height: 44px; margin: 0; padding: 0; overflow: hidden;
-  border-top: 1px solid var(--theme-border); background: var(--theme-surface);
-}
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-strip { height: 100%; border: 0; background: transparent; }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-list { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-empty,
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-error {
-  display: flex; align-items: center; height: 100%; padding: 0 14px; font-size: var(--fs-sm); color: var(--text-muted);
-}
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-card {
-  flex: 1 1 0; min-width: 160px; height: 100%; display: grid; grid-template-columns: auto minmax(40px, 1fr) auto;
-  align-items: center; gap: 12px; padding: 0 14px; box-sizing: border-box;
-  border: 0; border-right: 1px solid var(--theme-border); border-radius: 0; background: transparent;
-  color: var(--theme-text); text-align: left; cursor: pointer;
-}
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-card:last-child { border-right: 0; }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-card:hover { background: var(--shell-hover, transparent); }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-card:focus-visible { outline: 1px solid var(--theme-muted); outline-offset: -1px; }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-terminal-name {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--theme-text);
-}
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-meter { display: block; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--theme-text) 12%, transparent); }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-meter > span { display: block; height: 100%; background: color-mix(in srgb, var(--theme-text) 45%, transparent); }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-value {
-  font-family: var(--font-mono-ui); font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums;
-}
 
 /* Editor frame: 8px margin, 1px border, 8px radius, editor background. */
 .app-shell[data-theme] .code-workspace {

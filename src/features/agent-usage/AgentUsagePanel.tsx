@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import {
   formatBreakdown,
   formatPercentLeft,
@@ -7,51 +6,20 @@ import {
   limitResetLabel,
   windowLabel,
   type AgentUsage,
-  type AgentUsageSnapshot,
   type LimitSnapshot,
   type LimitWindow,
 } from "./agentUsageFormat";
-import { usePageVisible } from "../../shell/usePageVisible";
+import { useAgentUsagePoll, type UsageState } from "./useAgentUsagePoll";
 import "./agent-usage.css";
 
 
-const REFRESH_MS = 15_000;
-
 /**
- * Per-agent usage list for the terminal monitor. The backend reads the local logs
- * only while `enabled` is true; this panel only forwards the setting and renders numbers.
+ * Per-agent usage list for the terminal monitor. Usage comes from `usage` when a parent already polls it (the title bar
+ * indicator does), otherwise the panel polls itself. The backend reads the local logs only while `enabled` is true.
  */
-export function AgentUsagePanel({ enabled }: { enabled: boolean }) {
-  const [snapshot, setSnapshot] = useState<AgentUsageSnapshot | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const visible = usePageVisible();
-
-  useEffect(() => {
-    if (!isTauri() || !visible) return;
-    let mounted = true;
-    let inFlight = false;
-    const refresh = async () => {
-      if (inFlight) return;
-      inFlight = true;
-      try {
-        const result = await invoke<AgentUsageSnapshot>("agent_usage_snapshot", { enabled });
-        if (mounted) {
-          setSnapshot(result);
-          setError(null);
-        }
-      } catch (reason) {
-        if (mounted) setError(String(reason));
-      } finally {
-        inFlight = false;
-      }
-    };
-    void refresh();
-    const interval = window.setInterval(() => void refresh(), REFRESH_MS);
-    return () => {
-      mounted = false;
-      window.clearInterval(interval);
-    };
-  }, [enabled, visible]);
+export function AgentUsagePanel({ enabled, usage }: { enabled: boolean; usage?: UsageState }) {
+  const own = useAgentUsagePoll(enabled, usage === undefined);
+  const { snapshot, error } = usage ?? own;
 
   if (!isTauri()) return <section className="agent-usage" aria-label="Agent usage"><p className="agent-usage-note">Usage is available in the desktop app.</p></section>;
   if (error) return <section className="agent-usage" aria-label="Agent usage"><p className="agent-usage-error" role="alert">Usage unavailable: {error}</p></section>;

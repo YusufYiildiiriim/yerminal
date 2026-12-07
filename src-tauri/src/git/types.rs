@@ -38,6 +38,9 @@ pub struct CommitInfo {
 pub struct CommitFileChange {
     pub path: String,
     pub kind: String,
+    /// Lines added and removed in this commit for the file (0 for binary files).
+    pub additions: usize,
+    pub deletions: usize,
 }
 
 #[derive(Debug, Serialize)]

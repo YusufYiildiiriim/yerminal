@@ -33,7 +33,7 @@ describe("MergeConflicts", () => {
   it("lists conflicts, opens a file, and keeps Commit merge disabled while conflicts remain", async () => {
     const user = userEvent.setup();
     const { onOpenFile } = setup();
-    expect(screen.getByText("2 conflicts to resolve")).toBeInTheDocument();
+    expect(screen.getByText("Resolve 2 files, then commit the merge.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Commit merge" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Open src/b.ts" }));
     expect(onOpenFile).toHaveBeenCalledWith("src/b.ts");

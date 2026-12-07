@@ -1,16 +1,17 @@
 import { DEFAULT_LANGUAGES, normalizeEnabledLanguages } from "../editor/editorLanguages";
 import { DEFAULT_TERMINAL_GPU_RENDERING, normalizeTerminalGpuRendering } from "../terminal/terminalGpuRendering";
 import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback } from "../terminal/terminalScrollback";
-import { clampFontSize, type AppSettings } from "./SettingsDialog";
+import { clampFontSize, type AppSettings, type ThemeId } from "./SettingsDialog";
 import { normalizeInterfaceSize } from "./interfaceSize";
 
 export const SETTINGS_KEY = "yerminal.app-settings.v1";
-const DEFAULT_SETTINGS: AppSettings = { theme: "obsidian", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING };
+const THEME_IDS: readonly ThemeId[] = ["ember", "obsidian", "nordic", "foundry"];
+const DEFAULT_SETTINGS: AppSettings = { theme: "ember", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING };
 export function readAppSettings(): AppSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
     return {
-      theme: raw.theme === "nordic" || raw.theme === "foundry" ? raw.theme : "obsidian",
+      theme: THEME_IDS.includes(raw.theme) ? raw.theme : "ember",
       editorFontFamily: typeof raw.editorFontFamily === "string" && raw.editorFontFamily.trim() ? raw.editorFontFamily : DEFAULT_SETTINGS.editorFontFamily,
       terminalFontFamily: typeof raw.terminalFontFamily === "string" && raw.terminalFontFamily.trim() ? raw.terminalFontFamily : DEFAULT_SETTINGS.terminalFontFamily,
       editorFontSize: typeof raw.editorFontSize === "number" && Number.isFinite(raw.editorFontSize) ? clampFontSize(raw.editorFontSize) : DEFAULT_SETTINGS.editorFontSize,

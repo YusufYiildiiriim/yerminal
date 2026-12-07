@@ -21,7 +21,7 @@ function setup(state: State | undefined, ops: Record<string, () => unknown> = {}
 }
 
 async function openMenu(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "More git actions" }));
+  await user.click(screen.getByRole("button", { name: "More actions" }));
   return screen.getByRole("menu");
 }
 
@@ -79,7 +79,7 @@ describe("SyncBar action menu", () => {
   it("opens with the keyboard, moves focus into the menu, and Escape closes it and returns focus to the trigger", async () => {
     const user = userEvent.setup();
     setup({ branch: "main", upstream: "origin/main", ahead: 0, behind: 0, hasRemote: true });
-    const trigger = await screen.findByRole("button", { name: "More git actions" });
+    const trigger = await screen.findByRole("button", { name: "More actions" });
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     trigger.focus();
     await user.keyboard("{Enter}");

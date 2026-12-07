@@ -59,12 +59,12 @@ describe("Git Graph keeps the repository it first showed", () => {
     await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
 
     infos.get(rootB)!.resolve({ root: rootB, branch: "main", state: "clean" });
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("git_branches", { path: rootB }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("git_history", expect.objectContaining({ path: rootB })));
 
     infos.get(rootA)!.resolve({ root: rootA, branch: "main", state: "clean" });
     const picker = await screen.findByRole("combobox", { name: "Select repository" });
     await waitFor(() => expect(picker).toHaveValue(rootB));
-    expect(tauri.invoke).not.toHaveBeenCalledWith("git_branches", { path: rootA });
+    expect(tauri.invoke).not.toHaveBeenCalledWith("git_history", expect.objectContaining({ path: rootA }));
   });
 
   it("does not let a repository that resolves later override the user's choice", async () => {
@@ -83,7 +83,7 @@ describe("Git Graph keeps the repository it first showed", () => {
     await act(async () => {});
     await act(async () => {});
     expect(picker).toHaveValue(rootB);
-    expect(tauri.invoke).not.toHaveBeenCalledWith("git_branches", { path: rootA });
+    expect(tauri.invoke).not.toHaveBeenCalledWith("git_history", expect.objectContaining({ path: rootA }));
   });
 
   it("moves to the first remaining repository when the selected one is removed", async () => {

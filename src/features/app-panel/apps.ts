@@ -25,3 +25,19 @@ export function splitApps(list: readonly AppInfo[]): { ready: AppInfo[]; own: Ap
 export function nameOf(id: string, list: readonly AppInfo[], seen: ReadonlyMap<string, string>): string {
   return list.find((app) => app.id === id)?.name ?? seen.get(id) ?? id;
 }
+
+/** Two-letter badge of an app name: the first letters of two words ("VS Code" is VC), or the first two letters of one ("Postman" is Po). */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+  const word = words[0];
+  return word.length === 1 ? word.toUpperCase() : word[0].toUpperCase() + word[1].toLowerCase();
+}
+
+/** A stable hue (0-359) for an app id, so each badge keeps its own tint. */
+export function hueOf(id: string): number {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) % 360;
+  return hash;
+}

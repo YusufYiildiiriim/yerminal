@@ -235,3 +235,18 @@ fn commit_file_content_rejects_invalid_paths() {
 
     let _ = dir;
 }
+
+#[test]
+fn commit_files_counts_added_and_removed_lines() {
+    let (dir, path) = init_repo();
+    add_file(dir.path(), "notes.txt", "one\ntwo\n");
+    stage_file(&path, "notes.txt").expect("stage first");
+    commit_staged(&path, "add notes").expect("first commit");
+    add_file(dir.path(), "notes.txt", "one\nthree\nfour\n");
+    stage_file(&path, "notes.txt").expect("stage edit");
+    let commit_id = commit_staged(&path, "edit notes").expect("edit commit");
+
+    let files = commit_files(&path, &commit_id).expect("commit files");
+    assert_eq!(files.len(), 1);
+    assert_eq!((files[0].additions, files[0].deletions), (2, 1));
+}

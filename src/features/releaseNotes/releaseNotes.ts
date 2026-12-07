@@ -48,6 +48,11 @@ export function isAllowedIssueUrl(url: string): boolean {
   return ALLOWED_ISSUE_URL.test(url);
 }
 
+/** Entry for "What's new": the running version, else the next unreleased one, else the newest. */
+export function whatsNewRelease(releases: ReleaseNote[], version: string): ReleaseNote | null {
+  return releases.find((release) => release.version === version) ?? releases.find((release) => release.date === null) ?? releases[0] ?? null;
+}
+
 /** Opens a GitHub issue in the default browser. Returns false, and opens nothing, for any other URL. */
 export async function openIssueUrl(url: string): Promise<boolean> {
   if (!isAllowedIssueUrl(url)) return false;

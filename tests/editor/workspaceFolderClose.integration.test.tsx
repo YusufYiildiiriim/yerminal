@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
@@ -84,7 +84,7 @@ describe("removing a workspace folder closes its editor tabs", () => {
     await user.click(screen.getByRole("button", { name: "Remove repo from this workspace" }));
     expect(await screen.findByText("No folders in this workspace")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Terminal" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Terminals" }));
     fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
 
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit notes.txt" })).not.toBeInTheDocument());
@@ -94,7 +94,6 @@ describe("removing a workspace folder closes its editor tabs", () => {
   it("asks before removing a folder with an unsaved tab and keeps the folder when cancelled", async () => {
     const user = userEvent.setup();
     seedWorkspace();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
 
@@ -104,8 +103,11 @@ describe("removing a workspace folder closes its editor tabs", () => {
     await user.clear(editor);
     await user.type(editor, "keep me");
     await user.click(screen.getByRole("button", { name: "Remove repo from this workspace" }));
+    const warning = await screen.findByRole("alertdialog", { name: "Remove folder from this workspace?" });
+    expect(warning).toHaveTextContent("Discard unsaved changes to notes.txt?");
+    fireEvent.click(within(warning).getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 
-    expect(confirm).toHaveBeenCalledWith("Discard unsaved changes to notes.txt?");
     expect(screen.queryByText("No folders in this workspace")).not.toBeInTheDocument();
     expect(editor).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /notes\.txt/ })).toBeInTheDocument();
@@ -114,7 +116,6 @@ describe("removing a workspace folder closes its editor tabs", () => {
   it("discards the unsaved tab and removes the folder when the prompt is confirmed", async () => {
     const user = userEvent.setup();
     seedWorkspace();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<App />);
     fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
 
@@ -124,8 +125,9 @@ describe("removing a workspace folder closes its editor tabs", () => {
     await user.clear(editor);
     await user.type(editor, "keep me");
     await user.click(screen.getByRole("button", { name: "Remove repo from this workspace" }));
-
-    expect(confirm).toHaveBeenCalledWith("Discard unsaved changes to notes.txt?");
+    const warning = await screen.findByRole("alertdialog", { name: "Remove folder from this workspace?" });
+    expect(warning).toHaveTextContent("Discard unsaved changes to notes.txt?");
+    fireEvent.click(within(warning).getByRole("button", { name: "Remove folder" }));
     expect(await screen.findByText("No folders in this workspace")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Edit notes.txt" })).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /notes\.txt/ })).not.toBeInTheDocument();

@@ -1,0 +1,72 @@
+/* Git Changes sections: the Changes | Outgoing | History segment, the panel under it, and the diff header counts.
+   Tones are Ember theme tokens (themes.css). The repository list is the one scroll; nothing here scrolls. */
+
+.git-section-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 4px;
+  border-bottom: 1px solid var(--theme-border);
+}
+.git-section-tab {
+  flex: 1 0 auto;
+  height: auto;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.git-section-tab:hover { color: var(--theme-text); background: var(--theme-hover, var(--theme-raised)); }
+.git-section-tab.is-selected { background: var(--theme-selected, color-mix(in srgb, var(--theme-accent) 18%, var(--theme-surface))); color: var(--theme-text); }
+.git-section-tab:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+
+.git-section-panel { min-width: 0; padding-top: var(--space-2); }
+
+/* Diff header: added and removed line counts beside the file name, tinted at low alpha. */
+.diff-view-stat {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.diff-view-stat.added {
+  color: var(--text-green);
+  background: color-mix(in srgb, var(--theme-success) 14%, transparent);
+}
+.diff-view-stat.removed {
+  color: var(--theme-error, var(--text-amber));
+  background: color-mix(in srgb, var(--theme-error, var(--text-amber)) 14%, transparent);
+}
+
+/* Commit box: the primary action takes the accent, as in the reference; disabled keeps the quiet look. */
+.tool-content .git-commit-button:not(:disabled) { border-color: transparent; background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); }
+
+/* Diff header (reference): the layout switch and the raw-headers toggle sit at the right of the file strip. */
+.diff-view-tools { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; flex: none; }
+.diff-view-mode { display: inline-flex; padding: 2px; border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-background); }
+.diff-view-mode-button { padding: 2px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.diff-view-mode-button.is-selected { background: var(--theme-raised); color: var(--theme-text); }
+.diff-view-mode-button:focus-visible, .diff-view-raw-toggle:focus-visible { outline: 1px solid var(--theme-accent); }
+.diff-view-raw-toggle { padding: 2px 6px; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.diff-view-raw-toggle:hover, .diff-view-raw-toggle[aria-expanded="true"] { color: var(--theme-text); }
+.diff-view-raw { margin: 0; padding: 6px 12px; border-bottom: 1px solid var(--theme-border); color: var(--text-muted); font-family: var(--font-mono-ui); font-size: var(--fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-view-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.diff-view-lines.is-inline .diff-view-line { display: flex; align-items: baseline; gap: 6px; }
+.diff-view-hunk-anchor { height: 0; }
+.diff-view-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 6px 12px; border-top: 1px solid var(--theme-border); background: var(--theme-surface); color: var(--text-muted); font-family: var(--font-mono-ui); font-size: var(--fs-xs); }
+.diff-view-nav-buttons { display: inline-flex; gap: 4px; }
+.diff-view-nav-buttons button { width: 22px; height: 22px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-raised); color: var(--theme-text); font: inherit; cursor: pointer; }
+.diff-view-nav-buttons button:disabled { opacity: .4; cursor: default; }
+
+/* Left of the diff footer: branch and staged/changed counts from the repository (reference). */
+.diff-view-summary { margin-right: auto; overflow: hidden; color: var(--text-muted); font-family: var(--font-mono-ui); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }

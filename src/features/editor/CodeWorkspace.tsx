@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { MonacoCodeEditor } from "./MonacoCodeEditor";
 import { getEditorTabLineCount, subscribeEditorTabEdits } from "./editorModelStore";
@@ -10,6 +10,7 @@ import { useFloatingEditorLayout, type EditorLayoutMode, type EditorResizeDirect
 import { PointerMenu, type PointerMenuTarget } from "../workspace/PointerMenu";
 import { editorTabMenuItems } from "./editorTabMenu";
 import "./floating-editor-layout.css";
+import "./editor-ember.css";
 
 export type EditorFileTab = {
   id: string;
@@ -24,6 +25,7 @@ export type EditorFileTab = {
   sourceCommitId: string | null;
   view?: "text" | "diff";
   diffStaged?: boolean | null;
+  diffSummary?: string | null;
   diffVersions?: DiffVersions | null;
   snapshot: { shortId: string; message: string; changeKind: string; author: string; timestamp: number } | null;
   isSaving: boolean;
@@ -93,7 +95,16 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
   const isReadOnly = Boolean(activeTab?.sourceCommitId) || activeTab?.view === "diff";
   const isDirty = activeTab?.dirty === true;
   const [tabMenu, setTabMenu] = useState<PointerMenuTarget | null>(null);
+  // Focus goes back to the opening tab only on Escape and when an item is chosen. Scroll, window blur and an outside press
+  // close the menu and leave focus where it is.
+  const tabMenuOpenerRef = useRef<HTMLElement | null>(null);
   const closeTabMenu = useCallback(() => setTabMenu(null), []);
+  // Escape is handled by PointerMenu, which calls onEscape before it closes. The focus move therefore runs while the menu
+  // still exists. A window listener here would be removed by the menu unmount, and that can run before this listener.
+  const returnTabMenuFocus = useCallback(() => {
+    tabMenuOpenerRef.current?.focus();
+    tabMenuOpenerRef.current = null;
+  }, []);
   // One at a time: each close can stop at its own unsaved-changes prompt, and a cancelled prompt must not skip the rest.
   const closeTabs = async (tabIds: readonly string[]) => {
     for (const tabId of tabIds) await onClose(tabId);
@@ -103,8 +114,10 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
     event.stopPropagation();
     const tabElement = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-tab-id]") : null;
     const tabId = tabElement?.dataset.tabId ?? null;
+    tabMenuOpenerRef.current = tabElement?.querySelector<HTMLElement>(".editor-file-tab-select") ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const groupTabIds = groupTabs.map((tab) => tab.id);
-    setTabMenu({ x: event.clientX, y: event.clientY, label: "Editor tab actions", items: editorTabMenuItems({ tabId, groupTabIds }, { closeTabs }) });
+    const items = editorTabMenuItems({ tabId, groupTabIds }, { closeTabs }).map((item) => ({ ...item, onSelect: () => { returnTabMenuFocus(); item.onSelect(); } }));
+    setTabMenu({ x: event.clientX, y: event.clientY, label: "Editor tab actions", items });
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -169,7 +182,7 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
         {groups.length > 1 && <button className="editor-group-close" type="button" title={"Close " + group.name + " and move its tabs"} aria-label={"Close " + group.name + " and move its tabs"} onClick={() => onCloseGroup(group.id)}>×</button>}
       </div>
     </header>}
-    <PointerMenu target={tabMenu} onClose={closeTabMenu} />
+    <PointerMenu target={tabMenu} onClose={closeTabMenu} onEscape={returnTabMenuFocus} />
     <nav className="editor-file-tabs" role="tablist" aria-label={group.name + " open files"} onContextMenu={openTabMenu}>
       {groupTabs.map((tab) => <div className={"editor-file-tab" + (group.activeTabId === tab.id ? " selected" : "")} key={tab.id} data-tab-id={tab.id} onMouseDown={(event) => { if (event.button === 1) event.preventDefault(); }} onAuxClick={(event) => { if (event.button !== 1) return; event.preventDefault(); event.stopPropagation(); onClose(tab.id); }}>
         <button className="editor-file-tab-select" role="tab" aria-selected={group.activeTabId === tab.id} onClick={() => onSelect(group.id, tab.id)} type="button" title={tab.path + " · Middle-click to close"}>
@@ -185,7 +198,7 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
     {activeTab ? <>
       <div className="code-editor-layout">
       <div className={"code-editor-content" + (activeTab.view === "diff" ? " is-diff" : " is-monaco")}>
-        {activeTab.view === "diff" ? activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this diff</strong><span>{activeTab.error}</span></div> : <DiffView diff={activeTab.content ?? ""} path={activeTab.path} root={activeTab.root} staged={activeTab.diffStaged === true} sideLabel={activeTab.sourceCommitId ? activeTab.snapshot?.shortId ?? activeTab.sourceCommitId.slice(0, 8) : undefined} loading={activeTab.status === "loading"} emptyMessage="No diff available for this selection." versions={activeTab.diffVersions ?? null} enabledLanguages={enabledLanguages} theme={theme} fontFamily={fontFamily} fontSize={fontSize} /> : activeTab.status === "loading" ? <div className="code-editor-message" role="status"><span className="editor-loading-indicator" /><span>Loading file content…</span></div> : activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this file</strong><span>{activeTab.error}</span></div> : <MonacoCodeEditor key={activeTab.id} id={activeTab.id} path={activeTab.path} name={activeTab.name} value={activeTab.content ?? ""} readOnly={isReadOnly} enabledLanguages={enabledLanguages} fontFamily={fontFamily} fontSize={fontSize} minimap={minimap} theme={theme} onSave={() => onSave(activeTab.id)} />}
+        {activeTab.view === "diff" ? activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this diff</strong><span>{activeTab.error}</span></div> : <DiffView diff={activeTab.content ?? ""} path={activeTab.path} root={activeTab.root} staged={activeTab.diffStaged === true} summary={activeTab.diffSummary ?? undefined} sideLabel={activeTab.sourceCommitId ? activeTab.snapshot?.shortId ?? activeTab.sourceCommitId.slice(0, 8) : undefined} loading={activeTab.status === "loading"} emptyMessage="No diff available for this selection." versions={activeTab.diffVersions ?? null} enabledLanguages={enabledLanguages} theme={theme} fontFamily={fontFamily} fontSize={fontSize} /> : activeTab.status === "loading" ? <div className="code-editor-message" role="status"><span className="editor-loading-indicator" /><span>Loading file content…</span></div> : activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this file</strong><span>{activeTab.error}</span></div> : <MonacoCodeEditor key={activeTab.id} id={activeTab.id} path={activeTab.path} name={activeTab.name} value={activeTab.content ?? ""} readOnly={isReadOnly} enabledLanguages={enabledLanguages} fontFamily={fontFamily} fontSize={fontSize} minimap={minimap} theme={theme} onSave={() => onSave(activeTab.id)} />}
       </div>
       </div>
       <footer className="code-editor-statusbar" aria-live="polite">

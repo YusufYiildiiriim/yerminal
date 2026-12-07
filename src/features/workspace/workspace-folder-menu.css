@@ -1,0 +1,63 @@
+/* Folder button and workspace popover of the terminals sidebar (Stitch: workspace switcher). */
+.app-shell[data-theme] .wfm-trigger {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px;
+  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: transparent; color: var(--theme-text);
+  font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer;
+}
+.app-shell[data-theme] .wfm-trigger:hover { background: var(--theme-hover); }
+.app-shell[data-theme] .wfm-trigger svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .wfm-trigger-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .wfm-menu {
+  position: fixed; z-index: 60; width: 320px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 4px;
+  border: 1px solid var(--theme-border); border-radius: 12px; background: var(--theme-raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .45); color: var(--theme-text); font: 400 var(--fs-md)/18px var(--font-text);
+}
+.app-shell[data-theme] .wfm-heading { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 4px; color: var(--text-muted); font: 500 var(--fs-xs)/16px var(--font-text); }
+.app-shell[data-theme] .wfm-separator { height: 1px; margin: 4px 0; background: var(--theme-border); }
+.app-shell[data-theme] .wfm-item {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--theme-text); text-align: left; font: inherit; cursor: pointer;
+}
+.app-shell[data-theme] .wfm-item:hover:not(:disabled), .app-shell[data-theme] .wfm-item:focus-visible { background: var(--theme-hover); }
+.app-shell[data-theme] .wfm-item:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme] .wfm-item svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--text-muted); }
+.app-shell[data-theme] .wfm-check { width: 16px; flex: none; color: var(--theme-accent); }
+.app-shell[data-theme] .wfm-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .wfm-meta { flex: none; color: var(--text-muted); font: var(--mono-sm); }
+.app-shell[data-theme] .wfm-branch { flex: none; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; color: var(--text-muted); font: var(--mono-sm); }
+.app-shell[data-theme] .wfm-folder { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.app-shell[data-theme] .wfm-folder[data-active="true"] { background: var(--theme-selected); }
+.app-shell[data-theme] .wfm-folder-select { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme] .wfm-icon {
+  width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0;
+}
+.app-shell[data-theme] .wfm-folder:hover .wfm-icon, .app-shell[data-theme] .wfm-icon:focus-visible { opacity: 1; }
+.app-shell[data-theme] .wfm-icon:hover { background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] .wfm-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .wfm-add {
+  width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px dashed var(--theme-border); border-radius: 8px; background: transparent;
+  color: var(--text-muted); font: inherit; cursor: pointer;
+}
+.app-shell[data-theme] .wfm-add:hover { background: var(--theme-hover); color: var(--theme-text); }
+/* Stitch switcher (open state): heading, selector card, then the menu panel. */
+.app-shell[data-theme] .wfm-menu { display: flex; flex-direction: column; gap: 8px; width: auto; padding: 12px; background: var(--theme-surface); }
+.app-shell[data-theme] .wfm-menu .wfm-heading { padding: 0 4px; font: 500 var(--fs-sm)/16px var(--font-text); text-transform: uppercase; letter-spacing: .05em; }
+.app-shell[data-theme] .wfm-selector {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-accent); border-radius: 12px;
+  background: var(--theme-raised); color: var(--theme-text); font: 600 var(--fs-md)/18px var(--font-display, var(--font-text)); cursor: pointer;
+}
+.app-shell[data-theme] .wfm-selector:hover { background: var(--hover); }
+.app-shell[data-theme] .wfm-selector-name, .app-shell[data-theme] .wfm-selector-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-shell[data-theme] .wfm-selector svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .wfm-selector-name svg { color: var(--theme-accent); }
+.app-shell[data-theme] .wfm-selector-side svg { color: var(--text-muted); }
+.app-shell[data-theme] .wfm-panel { display: flex; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--theme-border); border-radius: 12px; background: var(--theme-raised); }
+.app-shell[data-theme] .wfm-workspace { justify-content: space-between; border-radius: 8px; color: var(--text-muted); font: 500 var(--fs-md)/18px var(--font-text); }
+.app-shell[data-theme] .wfm-workspace[aria-current="true"] { background: var(--theme-selected, var(--hover)); color: var(--theme-text); }
+.app-shell[data-theme] .wfm-workspace .wfm-check { width: 14px; height: 14px; display: flex; }
+.app-shell[data-theme] .wfm-workspace .wfm-check svg { width: 14px; height: 14px; color: var(--theme-accent); }
+.app-shell[data-theme] .wfm-action { color: var(--text-muted); font: 500 var(--fs-sm)/16px var(--font-text); }
+.app-shell[data-theme] .wfm-action svg { width: 14px; height: 14px; }
+.app-shell[data-theme] .wfm-action:hover:not(:disabled) { color: var(--theme-text); }
+.app-shell[data-theme] .wfm-panel .wfm-separator { margin: 4px 0; }

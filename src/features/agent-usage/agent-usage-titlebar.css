@@ -1,0 +1,16 @@
+/* Title bar usage (issue #100): the busiest 5-hour limit, a small bar, and a popover with the full list. */
+.app-shell[data-theme] .agent-usage-indicator {
+  display: inline-flex; align-items: center; gap: 8px; height: 28px; flex: 0 0 auto; padding: 0 8px;
+  border: 1px solid var(--theme-border); border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer;
+  font-family: var(--font-code); font-size: var(--fs-sm); line-height: 16px;
+}
+.app-shell[data-theme] .agent-usage-indicator:hover,
+.app-shell[data-theme] .agent-usage-indicator[aria-expanded="true"] { background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] .agent-usage-indicator:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.app-shell[data-theme] .agent-usage-indicator-bar { position: relative; width: 40px; height: 4px; border-radius: 2px; background: var(--theme-selected); overflow: hidden; }
+.app-shell[data-theme] .agent-usage-indicator-fill { display: block; height: 100%; border-radius: 2px; background: var(--theme-muted); }
+.app-shell[data-theme] .agent-usage-indicator.is-hot .agent-usage-indicator-fill { background: var(--theme-secondary); }
+.agent-usage-popover {
+  position: fixed; z-index: 1000; box-sizing: border-box; width: 420px; max-width: calc(100vw - 16px); max-height: calc(100vh - 24px); overflow: auto;
+  padding: 0; border: 1px solid var(--theme-border); border-radius: 12px; box-shadow: 0 8px 24px color-mix(in srgb, var(--theme-background) 60%, transparent); background: var(--theme-surface); color: var(--theme-text);
+}

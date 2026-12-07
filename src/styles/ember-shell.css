@@ -1,0 +1,206 @@
+/* Ember shell (issue #100): the default preset. Colours come from the Ember tokens in themes.css;
+   this file holds the flat rules, the shell grid and the new rail and usage pieces.
+   Every rule is scoped under .app-shell[data-theme] and loads last, so it wins over the older layers. */
+
+/* Flat: no shadows and no gradients in this preset. Focus stays visible without box-shadow. */
+.app-shell[data-theme="ember"] *,
+.app-shell[data-theme="ember"] *::before,
+.app-shell[data-theme="ember"] *::after {
+  box-shadow: none !important;
+}
+.app-shell[data-theme="ember"] .terminal-resource-card,
+.app-shell[data-theme="ember"] .terminal-resource-strip { background: var(--theme-surface); }
+.app-shell[data-theme="ember"] .terminal-resource-bar span.memory { background: var(--theme-accent); }
+.app-shell[data-theme="ember"] .terminal-resource-bar span.cpu { background: var(--theme-success); }
+.app-shell[data-theme="ember"] .workspace-tree-row::before { background: color-mix(in srgb, var(--theme-border) 60%, transparent); }
+
+/* Primary actions: dark text on the accent. */
+.app-shell[data-theme="ember"] .primary-button,
+.app-shell[data-theme="ember"] .git-commit-button:not(:disabled) { color: var(--theme-on-accent); }
+
+/* Type: Instrument Sans for UI text, Wix Madefor Display for headings. Mono text uses Red Hat Mono where it is set. */
+.app-shell[data-theme="ember"] { font-family: var(--font-text); }
+.app-shell[data-theme="ember"] :is(.brand-name, .tool-header h1, .workspace-explorer-header h1, .app-panel-header h2) {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+/* ===== Shell (Stitch layout). This is the only place for the window shell: title bar, left rail, sidebar card, stage frame,
+   stage footer, right rail. Panel contents (terminal, git, editor, explorer rows) live in their own files. ===== */
+.app-shell[data-theme] {
+  --titlebar-height: 40px;
+  --shell-gutter: 8px;
+  --shell-radius: 8px;
+  --card-radius: 12px;
+  --mono-sm: 400 var(--fs-sm)/16px var(--font-mono-ui, "Red Hat Mono", monospace);
+}
+
+/* Title bar: 40 px card, "y" badge + name on the left, location label in the centre, usage + 28 px window buttons on the right. */
+.app-shell[data-theme] .titlebar {
+  height: var(--titlebar-height);
+  flex: 0 0 var(--titlebar-height);
+  margin: var(--shell-gutter) var(--shell-gutter) 0;
+  padding: 4px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--theme-border);
+  border-radius: var(--shell-radius);
+  background: var(--theme-chrome);
+}
+.app-shell[data-theme] .brand { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.app-shell[data-theme] .brand-badge {
+  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
+  border-radius: 4px; background: var(--theme-accent); color: var(--theme-on-accent);
+  font: 600 var(--fs-lg)/20px var(--font-display);
+}
+.app-shell[data-theme] .brand-name { color: var(--theme-text); font: 600 var(--fs-lg)/20px var(--font-display); letter-spacing: -.025em; }
+.app-shell[data-theme] .titlebar-breadcrumb {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
+  overflow: hidden; white-space: nowrap; color: var(--text-muted); font: 500 var(--fs-md)/18px var(--font-text);
+}
+.app-shell[data-theme] .crumb-kind { color: var(--theme-text); }
+.app-shell[data-theme] .crumb-sep { color: var(--text-muted); opacity: .7; }
+.app-shell[data-theme] .crumb-name { overflow: hidden; text-overflow: ellipsis; font: var(--mono-sm); }
+.app-shell[data-theme] .titlebar-usage { display: flex; align-items: center; flex: 0 0 auto; }
+.app-shell[data-theme] .window-controls { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.app-shell[data-theme] .window-control {
+  width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.app-shell[data-theme] .window-control:hover { background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] .window-control-close:hover { background: #93000a; color: #ffdad6; }
+.app-shell[data-theme] .window-control svg { width: 16px; height: 16px; }
+
+/* Body: 8 px padding and gap between the rail, the sidebar card, the stage and the right rail. */
+.app-shell[data-theme] .shell-body { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; padding: var(--shell-gutter); gap: var(--shell-gutter); }
+.app-shell[data-theme] .shell-body > .workspace { display: flex; flex: 1 1 0; width: auto; min-width: 0; gap: 0; overflow: visible; }
+.app-shell[data-theme] .resize-handle { width: var(--shell-gutter); min-width: var(--shell-gutter); background: transparent; }
+
+/* Cards: rail and stage footer use 8 px corners, the sidebar and the app dock 12 px. Overflow stays visible so menus are not clipped. */
+.app-shell[data-theme] .left-rail,
+.app-shell[data-theme] .right-rail { border: 1px solid var(--theme-border); border-radius: var(--shell-radius); overflow: visible; background: var(--theme-surface); }
+.app-shell[data-theme] .tools-panel,
+.app-shell[data-theme] .app-panel { border: 1px solid var(--theme-border); border-radius: var(--card-radius); overflow: visible; background: var(--theme-surface); }
+
+/* Rails: 48 px wide, 36 px buttons, a top group and a bottom group. */
+.app-shell[data-theme] .tool-sidebar,
+.app-shell[data-theme] .right-rail {
+  width: 48px; flex: 0 0 48px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 8px 0;
+}
+.app-shell[data-theme] .rail-group { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 4px; }
+.app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button) {
+  width: 36px; height: 36px; min-height: 0; flex: 0 0 36px; display: flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: var(--shell-radius); background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button):hover { background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] :is(.tool-sidebar-item.selected, .tool-sidebar-item[aria-pressed="true"], .tool-sidebar-autohide[aria-pressed="true"], .right-rail-button[aria-pressed="true"]) {
+  background: var(--theme-selected); color: var(--theme-accent); font-weight: 500;
+}
+.app-shell[data-theme] .tool-sidebar-item.selected::before { display: none; }
+.app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button) svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .tool-sidebar-icon { display: inline-flex; width: 20px; height: 20px; }
+.app-shell[data-theme] .right-rail-autohide { margin-top: auto; }
+/* Right rail follows the Stitch card: 16 px corners, 8 px padding and gap, 32 px buttons with a transparent 1 px border that the pressed state fills. */
+.app-shell[data-theme] .right-rail { border-radius: 16px; padding: 8px; gap: 8px; justify-content: flex-start; }
+.app-shell[data-theme] .right-rail .right-rail-button { width: 32px; height: 32px; flex: 0 0 32px; border: 1px solid transparent; }
+.app-shell[data-theme] .right-rail .right-rail-button svg { width: 16px; height: 16px; }
+.app-shell[data-theme] .right-rail .right-rail-button[aria-pressed="true"] { border-color: var(--theme-border); }
+.app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button):focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+
+/* Sidebar card (340 px by default): Terminals | Editor switch and search on top, the tool body, then the footer. */
+.app-shell[data-theme] .workspace-tool-layout { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; overflow: hidden; border-radius: var(--card-inner-radius); }
+.app-shell[data-theme] .workspace-sidebar-content { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--card-inner-radius); }
+.app-shell[data-theme] .tool-content { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: transparent; }
+.app-shell[data-theme] .workspace-view { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.app-shell[data-theme] .workspace-top { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--theme-border); }
+.app-shell[data-theme] .workspace-top .tool-primary-switch {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0; padding: 2px;
+  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-background);
+}
+.app-shell[data-theme] .tool-primary-switch-item {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: auto; padding: 4px 8px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font: 500 var(--fs-md)/18px var(--font-text);
+}
+.app-shell[data-theme] .tool-primary-switch-item:hover { background: transparent; color: var(--theme-text); }
+.app-shell[data-theme] .tool-primary-switch-item.selected { background: var(--theme-selected); color: var(--theme-accent); }
+.app-shell[data-theme] .tool-primary-switch-item .tool-sidebar-icon { display: none; }
+.app-shell[data-theme] .tool-primary-switch-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .workspace-search {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; text-align: left; cursor: text;
+  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-background); color: var(--text-muted);
+  font: 400 var(--fs-md)/18px var(--font-text);
+}
+.app-shell[data-theme] .workspace-search:hover, .app-shell[data-theme] .workspace-search:focus-visible { border-color: var(--theme-accent); }
+.app-shell[data-theme] .workspace-search svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.app-shell[data-theme] .workspace-search-label { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme] .workspace-search kbd { flex: none; margin-left: 8px; border: 0; background: transparent; color: #9c8f7d; font: var(--mono-sm); }
+.app-shell[data-theme] .workspace-layout-block {
+  flex: none; margin-top: auto; padding: 8px; border-top: 1px solid var(--theme-border);
+  display: flex; flex-direction: row; align-items: center; gap: 8px;
+}
+.app-shell[data-theme] .workspace-layout-block .layout-mode-toggle {
+  display: flex; flex: 0 0 auto; width: auto; height: auto; gap: 0; padding: 2px;
+  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-background);
+}
+.app-shell[data-theme] .workspace-layout-block .layout-mode-toggle button {
+  min-width: 0; height: auto; padding: 2px 8px; border: 0; border-radius: 4px; background: transparent;
+  color: var(--text-muted); font: 500 var(--fs-sm)/16px var(--font-text);
+}
+.app-shell[data-theme] .workspace-layout-block .layout-mode-toggle button:hover { background: transparent; color: var(--theme-text); }
+.app-shell[data-theme] .workspace-layout-block .layout-mode-toggle button:is([aria-pressed="true"], .selected) { background: var(--theme-selected); color: var(--theme-accent); border: 0; }
+.app-shell[data-theme] .workspace-new-group {
+  flex: 0 0 auto; padding: 4px 8px; border: 1px solid var(--theme-border); border-radius: var(--shell-radius);
+  background: var(--theme-raised); color: var(--theme-text); font: 500 var(--fs-sm)/16px var(--font-text);
+}
+.app-shell[data-theme] .workspace-new-group:hover { background: var(--theme-hover); }
+.app-shell[data-theme] .tool-sidebar-version {
+  margin-left: auto; flex: 0 0 auto; padding: 0; border: 0; background: transparent; color: var(--text-muted); font: var(--mono-sm);
+}
+.app-shell[data-theme] .tool-sidebar-version:hover { color: var(--theme-text); }
+.app-shell[data-theme] .tools-panel[data-autohide-collapsed="true"] { min-width: 0; border-width: 0; }
+.app-shell[data-theme] .tools-panel[data-autohide-collapsed="true"] .workspace-sidebar-content { display: none; }
+
+/* Stage: cards with an 8 px gap; the footer strip sits below them. */
+.app-shell[data-theme] .terminal-panel { border: 0; background: transparent; overflow: visible; }
+.app-shell[data-theme] .stage { height: 100%; display: flex; flex-direction: column; gap: var(--shell-gutter); min-width: 0; min-height: 0; }
+.app-shell[data-theme] .stage > .workspace-view-layout { flex: 1 1 auto; min-height: 0; }
+.app-shell[data-theme] .stage-footer {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 12px;
+  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-surface);
+  color: var(--text-muted); font: var(--mono-sm);
+}
+.app-shell[data-theme] .stage-footer-repo { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.app-shell[data-theme] .stage-footer-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--theme-secondary); }
+.app-shell[data-theme] .stage-footer-info { flex: none; white-space: nowrap; }
+
+/* Focus ring for fields and buttons: box-shadow is off in this preset, so the accent outline carries the focus state. */
+.app-shell[data-theme="ember"] :is(input, textarea, select):focus,
+.app-shell[data-theme="ember"] :is(button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 1px solid var(--theme-accent);
+  outline-offset: -1px;
+}
+
+/* Inner corner radius: the card radius (12 px) less its 1 px border. Overflow stays visible so menus are not clipped, so every
+   child that paints a background on a card corner rounds to this radius itself. */
+.app-shell[data-theme] { --card-inner-radius: 11px; }
+/* App card: header on the top corners, content on the bottom corners. */
+.app-shell[data-theme] .app-panel-header { border-radius: var(--card-inner-radius) var(--card-inner-radius) 0 0; }
+.app-shell[data-theme] .app-panel-content { border-radius: 0 0 var(--card-inner-radius) var(--card-inner-radius); }
+/* Tools card: the sidebar content takes the card corners (it clips its section). The left rail is a card of its own, so it has the full 12 px radius. */
+.app-shell[data-theme] .workspace-sidebar-content { border-radius: var(--card-inner-radius); }
+.app-shell[data-theme] .tool-content { border-radius: 0 var(--card-inner-radius) var(--card-inner-radius) 0; }
+/* Stage: the views, the terminal surface and the code workspace fill the stage, so all four corners. */
+.app-shell[data-theme] .terminal-panel .workspace-view-terminal,
+.app-shell[data-theme] .terminal-panel .workspace-view-code,
+.app-shell[data-theme] .terminal-panel .terminal-surface,
+.app-shell[data-theme] .terminal-panel .code-workspace { border-radius: var(--card-inner-radius); }
+
+/* Stage frame: the stage cards sit flush against the 8 px gutter; the editor frame brings no extra margin of its own. */
+.app-shell[data-theme] .stage .code-workspace { margin: 0; }
+
+/* Pane header (Stitch): dot, bold mono title, truncated cwd, close. The title keeps its width; the cwd gives way. */
+.app-shell[data-theme] .terminal-pane-frame .terminal-pane-title { flex: 0 1 auto; max-width: 60%; font-family: var(--font-mono-ui); font-weight: 700; }
+.app-shell[data-theme] .terminal-pane-frame .pane-dot { border: 0; background: var(--theme-muted); opacity: .6; }
+.app-shell[data-theme] .terminal-pane-frame .pane-dot.on { background: var(--theme-success); opacity: 1; }

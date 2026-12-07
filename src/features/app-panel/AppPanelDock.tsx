@@ -1,13 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { READY_MADE_APPS, nameOf, splitApps, type AppInfo } from "./apps";
+import { READY_MADE_APPS, hueOf, initialsOf, nameOf, splitApps, type AppInfo } from "./apps";
 import { isDockRectUsable, toDeviceRect, toDockRect, type DockRect } from "./dockRect";
 import { clampDockWidth, readDockPrefs, writeDockPrefs } from "./dockPrefs";
-import { overlapsContent, overlayBoxes } from "./overlayGeometry";
 import { SnapshotView } from "./SnapshotView";
-import { parseSnapshot, type SnapshotImage } from "./snapshotImage";
+import {
+  effectivePlacement,
+  placementForOption,
+  type AppPlacement,
+  type Box,
+  type PlacementOptionId,
+  type TerminalLayoutKind,
+} from "./appPlacement";
+import { AppPlacementMenu } from "./AppPlacementMenu";
+import { AppStageSlot } from "./AppStageSlot";
+import { AppDropGuide } from "./AppDropGuide";
+import { useTabDrag } from "./useTabDrag";
+import { useHostedWindow } from "./useHostedWindow";
+import { AppNameForm } from "./AppNameForm";
+
+const PANEL_PLACEMENT: AppPlacement = { mode: "panel" };
+/** Stage size used for a menu choice when the stage is not in the DOM (never drawn then). */
+const FALLBACK_STAGE: Box = { x: 0, y: 0, width: 1000, height: 600 };
 
 interface PanelState {
   apps: string[];
@@ -20,24 +37,11 @@ const EMPTY_STATE: PanelState = { apps: [], active: null };
 /** Sent by the backend when a hosted window went away on its own (see `STATE_EVENT`). */
 const STATE_EVENT = "app-panel-state";
 const KEY_STEP = 16;
-/** Dialogs open and close in bursts; this keeps the overlay check off the hot path of terminal output. */
-const OVERLAY_CHECK_DELAY_MS = 50;
-
-/**
- * Numbers placement requests upward so the backend can drop one that arrives late. Starts at the
- * clock so a reloaded page still counts higher than the numbers the backend saw before.
- */
-let placeSeq = Date.now();
-const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: ++placeSeq });
-
-/** Longest name the backend accepts. */
-const MAX_APP_NAME = 60;
-
-/** Longest argument text the backend accepts (characters). */
-const MAX_APP_ARGS = 1024;
-
 /** What the form is doing: naming a file the backend just picked, or editing a saved app (the file stays read-only). */
 type Editor = { mode: "add" } | { mode: "edit"; id: string; exeName: string };
+
+/** The badge of an app (two letters, own tint) is drawn by CSS from these, so the button text stays the plain name. */
+const badgeProps = (app: AppInfo) => ({ "data-initials": initialsOf(app.name), style: { "--app-hue": hueOf(app.id) } as CSSProperties });
 
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
 
@@ -45,14 +49,26 @@ const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false 
  * Right dock. The hosted app window (the user's own browser, default profile) is placed
  * over `.app-panel-content` only; the header row (title, tabs, add, collapse) and menus sit above it.
  */
-export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange }: {
+  open: boolean;
+  onClose: () => void;
+  /** Opens the dock when the app moves back to the panel while the dock is closed. */
+  onOpen?: () => void;
+  /** Where the hosted app is wanted; the panel when the stage is not there (see `stageHost`). */
+  placement?: AppPlacement;
+  layout?: TerminalLayoutKind;
+  /** The center stage element; the app is shown in it for the split, full and free placements. */
+  stageHost?: HTMLElement | null;
+  onPlacementChange?: (placement: AppPlacement) => void;
+  onHostedChange?: (hosted: boolean) => void;
+}) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const stageContentRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(() => readDockPrefs().width);
   const [state, setState] = useState<PanelState>(EMPTY_STATE);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [overlay, setOverlay] = useState(false);
   const [apps, setApps] = useState<AppInfo[]>([...READY_MADE_APPS]);
   const seenNames = useRef(new Map<string, string>());
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -62,15 +78,30 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState<AppInfo | null>(null);
   const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
-  const [snapshot, setSnapshot] = useState<SnapshotImage | null>(null);
+  /** Focus goes to the hosted app's tab once the app is back in the panel (the slot that had focus is gone). */
+  const pendingTabFocus = useRef(false);
+
+  // The hosted window is shown in the stage when the placement asks for it and the stage is there.
+  const effective = effectivePlacement(placement, layout);
+  const inStage = effective.mode !== "panel" && stageHost !== null && state.active !== null;
+  /** Dialogs, menus and a tab drag cover the window: it is hidden and a still frame stands in. */
+  const visibleHere = open || inStage;
+
+  const hostElement = useCallback((): HTMLElement | null => (inStage ? stageContentRef.current : contentRef.current), [inStage]);
 
   const currentRect = useCallback((): DockRect | null => {
-    const element = contentRef.current;
+    const element = hostElement();
     if (!element) return null;
     const rect = toDockRect(element.getBoundingClientRect());
     return isDockRectUsable(rect) ? toDeviceRect(rect, window.devicePixelRatio) : null;
-  }, []);
+  }, [hostElement]);
+
+  const { tabDrag, dropZone, beginTabPress, suppressTabClick } = useTabDrag({ stageHost, onPlacementChange, onDragStart: () => setMenuOpen(false) });
+  const placementKey = JSON.stringify(effective);
+  const stageElement = useCallback((): HTMLElement | null => (inStage ? stageHost : null), [inStage, stageHost]);
+  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, inStage, tabDrag, width, placementKey, hostElement, stageElement, currentRect });
 
   // Windows already hosted (for example after a webview reload) come back as tabs.
   useEffect(() => {
@@ -109,81 +140,20 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
     return () => { cancelled = true; };
   }, [applyList]);
 
-  // Dialogs and menus are HTML: the native window would be drawn over them. It is hidden only
-  // while one of them actually reaches the content area, and a still frame stands in meanwhile.
+  // The app's header (tab) and the hosted window follow the stage: the menu's onHosted reports what is hosted.
   useEffect(() => {
-    if (!open || typeof MutationObserver === "undefined") return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = () => {
-      timer = undefined;
-      const element = contentRef.current;
-      setOverlay(element ? overlapsContent(overlayBoxes(document), toDockRect(element.getBoundingClientRect()), window.devicePixelRatio) : false);
-    };
-    const schedule = () => {
-      if (timer === undefined) timer = setTimeout(check, OVERLAY_CHECK_DELAY_MS);
-    };
-    const observer = new MutationObserver(schedule);
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("resize", schedule);
-    check();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", schedule);
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [open, width]);
+    onHostedChange?.(state.active !== null);
+  }, [state.active, onHostedChange]);
 
-  const shown = open && !overlay;
+  // Focus follows the app back to the panel: once the tab is in the DOM it takes focus.
   useEffect(() => {
-    if (!isTauri()) return;
-    let cancelled = false;
-    const sync = async () => {
-      if (!shown) {
-        let image: SnapshotImage | null = null;
-        if (open) {
-          try {
-            image = parseSnapshot(await invoke<unknown>("app_panel_snapshot"));
-          } catch {
-            image = null;
-          }
-          if (cancelled) return;
-        }
-        setSnapshot(image);
-        await invoke("app_panel_set_visible", { visible: false });
-        return;
-      }
-      await invoke("app_panel_set_visible", { visible: true });
-      const rect = currentRect();
-      if (rect) await placeRequest(rect);
-      if (!cancelled) setSnapshot(null);
-    };
-    sync().catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [shown, open, currentRect]);
-
-  // Keep the hosted window on the content area when the dock or the main window changes.
-  useEffect(() => {
-    const element = contentRef.current;
-    if (!open || !element || !isTauri()) return;
-    // At most one request per frame, measured when the frame comes (a drag fires far more often).
-    let frame: number | null = null;
-    const place = () => {
-      if (frame !== null) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = null;
-        const rect = currentRect();
-        if (rect) placeRequest(rect).catch(() => undefined);
-      });
-    };
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
-    observer?.observe(element);
-    window.addEventListener("resize", place);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", place);
-      if (frame !== null) window.cancelAnimationFrame(frame);
-    };
-  }, [open, currentRect]);
+    if (!pendingTabFocus.current || effective.mode !== "panel") return;
+    const tab = tabsRef.current?.querySelector<HTMLButtonElement>('.app-panel-tab[data-active="true"] .app-panel-tab-select');
+    if (tab) {
+      tab.focus();
+      pendingTabFocus.current = false;
+    }
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -310,6 +280,40 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
     if (rect) void run("app_panel_close", { id, rect });
   };
 
+  /** Where the stage is measured for a menu choice (the free card starts from its size). */
+  const stageBox = (): Box => {
+    if (!stageHost) return FALLBACK_STAGE;
+    const rect = stageHost.getBoundingClientRect();
+    return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+  };
+
+  /** Every placement change goes here: the panel opens the dock, and focus moves to the app's tab when the stage slot is gone. */
+  const changePlacement = (next: AppPlacement) => {
+    if (next.mode === "panel") {
+      if (!open && onOpen) onOpen();
+      if (open || onOpen) pendingTabFocus.current = true;
+    }
+    onPlacementChange?.(next);
+  };
+
+  const choosePlacement = (id: PlacementOptionId) => {
+    changePlacement(placementForOption(id, stageBox(), placement));
+  };
+
+  /** A menu row: a click launches (or brings forward) the app, unless the press was the start of a drag. */
+  const chooseRow = (app: AppInfo) => {
+    if (suppressTabClick.current) {
+      suppressTabClick.current = false;
+      return;
+    }
+    launch(app);
+  };
+
+  const onTabPointerDown = (id: string, event: ReactPointerEvent<HTMLButtonElement>) => {
+    // Only the hosted app can go to the stage; its tab is the source of the drag.
+    beginTabPress(event, Boolean(stageHost) && state.active === id);
+  };
+
   const commitWidth = (next: number) => {
     const clamped = clampDockWidth(next, window.innerWidth);
     setWidth(clamped);
@@ -340,12 +344,36 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   const { ready, own } = splitApps(apps);
+  const launcher = state.apps.length === 0 && !opening;
+  const needle = query.trim().toLowerCase();
+  const matches = (app: AppInfo) => needle === "" || app.name.toLowerCase().includes(needle);
+  const shownReady = ready.filter(matches);
+  const shownOwn = own.filter(matches);
   const activeFree = state.active !== null && (state.free ?? []).includes(state.active);
 
-  if (!open) return null;
+  const stageNode = inStage && stageHost && state.active !== null
+    ? createPortal(
+      <AppStageSlot
+        placement={effective}
+        title={nameOf(state.active, apps, seenNames.current)}
+        layout={layout}
+        contentRef={stageContentRef}
+        stageHost={stageHost}
+        onChange={changePlacement}
+        onGeometry={() => placeHook.current?.()}
+      >
+        {covered && state.apps.length > 0 && (snapshot
+          ? <SnapshotView image={snapshot} />
+          : <p className="app-panel-hidden-note">Hidden while a dialog is open</p>)}
+      </AppStageSlot>,
+      stageHost,
+    )
+    : null;
+  const guideNode = tabDrag && stageHost ? createPortal(<AppDropGuide zone={dropZone} />, stageHost) : null;
 
   return (
-    <aside className="app-panel" data-app-panel data-dragging={dragging ? "true" : "false"} aria-label="App panel" style={{ flexBasis: width, width }}>
+    <>
+    {open && <aside className="app-panel" data-app-panel data-dragging={dragging ? "true" : "false"} aria-label="App panel" style={{ flexBasis: width, width }}>
       <div
         className="app-panel-resize"
         role="separator"
@@ -366,7 +394,18 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
             const active = state.active === id;
             return (
               <div className="app-panel-tab" key={id} data-active={active ? "true" : "false"}>
-                <button className="app-panel-tab-select" type="button" role="tab" aria-selected={active} onClick={() => activate(id)}>{name}</button>
+                <button
+                  className="app-panel-tab-select"
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onPointerDown={(event) => onTabPointerDown(id, event)}
+                  onClick={() => {
+                    // The release of a drag onto the stage is not a click on the tab.
+                    if (suppressTabClick.current) { suppressTabClick.current = false; return; }
+                    activate(id);
+                  }}
+                >{name}</button>
                 <button className="app-panel-tab-close" type="button" aria-label={`Close ${name}`} title="Close" onClick={() => closeApp(id)}>
                   <svg {...iconProps}><path d="M7 7l10 10M17 7L7 17" /></svg>
                 </button>
@@ -375,6 +414,9 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
           })}
           {opening && <span className="app-panel-opening">Opening {opening.name}…</span>}
         </div>
+        {state.active !== null && (
+          <AppPlacementMenu layout={layout} current={effective} onSelect={choosePlacement} />
+        )}
         {state.active !== null && (
           <button
             className="app-panel-icon-button app-panel-mode"
@@ -395,13 +437,15 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
           </button>
           {menuOpen && (
             <div className="app-panel-menu" role="menu" aria-label="Apps" onKeyDown={(event) => { if (event.key === "Escape") setMenuOpen(false); }}>
+              {ready.length > 0 && <div className="app-panel-menu-label" role="presentation">Ready-made</div>}
               {ready.map((app) => (
-                <button key={app.id} className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onClick={() => launch(app)}>{app.name}</button>
+                <button key={app.id} className="app-panel-menu-item" {...badgeProps(app)} type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
               ))}
               <div className="app-panel-menu-separator" role="separator" />
+              {own.length > 0 && <div className="app-panel-menu-label" role="presentation">Your apps</div>}
               {own.map((app) => (
                 <div key={app.id} className="app-panel-menu-row" role="none">
-                  <button className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onClick={() => launch(app)}>{app.name}</button>
+                  <button className="app-panel-menu-item" {...badgeProps(app)} type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
                   <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
                     <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
                   </button>
@@ -420,44 +464,15 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
         </button>
       </header>
       {editor && (
-        <form
-          className="app-panel-name-form"
+        <AppNameForm
+          exeName={editor.mode === "edit" ? editor.exeName : ""}
+          draft={draft}
+          draftArgs={draftArgs}
+          onDraft={setDraft}
+          onDraftArgs={setDraftArgs}
           onSubmit={(event) => void submitName(event)}
-          onKeyDown={(event) => { if (event.key === "Escape") setEditor(null); }}
-        >
-          {editor.mode === "edit" && editor.exeName && <p className="app-panel-name-file" title="The program cannot be changed here; remove the app and add it again to use another file">{editor.exeName}</p>}
-          <div className="app-panel-name-field">
-            <span className="app-panel-name-label" aria-hidden="true">Name</span>
-            <input
-              className="app-panel-name-input"
-              type="text"
-              aria-label="App name"
-              value={draft}
-              maxLength={MAX_APP_NAME}
-              autoFocus
-              onChange={(event) => setDraft(event.target.value)}
-            />
-          </div>
-          <div className="app-panel-name-field">
-            <span className="app-panel-name-label">Arguments (optional)</span>
-            <input
-              className="app-panel-name-input"
-              type="text"
-              aria-label="App arguments"
-              placeholder="-avd Medium_Phone"
-              value={draftArgs}
-              maxLength={MAX_APP_ARGS}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => setDraftArgs(event.target.value)}
-            />
-            <span className="app-panel-name-help">Passed to the app as plain text, no shell</span>
-          </div>
-          <div className="app-panel-name-actions">
-            <button className="app-panel-name-button" type="submit" disabled={draft.trim() === ""}>Save</button>
-            <button className="app-panel-name-button" type="button" onClick={() => setEditor(null)}>Cancel</button>
-          </div>
-        </form>
+          onCancel={() => setEditor(null)}
+        />
       )}
       {confirming && (
         <div className="app-panel-confirm" role="group" aria-label="Remove app">
@@ -467,22 +482,39 @@ export function AppPanelDock({ open, onClose }: { open: boolean; onClose: () => 
         </div>
       )}
       {message && <p className="app-panel-message" role="status">{message}</p>}
-      <div ref={contentRef} className="app-panel-content" aria-label="App content">
-        {open && overlay && state.apps.length > 0 && (snapshot
+      <div ref={contentRef} className="app-panel-content" aria-label="App content" data-empty={launcher ? "true" : "false"}>
+        {inStage && state.apps.length > 0 && <p className="app-panel-hidden-note">Shown in the stage</p>}
+        {!inStage && covered && state.apps.length > 0 && (snapshot
           ? <SnapshotView image={snapshot} />
           : <p className="app-panel-hidden-note">Hidden while a dialog is open</p>)}
-        {state.apps.length === 0 && !opening && (
+        {launcher && (
           <div className="app-panel-empty">
-            <p>Pick an app to keep next to your work.</p>
-            <div className="app-panel-empty-list">
-              {[...ready, ...own].map((app) => (
-                <button key={app.id} className="app-panel-empty-item" type="button" aria-label={`Open ${app.name}`} onClick={() => launch(app)}>{app.name}</button>
+            <div className="app-panel-search">
+              <svg {...iconProps}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
+              <input className="app-panel-search-input" type="search" aria-label="Search apps" placeholder="Search apps" autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
+            </div>
+            <div className="app-panel-groups">
+              {[["Ready-made", shownReady], ["Your apps", shownOwn]].map(([label, group]) => (group as AppInfo[]).length > 0 && (
+                <section className="app-panel-group" key={label as string} aria-label={label as string}>
+                  <div className="app-panel-group-head"><span>{label as string}</span><span className="app-panel-group-count">{(group as AppInfo[]).length}</span></div>
+                  <div className="app-panel-empty-list">
+                    {(group as AppInfo[]).map((app) => (
+                      <button key={app.id} className="app-panel-empty-item" {...badgeProps(app)} data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onClick={() => launch(app)}><span className="app-panel-empty-name">{app.name}</span></button>
+                    ))}
+                  </div>
+                </section>
               ))}
-              <button className="app-panel-empty-item" type="button" disabled={picking} onClick={() => void addApp()}>Add app…</button>
+              {shownReady.length + shownOwn.length === 0 && <p className="app-panel-no-match">No app matches</p>}
+            </div>
+            <div className="app-panel-empty-footer">
+              <button className="app-panel-empty-add" type="button" disabled={picking} onClick={() => void addApp()}>Add app…</button>
             </div>
           </div>
         )}
       </div>
-    </aside>
+    </aside>}
+    {stageNode}
+    {guideNode}
+    </>
   );
 }

@@ -44,11 +44,11 @@ function renderBar() {
 }
 
 describe("window title bar", () => {
-  it("shows the brand mark, bold name and location text in one header row", () => {
+  it("shows the y badge, bold name and location text in one header row", () => {
     const { header } = renderBar();
     const brand = header.querySelector(".brand") as HTMLElement;
     expect(brand).not.toBeNull();
-    expect(brand.querySelector("svg")).not.toBeNull();
+    expect(brand.querySelector(".brand-badge")).toHaveTextContent("y");
     expect(within(brand).getByText("yerminal")).toHaveClass("brand-name");
     expect(header.querySelector(".titlebar-breadcrumb")).toHaveTextContent("Terminal · main");
   });
@@ -92,14 +92,15 @@ describe("window title bar", () => {
     expect(screen.queryByRole("button", { name: "Maximize window" })).toBeNull();
   });
 
-  it("shows an Apps toggle only when a handler is given and reflects the open state", () => {
-    const { rerender } = render(<WindowTitleBar breadcrumb="Terminal" />);
+  it("has no Apps toggle: the right activity rail owns it", () => {
+    render(<WindowTitleBar breadcrumb="Terminal" />);
     expect(screen.queryByRole("button", { name: "Toggle app panel" })).toBeNull();
-    const onToggle = vi.fn();
-    rerender(<WindowTitleBar breadcrumb="Terminal" appsOpen={true} onToggleApps={onToggle} />);
-    const toggle = screen.getByRole("button", { name: "Toggle app panel" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(toggle);
-    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the usage slot before the window buttons", () => {
+    render(<WindowTitleBar breadcrumb="Terminal" usage={<span>usage slot</span>} />);
+    const slot = screen.getByText("usage slot");
+    const minimize = screen.getByRole("button", { name: "Minimize window" });
+    expect(slot.compareDocumentPosition(minimize) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

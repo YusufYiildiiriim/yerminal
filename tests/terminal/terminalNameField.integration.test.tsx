@@ -112,14 +112,14 @@ describe("optional terminal name in the open prompt (#45)", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    const first = await screen.findByRole("dialog", { name: "Open terminal" });
+    const first = await screen.findByRole("dialog", { name: "New terminal" });
     expect(within(first).getByRole("textbox", { name: "Terminal name" })).toHaveAttribute("placeholder", "PowerShell");
     await typeInto(user, within(first).getByRole("textbox", { name: "Terminal name" }), "   ");
     await user.click(within(first).getByRole("button", { name: "Open terminal" }));
     await waitFor(() => expect(savedNames()).toEqual(["PowerShell"]));
 
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    const second = await screen.findByRole("dialog", { name: "Open terminal" });
+    const second = await screen.findByRole("dialog", { name: "New terminal" });
     expect(within(second).getByRole("textbox", { name: "Terminal name" })).toHaveAttribute("placeholder", "Terminal 2");
     await user.click(within(second).getByRole("button", { name: "Open terminal" }));
     await waitFor(() => expect(savedNames()).toEqual(["PowerShell", "Terminal 2"]));
@@ -132,7 +132,7 @@ describe("optional terminal name in the open prompt (#45)", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     await typeInto(user, within(dialog).getByRole("textbox", { name: "Terminal name" }), "n".repeat(60));
     await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
 
@@ -146,26 +146,12 @@ describe("optional terminal name in the open prompt (#45)", () => {
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     await typeInto(user, within(dialog).getByRole("textbox", { name: "Terminal name" }), "logs");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(createdDirectories()).toEqual([]);
     expect(localStorage.getItem(SESSIONS_KEY) ?? "").not.toContain("logs");
-  });
-
-  it("the group row's folder-only prompt has the name field and names the terminal in that group", async () => {
-    const user = userEvent.setup();
-    seed({ terminalUseDefaults: false }, true);
-    render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Cancel" }));
-
-    await user.click(screen.getByRole("button", { name: "New terminal in Logs" }));
-    const dialog = await screen.findByRole("dialog", { name: "Terminal Folder" });
-    expect(within(dialog).getByRole("textbox", { name: "Terminal name" })).toHaveAttribute("placeholder", "PowerShell");
-    await typeInto(user, within(dialog).getByRole("textbox", { name: "Terminal name" }), "Deploy{Enter}");
-
-    await waitFor(() => expect(savedSessions()).toEqual([expect.objectContaining({ name: "Deploy", groupId: "g-two" })]));
   });
 
   it("the Open in Terminal prompt (group only) has the name field", async () => {
@@ -179,7 +165,7 @@ describe("optional terminal name in the open prompt (#45)", () => {
     fireEvent.contextMenu(folderButton.closest(".workspace-tree-row")!);
     await user.click(screen.getByRole("menuitem", { name: "Open in Terminal" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Open terminal" });
+    const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     await typeInto(user, within(dialog).getByRole("textbox", { name: "Terminal name" }), "Build");
     await user.click(within(dialog).getByRole("button", { name: "Open terminal" }));
 
@@ -193,12 +179,12 @@ describe("optional terminal name in the open prompt (#45)", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(window, { key: "t", ctrlKey: true, shiftKey: true });
-    const first = await screen.findByRole("dialog", { name: "Open terminal" });
+    const first = await screen.findByRole("dialog", { name: "New terminal" });
     await user.click(within(first).getByRole("button", { name: "Open terminal" }));
     await waitFor(() => expect(createdDirectories()).toHaveLength(1));
 
     fireEvent.keyDown(window, { key: "h", ctrlKey: true, shiftKey: true });
-    const split = await screen.findByRole("dialog", { name: "Terminal Folder" });
+    const split = await screen.findByRole("dialog", { name: "New terminal" });
     await typeInto(user, within(split).getByRole("textbox", { name: "Terminal name" }), "Second{Enter}");
 
     await waitFor(() => expect(savedNames()).toEqual(["PowerShell", "Second"]));
@@ -227,6 +213,6 @@ describe("optional terminal name in the open prompt (#45)", () => {
     render(<App />);
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
     await waitFor(() => expect(savedNames()).toEqual(["API"]));
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
   });
 });

@@ -1,0 +1,53 @@
+/* Terminals-mode sidebar (Stitch terminals-split): group label, group selector, terminal cards, folder and add buttons. */
+.app-shell[data-theme] .ts-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow-y: auto; }
+.app-shell[data-theme] .ts-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.app-shell[data-theme] .ts-label { color: var(--text-muted); font: 500 var(--fs-md)/18px var(--font-text); }
+.app-shell[data-theme] .ts-counts { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font: var(--mono-sm); }
+.app-shell[data-theme] .ts-usage {
+  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.app-shell[data-theme] .ts-usage:hover { background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] .ts-usage.active { color: var(--theme-accent); }
+.app-shell[data-theme] .ts-usage svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .shell-menu-wrap:has(> .ts-selector) { display: block; width: 100%; }
+.app-shell[data-theme] .ts-selector {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--theme-accent); border-radius: var(--card-radius); background: var(--theme-background); color: var(--theme-text);
+  font: 600 var(--fs-lg)/20px var(--font-display);
+}
+.app-shell[data-theme] .ts-selector-editing input {
+  width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: var(--theme-text); font: inherit;
+}
+.app-shell[data-theme] .ts-selector-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--theme-secondary); }
+.app-shell[data-theme] .ts-selector-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .ts-selector-count { flex: none; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-surface); color: var(--text-muted); font: var(--mono-sm); }
+.app-shell[data-theme] .ts-selector svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .ts-cards { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.app-shell[data-theme] .ts-card {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 8px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-raised); color: var(--theme-text);
+}
+.app-shell[data-theme] .ts-card:hover { background: var(--theme-hover); }
+.app-shell[data-theme] .ts-card.selected { background: var(--theme-selected); }
+.app-shell[data-theme] .ts-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-shell[data-theme] .ts-card .workspace-terminal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-md)/18px var(--font-text); }
+.app-shell[data-theme] .ts-card .workspace-terminal-name-editor { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme] .ts-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--theme-muted); opacity: .6; }
+.app-shell[data-theme] .ts-dot[data-status="running"] { background: var(--theme-success); opacity: 1; }
+.app-shell[data-theme] .ts-card-line { padding-left: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font: var(--mono-sm); }
+.app-shell[data-theme] .ts-card .terminal-resource-stat { flex: none; }
+.app-shell[data-theme] .ts-empty { padding: 8px 12px; color: var(--text-muted); font: var(--mono-sm); }
+.app-shell[data-theme] .ts-actions { display: flex; gap: 8px; }
+.app-shell[data-theme] .ts-add {
+  flex: 1 1 0; min-width: 0; padding: 8px 12px; border: 0; border-radius: var(--shell-radius); background: var(--theme-accent); color: var(--theme-on-accent);
+  font: 600 var(--fs-md)/18px var(--font-text); cursor: pointer; white-space: nowrap;
+}
+.app-shell[data-theme] .ts-add:hover { filter: brightness(1.06); }
+.app-shell[data-theme] .workspace-top:has(+ .ts-body) { padding-bottom: 0; border-bottom: 0; }
+.app-shell[data-theme] .ts-selector { font-size: var(--fs-md); }
+.app-shell[data-theme] .ts-card-line { font-size: var(--fs-xs); }
+
+.app-shell[data-theme] .ts-open-folder { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px dashed var(--theme-border); border-radius: 12px; background: transparent; color: var(--theme-text); font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer; }
+.app-shell[data-theme] .ts-open-folder:hover { background: var(--hover); }
+.app-shell[data-theme] .ts-open-folder svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

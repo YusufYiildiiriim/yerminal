@@ -79,7 +79,8 @@ describe("Git Changes discard per folder and Discard all", () => {
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Git" }));
 
-    await user.click(await screen.findByRole("button", { name: "Discard all changes" }));
+    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Discard all changes…" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("All changes")).toBeInTheDocument();
     expect(within(dialog).getByText("4 files")).toBeInTheDocument();

@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type RepositoryInfo = { root: string; branch: string; state: string; headOid?: string | null; upstreamOid?: string | null };
 /** One opened folder. `info` is undefined while its Git state is still being read, null when it is not inside a repository. */
-type RepositoryEntry = { path: string; info: RepositoryInfo | null | undefined };
+export type RepositoryEntry = { path: string; info: RepositoryInfo | null | undefined };
 
 export function repositoryKey(root: string): string {
   return root.replaceAll("\\", "/").replace(/\/+$/, "").toLocaleLowerCase();

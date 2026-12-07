@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock, isTauri: () => true }));
 
-import { GitGraphBranches } from "../../src/features/git/GitGraphBranches";
+import { GitGraphList } from "../../src/features/git/GitGraphList";
 import { HistorySection } from "../../src/features/git/HistorySection";
 import { OutgoingCommits } from "../../src/features/git/OutgoingCommits";
 
 const now = Math.floor(Date.now() / 1000);
-const commit = { id: "a".repeat(40), shortId: "aaaaaaaa", message: "Add graph view", author: "Yusuf", timestamp: now - 30 * 60, parents: ["b".repeat(40)], branches: ["develop"] };
+const commit = { id: "a".repeat(40), shortId: "aaaaaaaa", message: "Add graph view", author: "Alex", timestamp: now - 30 * 60, parents: ["b".repeat(40)], branches: ["develop"] };
 
 /** Commit-files requests stay in flight, so the changed-files wait is visible on screen. */
 beforeEach(() => {
@@ -49,7 +49,7 @@ describe("commit changes wait centered in the Git panel", () => {
 
   it("Git Graph: the changed-files wait under an opened commit is a centered loading block", async () => {
     const user = userEvent.setup();
-    render(<GitGraphBranches repoPath="C:/repo" currentBranch="develop" onError={vi.fn()} onOpenFile={vi.fn()} />);
+    render(<GitGraphList repoPath="C:/repo" currentBranch="develop" onError={vi.fn()} onOpenFile={vi.fn()} />);
 
     const list = await screen.findByRole("list", { name: "Commits on develop" });
     await user.click(await within(list).findByRole("button", { name: /Add graph view/ }));

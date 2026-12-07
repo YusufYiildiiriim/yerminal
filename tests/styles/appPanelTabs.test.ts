@@ -12,15 +12,13 @@ function body(selector: string): string {
   return found.join(";");
 }
 
-// One 36 px row: title, tabs, add, collapse. The tabs follow the editor file tabs: hairline
-// between tabs, a 2px accent line on the active one, no rounded boxes.
-describe("app panel single row uses the editor tab language", () => {
-  it("is one flat 36 px row: chrome background, one bottom divider, no frame, no second strip", () => {
+// One row: title, tabs, add, collapse. The tabs are 28 px chips with an 8 px radius; the active one is filled and bordered.
+describe("app panel single row uses the Stitch chip language", () => {
+  it("is one transparent row inside the card: no frame, no second strip", () => {
     const row = body(".app-panel-header");
-    expect(row).toMatch(/height:\s*36px/);
-    expect(row).toContain("background: var(--theme-chrome)");
-    expect(row).toContain("border-bottom: 1px solid var(--theme-border)");
-    expect(row).not.toMatch(/border-radius/);
+    expect(row).toContain("background: transparent");
+    expect(row).toContain("padding: 12px 12px 8px");
+    expect(row).not.toMatch(/border/);
     expect(() => body(".app-panel-tabs-row")).toThrow();
   });
 
@@ -46,23 +44,18 @@ describe("app panel single row uses the editor tab language", () => {
     expect(body(".app-panel-tabs::-webkit-scrollbar")).toMatch(/height:\s*3px/);
   });
 
-  it("draws exactly one 1 px divider between neighbours: right border on every tab, left border only on the first", () => {
+  it("draws tabs as 28 px chips with an 8 px radius and fills the active one", () => {
     const tab = body(".app-panel-tab");
-    expect(tab).toContain("border-right: 1px solid var(--theme-border)");
-    expect(tab).not.toMatch(/border-left/);
-    expect(body(".app-panel-tab:first-child")).toMatch(/^\s*border-left: 1px solid var\(--theme-border\);?\s*$/);
+    expect(tab).toMatch(/height:\s*28px/);
+    expect(tab).toMatch(/border-radius:\s*8px/);
+    expect(tab).toContain("border: 1px solid transparent");
+    const active = body('.app-panel-tab[data-active="true"]');
+    expect(active).toContain("border-color: var(--theme-border)");
+    expect(active).toContain("var(--theme-accent)");
   });
 
-  it("tabs are not rounded boxes and mark the active one with the accent line", () => {
-    const tab = body(".app-panel-tab");
-    expect(tab).not.toMatch(/border-radius/);
-    expect(tab).toContain("border-right: 1px solid var(--theme-border)");
-    expect(body('.app-panel-tab[data-active="true"]')).toContain("box-shadow: inset 0 2px 0 var(--theme-accent)");
-    expect(body(".app-panel-tab-select")).not.toMatch(/border-radius/);
-  });
-
-  it("keeps the 32 px hit area on the close and add buttons", () => {
-    expect(body(".app-panel-tab-close")).toMatch(/width:\s*var\(--hit-icon\)/);
-    expect(body(".app-panel-icon-button")).toMatch(/width:\s*var\(--hit-icon\)/);
+  it("keeps 28 px icon buttons and a 24 px tab close", () => {
+    expect(body(".app-panel-tab-close")).toMatch(/width:\s*24px/);
+    expect(body(".app-panel-icon-button")).toMatch(/width:\s*28px/);
   });
 });

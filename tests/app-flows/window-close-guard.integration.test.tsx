@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { chooseWorkspace } from "../shellMenus";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {  describe, it, expect, vi  } from "vitest";
 import {  openEditorTool, tauriMocks, seedWorkspace, seedTwoWorkspaces, openNotesAndEdit, registerAppFlowHooks  } from "./harness";
@@ -10,10 +11,9 @@ describe("Native window close guard", () => {
   it("tracks an exited terminal after its workspace is no longer active", async () => {
     const user = userEvent.setup();
     seedTwoWorkspaces();
-    const confirm = vi.spyOn(window, "confirm");
     render(<App />);
     await waitFor(() => expect(tauriMocks.terminalExitHandlers.size).toBeGreaterThan(0));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Active terminal workspace" }), "workspace-2");
+    await chooseWorkspace(user, "Workspace 2");
     await waitFor(() => expect(tauriMocks.terminalExitHandlers.size).toBeGreaterThanOrEqual(2));
     const terminalIds = [...tauriMocks.terminalExitHandlers.keys()];
     expect(terminalIds).toHaveLength(2);
@@ -23,7 +23,7 @@ describe("Native window close guard", () => {
 
     const event = await requestClose();
     expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   async function requestClose() {
@@ -33,34 +33,47 @@ describe("Native window close guard", () => {
     return event;
   }
 
+  // The close handler waits for the in-app warning; this starts it and returns the pending result.
+  async function startClose() {
+    await waitFor(() => expect(tauriMocks.closeRequestedHandler).not.toBeNull());
+    const event = { preventDefault: vi.fn() };
+    const closing = tauriMocks.closeRequestedHandler!(event);
+    return { event, closing };
+  }
+
   it("asks before stopping a running terminal when closing the window", async () => {
+    const user = userEvent.setup();
     seedWorkspace();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     await waitFor(() => expect(tauriMocks.terminalExitHandlers.size).toBeGreaterThan(0));
 
-    const event = await requestClose();
+    const { event, closing } = await startClose();
+    const dialog = await screen.findByRole("dialog", { name: "Close Yerminal?" });
+    expect(dialog).toHaveTextContent(/Running terminals \(\d\)/);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await act(async () => { await closing; });
     expect(event.preventDefault).toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/running terminal session.*close Yerminal/i));
     expect(tauriMocks.destroy).not.toHaveBeenCalled();
     expect(tauriMocks.invoke).not.toHaveBeenCalledWith("close_terminal", expect.anything());
   });
 
   it("destroys the window after the user confirms stopping running terminals", async () => {
+    const user = userEvent.setup();
     seedWorkspace();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<App />);
     await waitFor(() => expect(tauriMocks.terminalExitHandlers.size).toBeGreaterThan(0));
 
-    const event = await requestClose();
+    const { event, closing } = await startClose();
+    const dialog = await screen.findByRole("dialog", { name: "Close Yerminal?" });
+    expect(dialog).toHaveTextContent(/Running terminals \(\d\)/);
+    await user.click(within(dialog).getByRole("button", { name: "Close anyway" }));
+    await act(async () => { await closing; });
     expect(event.preventDefault).toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/running terminal session.*close Yerminal/i));
     expect(tauriMocks.destroy).toHaveBeenCalledTimes(1);
   });
 
   it("lets the window close without prompting after the terminal has exited", async () => {
     seedWorkspace();
-    const confirm = vi.spyOn(window, "confirm");
     render(<App />);
     await waitFor(() => expect(tauriMocks.terminalExitHandlers.size).toBeGreaterThan(0));
     const [sessionId, onExit] = [...tauriMocks.terminalExitHandlers.entries()][0];
@@ -68,34 +81,73 @@ describe("Native window close guard", () => {
 
     const event = await requestClose();
     expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(tauriMocks.destroy).not.toHaveBeenCalled();
+  });
+
+  it("Save all and close writes the unsaved file, then closes the window", async () => {
+    const user = userEvent.setup();
+    seedWorkspace();
+    render(<App />);
+    openEditorTool();
+    await openNotesAndEdit(user, "unsaved");
+
+    const { event, closing } = await startClose();
+    const dialog = await screen.findByRole("dialog", { name: "Close Yerminal?" });
+    await user.click(within(dialog).getByRole("button", { name: "Save all and close" }));
+    await act(async () => { await closing; });
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(tauriMocks.invoke).toHaveBeenCalledWith("write_workspace_text_file", expect.objectContaining({ content: "unsaved" }));
+    expect(tauriMocks.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a row Save writes that file and the dialog stays open until the user closes it", async () => {
+    const user = userEvent.setup();
+    seedWorkspace();
+    render(<App />);
+    openEditorTool();
+    await openNotesAndEdit(user, "unsaved");
+
+    const { closing } = await startClose();
+    const dialog = await screen.findByRole("dialog", { name: "Close Yerminal?" });
+    const row = within(dialog).getByText("notes.txt").closest(".close-apps-row") as HTMLElement;
+    await user.click(within(row).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(tauriMocks.invoke).toHaveBeenCalledWith("write_workspace_text_file", expect.objectContaining({ content: "unsaved" })));
+    expect(screen.getByRole("dialog", { name: "Close Yerminal?" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await act(async () => { await closing; });
     expect(tauriMocks.destroy).not.toHaveBeenCalled();
   });
 
   it("keeps the window open when closing with unsaved files is cancelled", async () => {
     const user = userEvent.setup();
     seedWorkspace();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
     openEditorTool();
     await openNotesAndEdit(user, "unsaved");
 
-    const event = await requestClose();
+    const { event, closing } = await startClose();
+    const dialog = await screen.findByRole("dialog", { name: "Close Yerminal?" });
+    expect(dialog).toHaveTextContent(/Unsaved files \(1\)/);
+    expect(dialog).toHaveTextContent(/notes\.txt/);
+    expect(dialog).toHaveTextContent(/Running terminals/);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await act(async () => { await closing; });
     expect(event.preventDefault).toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(confirm.mock.calls[0][0]).toMatch(/unsaved changes.*notes\.txt.*running terminal session/i);
     expect(tauriMocks.destroy).not.toHaveBeenCalled();
   });
 
   it("destroys the window after the user confirms discarding unsaved files", async () => {
     const user = userEvent.setup();
     seedWorkspace();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<App />);
     openEditorTool();
     await openNotesAndEdit(user, "unsaved");
 
-    const event = await requestClose();
+    const { event, closing } = await startClose();
+    const dialog = await screen.findByRole("dialog", { name: "Close Yerminal?" });
+    await user.click(within(dialog).getByRole("button", { name: "Close anyway" }));
+    await act(async () => { await closing; });
     expect(event.preventDefault).toHaveBeenCalled();
     expect(tauriMocks.destroy).toHaveBeenCalledTimes(1);
   });

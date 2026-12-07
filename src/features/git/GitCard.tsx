@@ -25,8 +25,7 @@ export function GitCard({ label, title, count, className, action, defaultOpen = 
   return <section className={`git-card${open ? "" : " is-collapsed"}${className ? ` ${className}` : ""}`} aria-label={label}>
     <div className="git-card-head">
       <button type="button" className="git-card-band" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((value) => !value)}>
-        <span className="git-card-title">{title}</span>
-        <span className="git-card-count">{count}</span>
+        <span className="git-card-title">{`${title} (${count})`}</span>
         <span className="git-card-chev" aria-hidden="true">▾</span>
       </button>
       {action && <div className="git-card-actions">{action}</div>}

@@ -24,7 +24,7 @@ function setup(state: State | undefined, ops: Record<string, () => unknown> = {}
 }
 
 async function menuItem(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
-  await user.click(await screen.findByRole("button", { name: "More git actions" }));
+  await user.click(await screen.findByRole("button", { name: "More actions" }));
   const menu = await screen.findByRole("menu");
   return within(menu).getByRole("menuitem", { name });
 }
@@ -140,11 +140,11 @@ describe("SyncBar", () => {
     expect(tauri.invoke).not.toHaveBeenCalledWith("git_create_github_repo", expect.anything());
   });
 
-  it("hides push when there is nothing to push, and fetch/pull from the menu report their result", async () => {
+  it("keeps a disabled Push when there is nothing to push, and fetch/pull from the menu report their result", async () => {
     const user = userEvent.setup();
     const { onError } = setup({ branch: "main", upstream: "origin/main", ahead: 0, behind: 1, hasRemote: true }, { git_fetch: () => "Already up to date", git_pull: () => "Fast-forward" });
-    await screen.findByRole("button", { name: "More git actions" });
-    expect(screen.queryByRole("button", { name: "Push to remote" })).toBeNull();
+    await screen.findByRole("button", { name: "More actions" });
+    expect(screen.getByRole("button", { name: "Push to remote" })).toBeDisabled();
     await user.click(await menuItem(user, /Fetch/));
     await waitFor(() => expect(onError).toHaveBeenCalledWith("Fetch: Already up to date"));
     await user.click(await menuItem(user, /Pull/));
@@ -159,5 +159,22 @@ describe("SyncBar", () => {
     await user.click(await menuItem(user, /Pull/));
     await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining("Pull failed: Your local changes")));
     expect(onChanged).toHaveBeenCalled();
+  });
+});
+
+describe("SyncBar push and menu", () => {
+  beforeEach(() => tauri.invoke.mockReset());
+  afterEach(cleanup);
+
+  it("keeps Push with its count visible when nothing is ahead, and disables it", async () => {
+    setup({ branch: "main", upstream: "origin/main", ahead: 0, behind: 0, hasRemote: true });
+    const push = await screen.findByRole("button", { name: "Push to remote" });
+    expect(push).toBeDisabled();
+    expect(push).toHaveTextContent(/Push\s*0/);
+  });
+
+  it("names the menu More actions", async () => {
+    setup({ branch: "main", upstream: "origin/main", ahead: 0, behind: 0, hasRemote: true });
+    expect(await screen.findByRole("button", { name: "More actions" })).toBeInTheDocument();
   });
 });

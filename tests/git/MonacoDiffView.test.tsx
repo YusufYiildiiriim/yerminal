@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -63,7 +63,7 @@ describe("DiffView with full file versions", () => {
     await waitFor(() => expect(runtime.instance.setModel).toHaveBeenCalled());
     expect(mountedPair().original.value).toBe("old value\nkeep\n");
     expect(mountedPair().modified.value).toBe("new value\nkeep\n");
-    expect(screen.getByText("app.ts")).toBeInTheDocument();
+    expect(screen.getByText("src/app.ts")).toBeInTheDocument();
     expect(document.querySelector(".diff-view-lines")).toBeNull();
   });
 
@@ -136,30 +136,15 @@ describe("DiffView change navigation", () => {
     nav.changes = [{ modifiedStartLineNumber: 5, modifiedEndLineNumber: 6 }, { modifiedStartLineNumber: 9, modifiedEndLineNumber: 9 }];
     render(renderDiff());
     await waitFor(() => expect(runtime.instance.revealFirstDiff).toHaveBeenCalledOnce());
-    expect(await screen.findByText("1 / 2")).toBeInTheDocument();
   });
 
-  it("moves to the next and previous change with the buttons", async () => {
+  it("has no editor toolbar: the DiffView footer is the only change navigation", async () => {
     nav.changes = [{ modifiedStartLineNumber: 5, modifiedEndLineNumber: 6 }, { modifiedStartLineNumber: 9, modifiedEndLineNumber: 9 }];
     render(renderDiff());
-    await screen.findByText("1 / 2");
-    const next = screen.getByRole("button", { name: "Next change" });
-    const previous = screen.getByRole("button", { name: "Previous change" });
-    expect(next).toBeEnabled();
-    expect(previous).toBeEnabled();
-    await act(async () => { next.click(); });
-    expect(runtime.instance.goToDiff).toHaveBeenLastCalledWith("next");
-    await act(async () => { previous.click(); });
-    expect(runtime.instance.goToDiff).toHaveBeenLastCalledWith("previous");
-  });
-
-  it("follows the cursor so the position reads 2 / 2 after moving to the last change", async () => {
-    nav.changes = [{ modifiedStartLineNumber: 5, modifiedEndLineNumber: 6 }, { modifiedStartLineNumber: 9, modifiedEndLineNumber: 9 }];
-    render(renderDiff());
-    await screen.findByText("1 / 2");
-    nav.cursor = { lineNumber: 9, column: 1 };
-    act(() => { nav.onCursor?.(); });
-    expect(screen.getByText("2 / 2")).toBeInTheDocument();
+    await waitFor(() => expect(runtime.instance.revealFirstDiff).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("toolbar", { name: "Change navigation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Next change" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Previous change" })).toBeNull();
   });
 
   it("binds Alt+F5 and Shift+Alt+F5 to next and previous change", async () => {
@@ -172,18 +157,31 @@ describe("DiffView change navigation", () => {
     expect(runtime.instance.goToDiff).toHaveBeenLastCalledWith("previous");
   });
 
-  it("disables the change buttons and reads 0 / 0 when the diff has no change ranges", async () => {
-    render(renderDiff());
-    await waitFor(() => expect(runtime.instance.setModel).toHaveBeenCalled());
-    expect(screen.getByText("0 / 0")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next change" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Previous change" })).toBeDisabled();
+});
+
+describe("DiffView footer follows the Monaco changes", () => {
+  it("counts Monaco's changes and steps through them with the footer buttons", async () => {
+    nav.changes = [
+      { modifiedStartLineNumber: 1, modifiedEndLineNumber: 1 },
+      { modifiedStartLineNumber: 3, modifiedEndLineNumber: 3 },
+    ];
+    render(<DiffView diff={patch} path="src/app.ts" root="C:/work/repo" staged={false} versions={versions} />);
+    await waitFor(() => expect(runtime.monaco.editor.createDiffEditor).toHaveBeenCalled());
+    const footer = await screen.findByRole("contentinfo", { name: "Diff navigation" });
+    await waitFor(() => expect(within(footer).getByText("Hunk 1 of 2")).toBeInTheDocument());
+
+    fireEvent.click(within(footer).getByRole("button", { name: "Next hunk" }));
+    await waitFor(() => expect(runtime.instance.goToDiff).toHaveBeenCalledWith("next"));
+    fireEvent.click(within(footer).getByRole("button", { name: "Previous hunk" }));
+    await waitFor(() => expect(runtime.instance.goToDiff).toHaveBeenCalledWith("previous"));
   });
 
-  it("keeps the Monaco host below the navigation bar instead of covering it", () => {
-    const css = readFileSync("src/features/editor/monaco-editor.css", "utf8");
-    const host = css.match(/\.diff-monaco\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(host).not.toMatch(/position:\s*absolute/);
-    expect(css).toMatch(/\.diff-monaco-nav\s*\{[^}]*display:\s*flex/);
+  it("opens one column when the Inline layout is chosen, and side by side again on request", async () => {
+    render(<DiffView diff={patch} path="src/app.ts" root="C:/work/repo" staged={false} versions={versions} defaultMode="side" modeKey="monaco-test" />);
+    await waitFor(() => expect(runtime.monaco.editor.createDiffEditor).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ renderSideBySide: true })));
+    fireEvent.click(screen.getByRole("button", { name: "Inline" }));
+    await waitFor(() => expect(runtime.monaco.editor.createDiffEditor).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ renderSideBySide: false })));
+    fireEvent.click(screen.getByRole("button", { name: "Side by side" }));
+    await waitFor(() => expect(runtime.monaco.editor.createDiffEditor).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ renderSideBySide: true })));
   });
 });

@@ -203,6 +203,13 @@ pub(crate) async fn git_checkout_branch(path: String, name: String) -> Result<Re
 }
 
 #[tauri::command]
+pub(crate) async fn git_checkout_commit(path: String, commit_id: String) -> Result<RepositoryInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::git::checkout_commit(&path, &commit_id))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn git_create_branch(
     path: String,
     name: String,

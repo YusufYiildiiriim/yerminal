@@ -3,9 +3,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const tauri = vi.hoisted(() => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
 
-import { choiceOutcome, hostedAppCount, planWindowClose } from "../../src/features/app-panel/closeApps";
+import { choiceOutcome, hostedAppCount, hostedAppNames, planWindowClose } from "../../src/features/app-panel/closeApps";
+
+// Hosted apps are listed by their saved name, not their raw id.
+describe("hostedAppNames", () => {
+  beforeEach(() => {
+    tauri.invoke.mockReset();
+    tauri.isTauri.mockReturnValue(true);
+  });
+
+  it("names each hosted app by its saved name and falls back to the id", async () => {
+    tauri.invoke.mockImplementation(async (command: string) => (command === "app_panel_state"
+      ? { apps: ["x", "youtube"], active: "x", free: [] }
+      : [{ id: "x", name: "Notes Web" }]));
+    expect(await hostedAppNames()).toEqual(["Notes Web", "youtube"]);
+    expect(tauri.invoke).toHaveBeenCalledWith("app_panel_apps_list");
+  });
+});
 
 describe("hostedAppCount", () => {
+
   beforeEach(() => {
     tauri.invoke.mockReset();
     tauri.isTauri.mockReturnValue(true);

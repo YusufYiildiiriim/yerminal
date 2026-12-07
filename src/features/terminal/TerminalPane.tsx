@@ -11,16 +11,20 @@ import { webglRenderers, type TerminalRendererHandle } from "./terminalRenderer"
 import "@xterm/xterm/css/xterm.css";
 
 type ShellKind = "powershell" | "bash" | "zsh";
-type TerminalPaneProps = { sessionId: string; shell: ShellKind; profileId?: string; workingDirectory: string | null; active: boolean; visible: boolean; onLinkHint?: (message: string) => void; onFocus: (sessionId: string) => void; onExit: (sessionId: string, options?: TerminalExitOptions) => void };
+type TerminalPaneProps = { sessionId: string; shell: ShellKind; profileId?: string; workingDirectory: string | null; active: boolean; visible: boolean; onLinkHint?: (message: string) => void; onFocus: (sessionId: string) => void; onExit: (sessionId: string, options?: TerminalExitOptions) => void; startCommand?: string; focusOnStart?: boolean };
+// Run commands already written in this app run. A pane that mounts again for the same session must not run them twice.
+const startCommandSent = new Set<string>();
 /** startFailed: the shell could not start at all (not a process that ran and ended). */
 export type TerminalExitOptions = { startFailed?: boolean };
 
-export function TerminalPane({ sessionId, shell, profileId, workingDirectory, active, visible, onLinkHint, onFocus, onExit }: TerminalPaneProps) {
+export function TerminalPane({ sessionId, shell, profileId, workingDirectory, active, visible, onLinkHint, onFocus, onExit, startCommand, focusOnStart }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const resizeSyncRef = useRef<() => void>(() => {});
   const activeRef = useRef(active);
+  // "Focus after opening" off: the first focus this pane would take on open is skipped; later activations focus as usual.
+  const suppressFocusRef = useRef(focusOnStart === false);
   const visibleRef = useRef(visible);
   const onLinkHintRef = useRef(onLinkHint);
   const onFocusRef = useRef(onFocus);
@@ -247,6 +251,14 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
         console.warn(`Could not attach terminal output for ${sessionId}:`, error);
       }
       if (disposed) return;
+      if (startCommand && !startCommandSent.has(sessionId)) {
+        startCommandSent.add(sessionId);
+        try {
+          await invoke<void>("write_terminal", { sessionId, data: startCommand + "\r" });
+        } catch (error) {
+          terminal.writeln(`\r\n[run command error: ${String(error)}]`);
+        }
+      }
       const queueInput = createTerminalInputQueue(
         (chunk) => invoke<void>("write_terminal", { sessionId, data: chunk }),
         (error) => terminal.writeln(`\r\n[terminal input error: ${String(error)}]`),
@@ -315,7 +327,8 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       resizeSyncRef.current();
       const terminal = terminalRef.current;
       if (terminal && isTauri() && activeRef.current) {
-        terminal.focus();
+        if (suppressFocusRef.current) suppressFocusRef.current = false;
+        else terminal.focus();
       }
     });
   }, [active, visible, sessionId]);

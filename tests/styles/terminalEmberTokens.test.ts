@@ -1,0 +1,72 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const root = join(__dirname, "..", "..");
+const read = (file: string) => readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const themes = read("src/styles/themes.css");
+const typography = read("src/styles/typography.css");
+const cssFiles = ["src/features/terminal/terminal-ember.css", "src/features/terminal/terminal-confirm.css"].map((file) => ({ file, css: read(file) }));
+
+// Each rule block in a stylesheet: its selector and the custom properties it defines. Comments are stripped first.
+function blocks(source: string) {
+  return [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+    selector: selector.trim(),
+    defines: new Set([...body.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1])),
+  }));
+}
+
+const all = blocks(themes);
+// Presets are the data-theme blocks; the generic .app-shell[data-theme] block applies to every preset.
+const presets = all.filter((block) => /data-theme="[^"]+"/.test(block.selector));
+const base = new Set(all.filter((block) => block.selector === ".app-shell[data-theme]").flatMap((block) => [...block.defines]));
+// Global tokens (font and size scale) are defined on :root in typography.css and reach every preset.
+const globalTokens = new Set(blocks(typography).flatMap((block) => [...block.defines]));
+
+// Returns every var(...) call with its full argument text, allowing nested parentheses.
+function varCalls(css: string) {
+  const calls: { name: string; fallback: string | null }[] = [];
+  let index = css.indexOf("var(");
+  while (index !== -1) {
+    let depth = 0;
+    let end = index + 3;
+    for (; end < css.length; end++) {
+      if (css[end] === "(") depth++;
+      else if (css[end] === ")") { depth--; if (depth === 0) break; }
+    }
+    const inner = css.slice(index + 4, end);
+    const comma = inner.indexOf(",");
+    calls.push({ name: (comma === -1 ? inner : inner.slice(0, comma)).trim(), fallback: comma === -1 ? null : inner.slice(comma + 1).trim() });
+    index = css.indexOf("var(", index + 4);
+  }
+  return calls;
+}
+
+describe("stylesheet parser", () => {
+  it("finds the base and preset blocks, so the checks below are not vacuous", () => {
+    expect(base.size).toBeGreaterThan(10);
+    expect(presets.length).toBeGreaterThanOrEqual(2);
+    expect(globalTokens.has("--font-code")).toBe(true);
+  });
+});
+
+describe("terminal Ember CSS", () => {
+  for (const { file, css } of cssFiles) {
+    it(`${file} uses no hex literals`, () => {
+      expect(css.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
+    });
+
+    it(`${file}: every fallback is built from a token`, () => {
+      const bad = varCalls(css).filter((call) => call.fallback !== null && !/var\(--/.test(call.fallback)).map((call) => call.name);
+      expect(bad).toEqual([]);
+    });
+
+    it(`${file}: every bare token resolves in the base, every preset, or the global scale`, () => {
+      const missing = varCalls(css)
+        .filter((call) => call.fallback === null)
+        .filter((call) => !globalTokens.has(call.name) && !(base.has(call.name) || presets.every((preset) => preset.defines.has(call.name))))
+        .map((call) => call.name);
+      expect([...new Set(missing)]).toEqual([]);
+    });
+  }
+});

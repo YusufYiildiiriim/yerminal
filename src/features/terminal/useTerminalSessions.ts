@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
+import { askTerminalConfirm } from "./terminalConfirm";
 import type { AppSettings } from "../settings/SettingsDialog";
-import { applyTerminalGroupChoice, rememberTerminalFolder, resolveTerminalOpenDefaults, terminalOpenAsk, type TerminalGroupChoice, type TerminalOpenAsk, type TerminalOpenChoice } from "./terminalOpenTarget";
+import { applyTerminalGroupChoice, groupTerminalFolder, rememberTerminalFolder, resolveTerminalOpenDefaults, terminalOpenAsk, type TerminalGroupChoice, type TerminalOpenAsk, type TerminalOpenChoice } from "./terminalOpenTarget";
 import { nextTerminalName, planRestore, readTerminalSessions, RESTORE_STAGGER_MS, SNAPSHOT_DEBOUNCE_MS, snapshotWorkspaceSessions, writeTerminalSessions, type PersistedTerminalSession, type PersistedTerminalSessions } from "./terminalSessionStore";
 import { appendTerminalToLayout, removeTerminalFromGroups } from "./terminalWorkspaceActions";
 import { buildTerminalLayout, splitTerminal } from "./terminalLayoutTree";
@@ -84,7 +85,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
       terminalNameInputRef.current?.select();
     }
   }, [editingTerminalId]);
-  const createTerminal = useCallback(async (showInTabs = true, workingDirectory?: string, nameOverride?: string): Promise<TerminalSession | null> => {
+  const createTerminal = useCallback(async (showInTabs = true, workingDirectory?: string, nameOverride?: string, options: { startCommand?: string; focusOnStart?: boolean } = {}): Promise<TerminalSession | null> => {
     dismissToast();
     if (!isTauri()) {
       showToast("Install Rust/Cargo and launch the desktop app with npm run tauri dev.");
@@ -96,10 +97,13 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
       const terminal: TerminalSession = {
         id,
         exited: false,
+        openedAt: Date.now(),
         name: nameOverride ?? (activeWorkspaceTerminalIds.length === 0 ? (shell === "powershell" ? "PowerShell" : shell) : nextTerminalName(terminals.filter((item) => activeWorkspaceTerminalIds.includes(item.id)).map((item) => item.name), activeWorkspaceTerminalIds.length + 1)),
         shell,
         shellLabel: shell === "powershell" ? "PowerShell" : shell,
         workingDirectory: workingDirectory ?? (repoPath || null),
+        ...(options.startCommand ? { startCommand: options.startCommand } : {}),
+        ...(options.focusOnStart === false ? { focusOnStart: false } : {}),
       };
       setTerminals((current) => [...current, terminal]);
       if (activeTerminalWorkspace) updateTerminalWorkspace(activeTerminalWorkspace.id, (workspace) => updateActiveTerminalGroup(workspace, (group) => ({
@@ -126,7 +130,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
     if (!workspace) return Promise.resolve({ folder: fixedFolder, group: null });
     terminalOpenResolveRef.current?.(null);
     return new Promise((resolve) => {
-      terminalOpenResolveRef.current = (choice) => resolve(choice === null ? null : { folder: ask.folder ? choice.folder : fixedFolder, group: choice.group, name: choice.name });
+      terminalOpenResolveRef.current = (choice) => resolve(choice === null ? null : { folder: ask.folder ? choice.folder : fixedFolder, group: choice.group, name: choice.name, command: choice.command, focus: choice.focus });
       setTerminalOpenPrompt({ ask, folder: fixedFolder, groupId: fixedGroupId ?? null });
     });
   }, [activeTerminalWorkspace, settings]);
@@ -173,7 +177,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
       updateTerminalWorkspace(workspace.id, (current) => syncTerminalGroups(current, next.groups, next.activeGroupId));
     }
     // The typed name wins; otherwise the automatic name is worked out for the group the terminal actually lands in.
-    const created = await createTerminal(showInTabs, choice.folder ?? undefined, choice.name ?? automaticTerminalName(targetTerminalIds));
+    const created = await createTerminal(showInTabs, choice.folder ?? undefined, choice.name ?? automaticTerminalName(targetTerminalIds), { startCommand: choice.command, focusOnStart: choice.focus });
     if (created && choice.folder) rememberTerminalFolder(choice.folder);
     return created;
   }, [activeTerminalWorkspace, chooseTerminalTarget, createTerminal, updateTerminalWorkspace]);
@@ -265,6 +269,8 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
     const workspaceId = activeTerminalWorkspace?.id;
     if (!workspaceId || activeWorkspaceTerminalIds.length > 0 || initializedWorkspaceIdsRef.current.has(workspaceId)) return;
     if (restorePlannedRef.current?.has(workspaceId)) return;
+    // An empty workspace (no folders) is the welcome screen: it starts no terminal and opens no prompt.
+    if (activeTerminalWorkspace?.folderPaths.length === 0) return;
     initializedWorkspaceIdsRef.current.add(workspaceId);
     void startTerminal();
   }, [activeTerminalWorkspace?.id, activeWorkspaceTerminalIds.length, startTerminal]);
@@ -277,16 +283,11 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
     const inTauri = isTauri();
     try {
       if (inTauri && !terminal.exited && !skipConfirm) {
-        let confirmed: boolean;
-        try {
-          confirmed = await confirm(
-            `Close the live terminal session "${terminal.name}"? Running processes in this terminal may be interrupted.`,
-            { title: "Close terminal session", kind: "warning" },
-          );
-        } catch (reason) {
-          showToast(`Could not confirm terminal close: ${String(reason)}`);
-          return;
-        }
+        const confirmed = await askTerminalConfirm({
+          title: "Close terminal session?",
+          message: `"${terminal.name}" is a live terminal session. Running processes in this terminal may be interrupted.`,
+          confirmLabel: "Close terminal",
+        });
         if (!confirmed) return;
       }
       if (!terminalsRef.current.some((item) => item.id === id)) return;
@@ -317,8 +318,9 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
     const group = workspace?.groups.find((item) => item.id === groupId);
     if (!workspace || !group || workspace.groups.length <= 1) return;
     const count = group.terminalIds.length;
-    const detail = count === 0 ? "" : ` and close its ${count} terminal${count === 1 ? "" : "s"}. Running processes may be interrupted`;
-    if (!(await window.confirm(`Delete terminal group "${group.name}"${detail}?`))) return;
+    const message = count === 0 ? "The group is empty." : `This closes its ${count} terminal${count === 1 ? "" : "s"}. Running processes may be interrupted.`;
+    const confirmed = await askTerminalConfirm({ title: `Delete group "${group.name}"?`, message, confirmLabel: "Delete group" });
+    if (!confirmed) return;
     for (const id of group.terminalIds) await closeTerminal(id, true);
     closeTerminalGroup(groupId);
   }, [activeTerminalWorkspace, closeTerminal, closeTerminalGroup]);
@@ -346,6 +348,20 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
     if (!created) return;
     updateTerminalWorkspace(workspace.id, (current) => updateActiveTerminalGroup(current, (group) => ({ ...group, layout: buildTerminalLayout(group.terminalIds) })));
   }, [activeTerminalWorkspace, startTerminal, updateTerminalWorkspace]);
+
+  // A group row's own +: a terminal straight into that group, in the group's folder (its last terminal's folder, else the
+  // workspace root). No prompt is asked, and the group becomes the active one first.
+  const addTerminalToGroupDirectly = useCallback(async (groupId: string) => {
+    const workspace = activeTerminalWorkspace;
+    const group = workspace?.groups.find((item) => item.id === groupId);
+    if (!workspace || !group) return;
+    const folder = groupTerminalFolder(group.terminalIds, terminalsRef.current, workspace.rootPath || workspace.folderPaths[0]);
+    const next = applyTerminalGroupChoice({ groups: workspace.groups, activeGroupId: workspace.activeGroupId }, { kind: "existing", id: groupId });
+    updateTerminalWorkspace(workspace.id, (current) => syncTerminalGroups(current, next.groups, next.activeGroupId));
+    const created = await createTerminal(false, folder ?? undefined, automaticTerminalName(group.terminalIds));
+    if (!created) return;
+    updateTerminalWorkspace(workspace.id, (current) => updateActiveTerminalGroup(current, (active) => ({ ...active, layout: buildTerminalLayout(active.terminalIds) })));
+  }, [activeTerminalWorkspace, createTerminal, terminalsRef, updateTerminalWorkspace]);
 
   // The general header button: no group is known, so with defaults off the prompt asks the group and the folder.
   const addTerminalToWorkspace = useCallback(async () => {
@@ -388,7 +404,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
 
   return {
     handleTerminalExit, terminalOpenPrompt, finishTerminalOpenPrompt, browseTerminalFolder, automaticTerminalName, startTerminal, lastTerminalGroupRef,
-    closeTerminal, deleteTerminalGroup, splitActiveTerminal, addTerminalToGroup, addTerminalToWorkspace, addTerminalToActiveGroup,
+    closeTerminal, deleteTerminalGroup, splitActiveTerminal, addTerminalToGroup, addTerminalToGroupDirectly, addTerminalToWorkspace, addTerminalToActiveGroup,
     renameTerminalName, beginRenameTerminal, saveTerminalName, cancelTerminalRename, terminalNameDraft, setTerminalNameDraft, terminalNameInputRef,
   };
 }
