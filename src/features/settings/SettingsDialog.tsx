@@ -44,7 +44,6 @@ export function SettingsDialog({ settings, shortcuts, onSettingsChange, onClose,
   const [query, setQuery] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
-  const sectionRefs = useRef(new Map<SectionId, HTMLElement>());
   /** The version notes view replaces this dialog while open; Escape there returns here. */
   const [allNotesOpen, setAllNotesOpen] = useState(false);
   const allNotesRef = useRef<HTMLButtonElement>(null);
@@ -86,16 +85,13 @@ export function SettingsDialog({ settings, shortcuts, onSettingsChange, onClose,
   const visibleRows = (id: SectionId) => rows.filter((row) => row.section === id && (!needle || row.label.toLowerCase().includes(needle)));
   const anyVisible = !needle || sections.some((item) => visibleRows(item.id).length > 0);
 
+  /** One page at a time: picking a section shows only that section. A search shows matches from every section. */
   const selectSection = (id: SectionId) => {
     setSection(id);
-    const main = mainRef.current;
-    const target = sectionRefs.current.get(id);
-    if (main && target) main.scrollTop = Math.max(0, target.offsetTop - 8);
+    if (mainRef.current) mainRef.current.scrollTop = 0;
   };
 
-  useEffect(() => { selectSection(initialSection); }, [initialSection]);
-  /** Coming back from the version notes view scrolls to the section that was open. */
-  useEffect(() => { if (!allNotesOpen) selectSection(section); }, [allNotesOpen]);
+  useEffect(() => { setSection(initialSection); }, [initialSection]);
 
   if (allNotesOpen) return <ReleaseNotesDialog onClose={() => { focusAllNotesOnReturn.current = true; setAllNotesOpen(false); }} />;
 
@@ -117,15 +113,16 @@ export function SettingsDialog({ settings, shortcuts, onSettingsChange, onClose,
         </nav>
         <div className="settings-main" ref={mainRef}>
           {sections.map((item) => {
+            if (!needle && item.id !== section) return null;
             if (item.id === "release" || item.id === "about") {
               if (needle) return null;
-              return <div key={item.id} ref={(element) => { if (element) sectionRefs.current.set(item.id, element); else sectionRefs.current.delete(item.id); }}>
+              return <div key={item.id}>
                 {item.id === "release" ? <ReleaseSection onOpenAllNotes={() => setAllNotesOpen(true)} allNotesRef={allNotesRef} /> : <AboutSection />}
               </div>;
             }
             const list = visibleRows(item.id);
             if (list.length === 0) return null;
-            return <section key={item.id} className="settings-section" aria-labelledby={"settings-section-" + item.id} ref={(element) => { if (element) sectionRefs.current.set(item.id, element); else sectionRefs.current.delete(item.id); }}>
+            return <section key={item.id} className="settings-section" aria-labelledby={"settings-section-" + item.id}>
               <h3 id={"settings-section-" + item.id}>{item.label}</h3>
               {item.id === "languages" && <p>Languages load locally when a file is opened. Disabled languages open as plain text. Completion uses words from the current file.</p>}
               {list.map((row) => <div className="settings-row" key={row.id}>
