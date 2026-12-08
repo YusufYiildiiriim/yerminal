@@ -207,4 +207,13 @@
 .app-shell[data-theme] .right-rail-apps { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-height: 0; overflow-y: auto; padding-top: 6px; border-top: 1px solid var(--theme-border); }
 .app-shell[data-theme] .right-rail .right-rail-app { padding: 2px; border: 1px solid; border-color: var(--theme-border); background: var(--theme-hover); color: var(--theme-text); }
 .app-shell[data-theme] .right-rail .right-rail-app[aria-current="true"] { border-color: var(--theme-accent); color: var(--theme-accent); }
-.app-shell[data-theme] .right-rail-app-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-xs); line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.app-shell[data-theme] .right-rail-app-initials { font-size: var(--fs-sm); font-weight: 600; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
+.app-shell[data-theme] .right-rail-app svg { width: 18px; height: 18px; }
+/* Per-app mark picker, opened by right-clicking an app square: initials or one of the fixed icons. */
+.app-shell[data-theme] .right-rail-icon-picker { position: fixed; z-index: 1000; width: 168px; padding: 8px; border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-raised); color: var(--theme-text); }
+.app-shell[data-theme] .right-rail-icon-picker-title { margin-bottom: 6px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .right-rail-icon-picker-grid { display: grid; grid-template-columns: repeat(4, 32px); gap: 6px; }
+.app-shell[data-theme] .right-rail-icon-picker-grid button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-surface); color: var(--theme-text); cursor: pointer; }
+.app-shell[data-theme] .right-rail-icon-picker-grid button:hover { background: var(--theme-hover); }
+.app-shell[data-theme] .right-rail-icon-picker-grid button[aria-checked="true"] { border-color: var(--theme-accent); background: var(--theme-selected); color: var(--theme-accent); }
+.app-shell[data-theme] .right-rail-icon-picker-grid svg { width: 18px; height: 18px; }

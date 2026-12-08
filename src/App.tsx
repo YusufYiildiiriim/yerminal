@@ -5,6 +5,7 @@ import { GitChanges } from "./features/git/GitChanges";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
 import { RightActivityRail, type RailApp } from "./shell/RightActivityRail";
+import { readAppIcons, writeAppIcon } from "./features/app-panel/appIcons";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
 import { AgentUsageIndicator } from "./features/agent-usage/AgentUsageIndicator";
@@ -98,6 +99,9 @@ function App() {
   const { visible: appPanelVisible, autoHide: appPanelAutoHide, toggleAutoHide: toggleAppPanelAutoHide, toggleOpen: toggleAppPanel } = useAppPanelAutoHide({ open: appPanelOpen, setOpen: setAppPanel });
   const [railApps, setRailApps] = useState<{ apps: RailApp[]; active: string | null }>({ apps: [], active: null });
   const handleAppsChange = useCallback((apps: RailApp[], active: string | null) => setRailApps({ apps, active }), []);
+  const [appIcons, setAppIcons] = useState(() => readAppIcons());
+  const setRailAppIcon = useCallback((id: string, iconId: string | null) => setAppIcons(writeAppIcon(id, iconId)), []);
+  const railAppsWithIcons = useMemo(() => railApps.apps.map((app) => ({ ...app, icon: appIcons[app.id] ?? null })), [railApps.apps, appIcons]);
   const [appActivateRequest, setAppActivateRequest] = useState<{ id: string; seq: number } | null>(null);
   const selectRailApp = useCallback((id: string) => {
     setAppPanel(true);
@@ -304,7 +308,7 @@ function App() {
         </Panel>
       </PanelGroup>
       <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} onAppsChange={handleAppsChange} activateRequest={appActivateRequest} />
-      <RightActivityRail appsOpen={appPanelVisible} onToggleApps={toggleAppPanel} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} apps={railApps.apps} activeApp={railApps.active} onSelectApp={selectRailApp} />
+      <RightActivityRail appsOpen={appPanelVisible} onToggleApps={toggleAppPanel} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} apps={railAppsWithIcons} activeApp={railApps.active} onSelectApp={selectRailApp} onSetAppIcon={setRailAppIcon} />
       </div>
       {quickOpenOpen && <QuickOpenDialog
         workspaces={terminalWorkspaceState.workspaces}
