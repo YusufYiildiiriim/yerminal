@@ -535,3 +535,11 @@
 .app-shell[data-theme] .diff-view-lines.is-inline .diff-view-line.has-added { background: color-mix(in srgb, var(--theme-success, #34d399) 24%, #000); }
 .app-shell[data-theme] .diff-view-lines.is-inline .diff-view-line.has-removed { background: color-mix(in srgb, #f87171 30%, #000); }
 .app-shell[data-theme] .diff-view-lines.is-inline .diff-view-line .diff-view-number { background: transparent; }
+
+/* One card per repository: the header, the branch row, the section tabs and the open section share a single frame,
+   so Changes / Outgoing / History read as part of the repository above them. */
+.tool-content .git-repository-section { border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); }
+.tool-content .git-repository-section .git-repository-toggle { border: 0; border-radius: 0; }
+.tool-content .git-repository-section.is-expanded > .git-repository-heading { border-bottom: 1px solid var(--theme-border); }
+.tool-content .git-repository-body .git-section-tabs { padding: 0 var(--space-3) 4px; }
+.tool-content .git-repository-body .git-section-panel { margin-top: 0; border: 0; border-radius: 0; background: transparent; }
