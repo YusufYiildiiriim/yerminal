@@ -307,7 +307,7 @@ function App() {
           </div>
         </Panel>
       </PanelGroup>
-      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} onAppsChange={handleAppsChange} activateRequest={appActivateRequest} />
+      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} onAppsChange={handleAppsChange} activateRequest={appActivateRequest} appIcons={appIcons} />
       <RightActivityRail appsOpen={appPanelVisible} onToggleApps={toggleAppPanel} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} apps={railAppsWithIcons} activeApp={railApps.active} onSelectApp={selectRailApp} onSetAppIcon={setRailAppIcon} />
       </div>
       {quickOpenOpen && <QuickOpenDialog

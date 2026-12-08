@@ -79,7 +79,7 @@ describe("app panel dock in the stage", () => {
     const onPlacementChange = vi.fn();
     render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
     await settle();
-    fireEvent.pointerDown(screen.getByRole("tab", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 990, clientY: 300, pointerId: 1 });
     expect(stageHost.querySelector('[data-zone="right"]')).toHaveAttribute("data-active", "true");
@@ -93,7 +93,7 @@ describe("app panel dock in the stage", () => {
     const onPlacementChange = vi.fn();
     render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
     await settle();
-    fireEvent.pointerDown(screen.getByRole("tab", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 500, clientY: 300, pointerId: 1 });
     expect(onPlacementChange).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe("app panel dock in the stage", () => {
     const onPlacementChange = vi.fn();
     render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
     await settle();
-    fireEvent.pointerDown(screen.getByRole("tab", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 990, clientY: 300, pointerId: 1 });
     fireEvent.keyDown(window, { key: "Escape" });

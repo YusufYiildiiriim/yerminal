@@ -80,7 +80,7 @@ describe("AppPanelDock", () => {
       const menu = await openMenu();
       fireEvent.click(within(menu).getByRole("menuitem", { name: "Postman" }));
       await waitFor(() => expect(calls("app_panel_open")).toEqual([["app_panel_open", { id: "custom-1", rect: RECT }]]));
-      expect(await screen.findByRole("tab", { name: "Postman", selected: true })).toBeTruthy();
+      expect(await screen.findByRole("heading", { name: "Postman" })).toBeTruthy();
     });
 
     it("ignores a double click on a saved app", async () => {
@@ -183,7 +183,7 @@ describe("AppPanelDock", () => {
     it("edits name and arguments of a saved app; the file is shown read-only and the open tab follows", async () => {
       backend([POSTMAN], { app_panel_state: { apps: ["custom-1"], active: "custom-1" } });
       setup();
-      await screen.findByRole("tab", { name: "Postman" });
+      await screen.findByRole("heading", { name: "Postman" });
       const menu = await openMenu();
       fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit Postman" }));
       const input = await screen.findByRole("textbox", { name: "App name" });
@@ -195,7 +195,7 @@ describe("AppPanelDock", () => {
       fireEvent.change(screen.getByRole("textbox", { name: "App arguments" }), { target: { value: "--flag \"a b\"" } });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(calls("app_panel_app_update")).toEqual([["app_panel_app_update", { id: "custom-1", name: "Postman Agent", args: "--flag \"a b\"" }]]));
-      expect(await screen.findByRole("tab", { name: "Postman Agent" })).toBeTruthy();
+      expect(await screen.findByRole("heading", { name: "Postman Agent" })).toBeTruthy();
 
       fireEvent.click(screen.getByRole("button", { name: "Add app" }));
       fireEvent.click(within(screen.getByRole("menu", { name: "Apps" })).getByRole("menuitem", { name: "Edit Postman Agent" }));
@@ -237,12 +237,12 @@ describe("AppPanelDock", () => {
     it("keeps an open tab, with its name, after its app was removed from the list", async () => {
       backend([POSTMAN], { app_panel_state: { apps: ["custom-1"], active: "custom-1" } });
       setup();
-      await screen.findByRole("tab", { name: "Postman" });
+      await screen.findByRole("heading", { name: "Postman" });
       const menu = await openMenu();
       fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove Postman" }));
       fireEvent.click(screen.getByRole("button", { name: "Remove" }));
       await waitFor(() => expect(calls("app_panel_app_remove")).toHaveLength(1));
-      expect(screen.getByRole("tab", { name: "Postman" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Postman" })).toBeTruthy();
       expect(calls("app_panel_close")).toHaveLength(0);
     });
 

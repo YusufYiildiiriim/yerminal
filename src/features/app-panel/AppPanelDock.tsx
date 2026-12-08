@@ -21,8 +21,10 @@ import { AppDropGuide } from "./AppDropGuide";
 import { useTabDrag } from "./useTabDrag";
 import { useHostedWindow } from "./useHostedWindow";
 import { AppNameForm } from "./AppNameForm";
+import { appIconById, railInitialsOf } from "./appIcons";
 
 const PANEL_PLACEMENT: AppPlacement = { mode: "panel" };
+const NO_ICONS: Record<string, string> = {};
 /** Stage size used for a menu choice when the stage is not in the DOM (never drawn then). */
 const FALLBACK_STAGE: Box = { x: 0, y: 0, width: 1000, height: 600 };
 
@@ -45,9 +47,9 @@ const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false 
 
 /**
  * Right dock. The hosted app window (the user's own browser, default profile) is placed
- * over `.app-panel-content` only; the header row (title, tabs, add, collapse) and menus sit above it.
+ * over `.app-panel-content` only; the header row (shown app, add, collapse) and menus sit above it.
  */
-export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null }: {
+export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null, appIcons = NO_ICONS }: {
   open: boolean;
   onClose: () => void;
   /** Opens the dock when the app moves back to the panel while the dock is closed. */
@@ -63,11 +65,13 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   onAppsChange?: (apps: { id: string; name: string }[], active: string | null) => void;
   /** A rail click asking to show an app; `seq` makes repeated clicks on one app count. */
   activateRequest?: { id: string; seq: number } | null;
+  /** Icon chosen per app id on the right rail; the header shows the same mark (initials without one). */
+  appIcons?: Record<string, string>;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(() => readDockPrefs().width);
   const [state, setState] = useState<PanelState>(EMPTY_STATE);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -147,12 +151,12 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     onHostedChange?.(state.active !== null);
   }, [state.active, onHostedChange]);
 
-  // Focus follows the app back to the panel: once the tab is in the DOM it takes focus.
+  // Focus follows the app back to the panel: once its header title is in the DOM it takes focus.
   useEffect(() => {
     if (!pendingTabFocus.current || effective.mode !== "panel") return;
-    const tab = tabsRef.current?.querySelector<HTMLButtonElement>('.app-panel-tab[data-active="true"] .app-panel-tab-select');
-    if (tab) {
-      tab.focus();
+    const title = titleRef.current?.querySelector<HTMLButtonElement>(".app-panel-current-select");
+    if (title) {
+      title.focus();
       pendingTabFocus.current = false;
     }
   });
@@ -166,11 +170,6 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [menuOpen]);
-
-  // The tabs share one row with the title and the buttons, so the strip scrolls: keep the active tab in view.
-  useEffect(() => {
-    tabsRef.current?.querySelector<HTMLElement>('.app-panel-tab[data-active="true"]')?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
-  }, [state.active, state.apps.length, open]);
 
   const run = async (command: string, args: Record<string, unknown>, busy?: AppInfo) => {
     setMessage("");
@@ -362,6 +361,10 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   const shownReady = ready.filter(matches);
   const shownOwn = own.filter(matches);
   const activeFree = state.active !== null && (state.free ?? []).includes(state.active);
+  // The header names the shown app (its rail mark and name); the rail switches between open apps.
+  const activeId = state.active;
+  const activeName = activeId !== null ? nameOf(activeId, apps, seenNames.current) : "";
+  const activeIcon = activeId !== null ? appIconById(appIcons[activeId]) : undefined;
 
   const stageNode = inStage && stageHost && state.active !== null
     ? createPortal(
@@ -399,31 +402,34 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
         onPointerUp={onHandlePointerUp}
       />
       <header className="app-panel-header">
-        <h2>Apps</h2>
-        <div className="app-panel-tabs" ref={tabsRef} role="tablist" aria-label="Open apps">
-          {state.apps.map((id) => {
-            const name = nameOf(id, apps, seenNames.current);
-            const active = state.active === id;
-            return (
-              <div className="app-panel-tab" key={id} data-active={active ? "true" : "false"}>
+        <div className="app-panel-title" ref={titleRef}>
+          {activeId !== null ? (
+            <>
+              <h2 className="app-panel-current">
                 <button
-                  className="app-panel-tab-select"
+                  className="app-panel-current-select"
                   type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onPointerDown={(event) => onTabPointerDown(id, event)}
+                  title={`${activeName} (drag onto the editor area to move it)`}
+                  onPointerDown={(event) => onTabPointerDown(activeId, event)}
                   onClick={() => {
-                    // The release of a drag onto the stage is not a click on the tab.
+                    // The release of a drag onto the stage is not a click on the title.
                     if (suppressTabClick.current) { suppressTabClick.current = false; return; }
-                    activate(id);
+                    activate(activeId);
                   }}
-                >{name}</button>
-                <button className="app-panel-tab-close" type="button" aria-label={`Close ${name}`} title="Close" onClick={() => closeApp(id)}>
-                  <svg {...iconProps}><path d="M7 7l10 10M17 7L7 17" /></svg>
+                >
+                  <span className="app-panel-current-icon" aria-hidden="true">
+                    {activeIcon
+                      ? <svg {...iconProps}>{activeIcon.paths.map((d) => <path key={d} d={d} />)}</svg>
+                      : railInitialsOf(activeName)}
+                  </span>
+                  <span className="app-panel-current-name">{activeName}</span>
                 </button>
-              </div>
-            );
-          })}
+              </h2>
+              <button className="app-panel-current-close" type="button" aria-label={`Close ${activeName}`} title="Close" onClick={() => closeApp(activeId)}>
+                <svg {...iconProps}><path d="M7 7l10 10M17 7L7 17" /></svg>
+              </button>
+            </>
+          ) : <h2>Apps</h2>}
           {opening && <span className="app-panel-opening">Opening {opening.name}…</span>}
         </div>
         {state.active !== null && (

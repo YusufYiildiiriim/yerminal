@@ -159,12 +159,12 @@ describe("panel placement opens the dock and keeps focus on the hosted app", () 
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("moves focus to the hosted app's tab when the stage slot that had focus is removed", async () => {
+  it("moves focus to the hosted app's header title when the stage slot that had focus is removed", async () => {
     render(<Harness initial={{ mode: "split", edge: "right", ratio: 0.5 }} />);
     await settle();
     fireEvent.click(within(host).getByRole("button", { name: "Place app" }));
     fireEvent.click(within(host).getByRole("menuitemradio", { name: "Panel" }));
     await settle();
-    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "music" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "music" }));
   });
 });

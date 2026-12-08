@@ -25,25 +25,25 @@
 .app-shell[data-theme] .app-panel-icon-button[aria-expanded="true"] { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-icon-button[aria-pressed="true"] { background: color-mix(in srgb, var(--theme-accent) 16%, transparent); color: var(--theme-accent); }
 .app-shell[data-theme] .app-panel-icon-button:focus-visible,
-.app-shell[data-theme] .app-panel-tab-select:focus-visible,
-.app-shell[data-theme] .app-panel-tab-close:focus-visible,
+.app-shell[data-theme] .app-panel-current-select:focus-visible,
+.app-shell[data-theme] .app-panel-current-close:focus-visible,
 .app-shell[data-theme] .app-panel-menu-item:focus-visible,
 .app-shell[data-theme] .app-panel-empty-item:focus-visible,
 .app-shell[data-theme] .app-panel-empty-add:focus-visible,
 .app-shell[data-theme] .app-panel-search-input:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
-/* Tabs share the header row with the title and the buttons. Each is a segmented-control chip (selected token and a border on the active one); they size to their content (names cap at 200 px with an ellipsis), then the strip scrolls on a thin bar. */
-.app-shell[data-theme] .app-panel-tabs { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--theme-border) transparent; }
-.app-shell[data-theme] .app-panel-tabs::-webkit-scrollbar { display: block; height: 3px; }
-.app-shell[data-theme] .app-panel-tabs::-webkit-scrollbar-thumb { background: var(--theme-border); border-radius: 2px; }
-.app-shell[data-theme] .app-panel-tabs::-webkit-scrollbar-track { background: transparent; }
-.app-shell[data-theme] .app-panel-tab { display: flex; flex: 0 0 auto; align-items: center; max-width: 200px; height: 28px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised, var(--theme-surface)); color: var(--theme-text); font-size: var(--fs-sm); line-height: 1.4; transition: color .15s ease, background-color .15s ease; }
-.app-shell[data-theme] .app-panel-tab[data-active="true"] { background: color-mix(in srgb, var(--theme-accent) 28%, var(--theme-surface)); border-color: var(--theme-accent); color: var(--theme-text); }
-.app-shell[data-theme] .app-panel-tab:hover:not([data-active="true"]) { background: var(--hover); color: var(--theme-text); }
-.app-shell[data-theme] .app-panel-tab-select { align-self: stretch; min-width: 0; padding: 0 4px 0 10px; overflow: hidden; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: inherit; line-height: inherit; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell[data-theme] .app-panel-tab-close { width: 24px; height: 24px; flex: 0 0 24px; margin-right: 1px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); cursor: pointer; }
-.app-shell[data-theme] .app-panel-tab-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.app-shell[data-theme] .app-panel-tab-close:hover { background: var(--hover); color: var(--theme-text); }
+/* The header names the shown app with the same mark as its rail square (icon or initials); the rail switches apps, so there are no tabs here. The title takes the free width and the name ends in an ellipsis. */
+.app-shell[data-theme] .app-panel-title { display: flex; flex: 1 1 auto; align-items: center; gap: 2px; min-width: 0; }
+.app-shell[data-theme] .app-panel-header h2.app-panel-current { flex: 0 1 auto; min-width: 0; margin: 0; }
+.app-shell[data-theme] .app-panel-current-select { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; height: 28px; padding: 0 6px 0 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: grab; }
+.app-shell[data-theme] .app-panel-current-select:hover { background: var(--hover); }
+.app-shell[data-theme] .app-panel-current-icon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--theme-border); border-radius: 8px; background: color-mix(in srgb, var(--theme-accent) 16%, var(--theme-surface)); color: var(--theme-text); font-family: var(--font-text, inherit); font-size: var(--fs-xs); font-weight: 600; line-height: 1; letter-spacing: 0.02em; }
+.app-shell[data-theme] .app-panel-current-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .app-panel-current-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .app-panel-current-close { width: 24px; height: 24px; flex: none; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.app-shell[data-theme] .app-panel-current-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.app-shell[data-theme] .app-panel-current-close:hover { background: var(--hover); color: var(--theme-text); }
+
 .app-shell[data-theme] .app-panel-header > .app-panel-add { display: flex; align-items: center; align-self: center; padding: 0; }
 .app-shell[data-theme] .app-panel-header > .app-panel-icon-button { align-self: center; }
 .app-shell[data-theme] .app-panel-opening { display: flex; align-items: center; padding: 0 8px; color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
