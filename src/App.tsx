@@ -246,6 +246,7 @@ function App() {
       <div className="shell-body" ref={shellBodyRef}>
       <LeftActivityRail
         activeTool={activeTool}
+        workspaceTool={lastToolByGroupRef.current.workspace}
         gitTool={lastToolByGroupRef.current.git}
         onToolClick={handleToolClick}
         onOpenSettings={(section) => { setSettingsInitialSection(section ?? "appearance"); setSettingsOpen(true); }}
