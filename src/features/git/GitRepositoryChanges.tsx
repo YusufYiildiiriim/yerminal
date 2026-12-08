@@ -56,6 +56,8 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
   const [statusError, setStatusError] = useState<string | null>(null);
   /** The selected Changes | Outgoing | History section. It lives as long as this repository card is mounted, so it resets when the card remounts. */
   const [section, setSection] = useState<GitSection>("changes");
+  /** Key of the one row whose diff is open; only that row is highlighted. */
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const sectionPanelId = useId();
   // Reports whether this repository has pending work (changes or unpushed commits); the list header counts those. Unmount clears it.
   useEffect(() => {
@@ -207,8 +209,8 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
   useEffect(() => { void refresh(); }, [refresh, refreshNonce]);
   useEffect(() => { draftRef.current = ""; setDiscardTarget(null); }, [repoPath]);
 
-  const renderChangeRow = (change: FileChange, staged: boolean, depth = -1) => <div className="change-row" key={`${staged ? "staged" : "unstaged"}:${change.path}`}>
-    <button className="change-main-row" onClick={() => onOpenDiff(repoInfo.root, change, staged, `${repoInfo.branch} · ${stagedChanges.length} staged · ${unstagedChanges.length} changed`)} type="button" title={change.path} style={depth >= 0 ? { paddingLeft: 13 + depth * 12 } : undefined}>
+  const renderChangeRow = (change: FileChange, staged: boolean, depth = -1) => { const rowKey = `${staged ? "staged" : "unstaged"}:${change.path}`; return <div className={`change-row${selectedKey === rowKey ? " selected" : ""}`} key={rowKey}>
+    <button className="change-main-row" aria-current={selectedKey === rowKey ? "true" : undefined} onClick={() => { setSelectedKey(rowKey); onOpenDiff(repoInfo.root, change, staged, `${repoInfo.branch} · ${stagedChanges.length} staged · ${unstagedChanges.length} changed`); }} type="button" title={change.path} style={depth >= 0 ? { paddingLeft: 13 + depth * 12 } : undefined}>
       {/* Reference row: a file glyph, name and folder on the left, the status letter on the right. The group says which list it is. */}
       <svg className="change-file-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
       <span className="change-name">
@@ -223,7 +225,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
       </button>
       {!staged && <button className="change-action discard" aria-label={`Discard working tree changes to ${change.path}`} title="Discard working tree changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: change.path, paths: [change.path], single: true })} type="button"><span aria-hidden="true">↶</span></button>}
     </div>
-  </div>;
+  </div>; };
 
   const renderDirRow = (node: Extract<FlatTreeRow<FileChange>, { kind: "dir" }>["node"], staged: boolean, depth: number) => {
     const key = `${staged ? "s" : "u"}:${node.path}`;
