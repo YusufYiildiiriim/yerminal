@@ -44,7 +44,8 @@
 }
 .app-shell[data-theme] .wfm-add:hover { background: var(--theme-hover); color: var(--theme-text); }
 /* Stitch switcher (open state): heading, selector card, then the menu panel. */
-.app-shell[data-theme] .wfm-menu { display: flex; flex-direction: column; gap: 8px; width: auto; padding: 12px; background: var(--theme-surface); }
+/* One size whatever the workspace is called: 320 px wide and a fixed height, so a long name is cut short instead of growing the menu. */
+.app-shell[data-theme] .wfm-menu { display: flex; flex-direction: column; gap: 8px; width: 320px; height: min(640px, calc(100vh - 16px)); padding: 12px; background: var(--theme-surface); }
 .app-shell[data-theme] .wfm-menu .wfm-heading { padding: 0 4px; font: 500 var(--fs-sm)/16px var(--font-text); text-transform: uppercase; letter-spacing: .05em; }
 .app-shell[data-theme] .wfm-selector {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-accent); border-radius: 12px;
@@ -52,6 +53,7 @@
 }
 .app-shell[data-theme] .wfm-selector:hover { background: var(--hover); }
 .app-shell[data-theme] .wfm-selector-name, .app-shell[data-theme] .wfm-selector-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-shell[data-theme] .wfm-selector-side { flex: none; }
 .app-shell[data-theme] .wfm-selector svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .wfm-selector-name svg { color: var(--theme-accent); }
 .app-shell[data-theme] .wfm-selector-side svg { color: var(--text-muted); }
@@ -68,5 +70,6 @@
 /* Fixed-height lists: the menu keeps one size however many workspaces or folders there are; each list scrolls inside. */
 .app-shell[data-theme] .wfm-list { display: flex; flex-direction: column; gap: 2px; flex: none; overflow-y: auto; overscroll-behavior: contain; }
 .app-shell[data-theme] .wfm-workspace-list { height: 158px; }
-.app-shell[data-theme] .wfm-folder-list { height: 160px; }
+/* The folder list takes what the fixed menu height leaves, so the menu never grows with its content. */
+.app-shell[data-theme] .wfm-folder-list { flex: 1 1 160px; min-height: 48px; }
 .app-shell[data-theme] .wfm-folder-list .wfm-folder { flex: none; }
