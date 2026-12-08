@@ -107,7 +107,7 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   }, [mounted, props.path, props.enabledLanguages]);
 
   return <div className="monaco-code-editor-shell">
-    {error ? <div className="code-editor-message" role="alert">{error}<button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry editor</button></div> : !mounted && <div className="monaco-loading" role="status">Loading editor…</div>}
+    {error ? <div className="code-editor-message" role="alert">{error}<button type="button" className="code-editor-retry" onClick={() => setAttempt((value) => value + 1)}>Retry editor</button></div> : !mounted && <div className="monaco-loading" role="status">Loading editor…</div>}
     {languageError && <div className="monaco-language-error" role="status">Syntax support could not load. Editing as plain text.</div>}
     <div className="monaco-code-editor" ref={host} />
   </div>;
