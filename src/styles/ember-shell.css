@@ -200,3 +200,17 @@
 .app-shell[data-theme] .terminal-pane-frame .terminal-pane-title { flex: 0 1 auto; max-width: 60%; font-family: var(--font-mono-ui); font-weight: 700; }
 .app-shell[data-theme] .terminal-pane-frame .pane-dot { border: 0; background: var(--theme-muted); opacity: .6; }
 .app-shell[data-theme] .terminal-pane-frame .pane-dot.on { background: var(--theme-success); opacity: 1; }
+
+/* Primary tool switch (Git Changes / Git Graph / Terminals / Editor): a tab strip joined to the sidebar card with a clear divider. */
+.app-shell[data-theme] .tool-primary-switch,
+.app-shell[data-theme] .git-tool-switch .tool-primary-switch,
+.app-shell[data-theme] .workspace-top .tool-primary-switch {
+  gap: 2px; padding: 3px; border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-surface);
+}
+.app-shell[data-theme] .git-tool-switch { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--theme-border); }
+.app-shell[data-theme] .git-tool-switch .tool-primary-switch { margin: 0; }
+.app-shell[data-theme] .tool-primary-switch-item { position: relative; border-radius: 6px; color: var(--theme-muted); font-weight: 500; }
+.app-shell[data-theme] .tool-primary-switch-item:hover { background: var(--hover); color: var(--theme-text); }
+.app-shell[data-theme] .tool-primary-switch-item.selected,
+.app-shell[data-theme] .tool-primary-switch-item.selected:hover { background: var(--theme-raised); color: var(--theme-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--theme-accent); }
+.app-shell[data-theme] .tool-primary-switch-item:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
