@@ -1,7 +1,16 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { placementMenuOptions, type AppPlacement, type PlacementOptionId, type TerminalLayoutKind } from "./appPlacement";
 
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
+
+/** The shaded region of a preview tile: where the app lands for that placement (percent of the mini screen). */
+const PREVIEW_ZONE: Record<PlacementOptionId, CSSProperties> = {
+  panel: { top: 0, bottom: 0, right: 0, width: "22%" },
+  "split-right": { top: 0, bottom: 0, right: 0, width: "50%" },
+  "split-bottom": { left: 0, right: 0, bottom: 0, height: "50%" },
+  full: { top: 3, right: 3, bottom: 3, left: 3 },
+  free: { top: "10%", right: "9%", width: "40%", height: "50%" },
+};
 
 /** The menu item that matches a placement; a split on the left or top has none (it comes from a drag only). */
 export function currentOption(placement: AppPlacement): PlacementOptionId | null {
@@ -82,14 +91,17 @@ export function AppPlacementMenu({ layout, current, onSelect }: {
           {placementMenuOptions(layout).map((option) => (
             <button
               key={option.id}
-              className="app-panel-menu-item"
+              className="app-placement-option"
               type="button"
               role="menuitemradio"
               aria-checked={active === option.id}
               disabled={option.disabled}
               onClick={() => choose(option.id)}
             >
-              {option.label}
+              <span className="app-placement-preview">
+                <span className="app-placement-preview-zone" style={PREVIEW_ZONE[option.id]} aria-hidden="true" />
+                <span className="app-placement-preview-label">{option.label}</span>
+              </span>
             </button>
           ))}
         </div>

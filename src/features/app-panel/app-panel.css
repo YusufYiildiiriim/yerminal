@@ -67,6 +67,17 @@
 .app-shell[data-theme] .app-panel-menu-action:hover { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-menu-action:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
+/* Placement menu: each choice is a mini screen showing where the app lands, with the layout name inside it. */
+.app-shell[data-theme] .app-placement-menu { min-width: 0; padding: 8px; gap: 6px; }
+.app-shell[data-theme] .app-placement-option { display: block; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.app-shell[data-theme] .app-placement-option:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme] .app-placement-preview { position: relative; display: block; width: 128px; height: 72px; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-terminal); }
+.app-shell[data-theme] .app-placement-option:hover:not(:disabled) .app-placement-preview,
+.app-shell[data-theme] .app-placement-option[aria-checked="true"] .app-placement-preview { border-color: var(--theme-accent); }
+.app-shell[data-theme] .app-placement-preview-zone { position: absolute; border-radius: 3px; background: color-mix(in srgb, var(--theme-accent) 30%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--theme-accent) 55%, transparent); }
+.app-shell[data-theme] .app-placement-preview-label { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 4px; color: var(--theme-text); font-size: var(--fs-xs); font-weight: 500; line-height: 1.2; text-align: center; }
+.app-shell[data-theme] .app-placement-option:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+
 /* Name and remove confirmation sit in their own card above the content, never over the native window. */
 .app-shell[data-theme] .app-panel-name-form,
 .app-shell[data-theme] .app-panel-confirm { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font-size: var(--fs-sm); line-height: 1.4; }
