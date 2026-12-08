@@ -64,3 +64,9 @@
 .app-shell[data-theme] .wfm-action svg { width: 14px; height: 14px; }
 .app-shell[data-theme] .wfm-action:hover:not(:disabled) { color: var(--theme-text); }
 .app-shell[data-theme] .wfm-panel .wfm-separator { margin: 4px 0; }
+
+/* Fixed-height lists: the menu keeps one size however many workspaces or folders there are; each list scrolls inside. */
+.app-shell[data-theme] .wfm-list { display: flex; flex-direction: column; gap: 2px; flex: none; overflow-y: auto; overscroll-behavior: contain; }
+.app-shell[data-theme] .wfm-workspace-list { height: 158px; }
+.app-shell[data-theme] .wfm-folder-list { height: 160px; }
+.app-shell[data-theme] .wfm-folder-list .wfm-folder { flex: none; }

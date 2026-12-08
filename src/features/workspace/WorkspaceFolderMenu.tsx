@@ -114,10 +114,10 @@ export function WorkspaceFolderMenu({ workspaces, activeId, folders, activePath,
         <span className="wfm-selector-side"><span className="wfm-meta">{folderCount(folders.length)}</span><Icon d={CHEVRON_DOWN} /></span>
       </button>
       <div className="wfm-panel">
-        {workspaces.map((workspace) => <button key={workspace.id} className="wfm-item wfm-workspace" type="button" role="menuitem" aria-current={workspace.id === activeId ? "true" : undefined} onClick={choose(() => onActivateWorkspace(workspace.id))}>
+        <div className="wfm-list wfm-workspace-list">{workspaces.map((workspace) => <button key={workspace.id} className="wfm-item wfm-workspace" type="button" role="menuitem" aria-current={workspace.id === activeId ? "true" : undefined} onClick={choose(() => onActivateWorkspace(workspace.id))}>
           <span className="wfm-label">{workspace.name}</span>
           {workspace.id === activeId && <span className="wfm-check" aria-hidden="true"><Icon d={CHECK} /></span>}
-        </button>)}
+        </button>)}</div>
         <div className="wfm-separator" role="separator" />
         <button className="wfm-item wfm-action" type="button" role="menuitem" onClick={choose(onCreateWorkspace)}><Icon d={PLUS} /><span className="wfm-label">New workspace…</span></button>
         <button className="wfm-item wfm-action" type="button" role="menuitem" onClick={choose(onOpenFolder)}><Icon d={FOLDER_OPEN} /><span className="wfm-label">Open folder…</span></button>
@@ -126,7 +126,7 @@ export function WorkspaceFolderMenu({ workspaces, activeId, folders, activePath,
         <button className="wfm-item wfm-action" type="button" role="menuitem" disabled={workspaces.length <= 1} title={workspaces.length <= 1 ? "A workspace is always kept" : undefined} onClick={choose(onDeleteWorkspace)}><Icon d={CLOSE} /><span className="wfm-label">Close workspace</span></button>
       </div>
       <div className="wfm-heading wfm-folders-heading"><span>Folders</span><span className="wfm-meta">{folders.length}</span></div>
-      {folders.map((folder) => <div key={folder} className="wfm-folder" data-active={folder === activePath ? "true" : undefined}>
+      <div className="wfm-list wfm-folder-list">{folders.map((folder) => <div key={folder} className="wfm-folder" data-active={folder === activePath ? "true" : undefined}>
         <button className="wfm-item wfm-folder-select" type="button" role="menuitem" title={folder} onClick={choose(() => onActivateFolder(folder))}>
           <FolderGlyph />
           <span className="wfm-label">{folderName(folder)}</span>
@@ -138,7 +138,7 @@ export function WorkspaceFolderMenu({ workspaces, activeId, folders, activePath,
         <button className="wfm-icon" type="button" role="menuitem" aria-label={`Remove ${folderName(folder)} from this workspace`} title="Remove folder" onClick={choose(() => onRemoveFolder(folder))}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
-      </div>)}
+      </div>)}</div>
       <button className="wfm-add" type="button" role="menuitem" onClick={choose(onAddFolder)}>+ Add folder to workspace</button>
     </div>, menuPortalHost())}
   </>;
