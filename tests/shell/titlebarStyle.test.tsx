@@ -68,7 +68,7 @@ function titlebarSvgSelectors(): string[] {
 }
 
 const TITLEBAR = ".app-shell[data-theme] .titlebar";
-const BRAND_BADGE = ".app-shell[data-theme] .brand-badge";
+const BRAND_BADGE = ".app-shell[data-theme] .brand-logo";
 
 describe("title bar brand mark style", () => {
   it("no title bar svg rule matches the brand badge, so its own fill and geometry are kept", () => {
@@ -77,7 +77,7 @@ describe("title bar brand mark style", () => {
         <WindowTitleBar breadcrumb="Terminal · main" />
       </div>,
     );
-    const brand = container.querySelector(".brand-badge") as Element;
+    const brand = container.querySelector(".brand-logo") as Element;
     expect(brand).not.toBeNull();
     const matching = titlebarSvgSelectors().filter((selector) => {
       try {
@@ -108,8 +108,8 @@ describe("title bar height", () => {
     expect(ruleBody(TITLEBAR)).toContain("flex: 0 0 var(--titlebar-height)");
   });
 
-  it("sizes the y brand badge to 20 px so it fits the 40 px bar", () => {
-    expect(ruleBody(BRAND_BADGE)).toMatch(/width:\s*20px/);
-    expect(ruleBody(BRAND_BADGE)).toMatch(/height:\s*20px/);
+  it("sizes the brand mark to 22 px so it fits the 40 px bar", () => {
+    expect(ruleBody(BRAND_BADGE)).toMatch(/width:\s*22px/);
+    expect(ruleBody(BRAND_BADGE)).toMatch(/height:\s*22px/);
   });
 });

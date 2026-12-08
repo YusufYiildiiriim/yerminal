@@ -50,11 +50,7 @@
   background: var(--theme-chrome);
 }
 .app-shell[data-theme] .brand { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
-.app-shell[data-theme] .brand-badge {
-  width: 20px; height: 20px; display: flex; align-items: center; justify-content: center;
-  border-radius: 4px; background: var(--theme-accent); color: var(--theme-on-accent);
-  font: 600 var(--fs-lg)/20px var(--font-display);
-}
+.app-shell[data-theme] .brand-logo { width: 22px; height: 22px; flex: none; display: block; }
 .app-shell[data-theme] .brand-name { color: var(--theme-text); font: 600 var(--fs-lg)/20px var(--font-display); letter-spacing: -.025em; }
 .app-shell[data-theme] .titlebar-breadcrumb {
   flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px;

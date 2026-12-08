@@ -30,12 +30,12 @@ afterEach(() => {
 });
 
 describe("app top bar", () => {
-  it("shows the y badge and name in the title bar next to the location text", () => {
+  it("shows the brand mark and name in the title bar next to the location text", () => {
     localStorage.clear();
     render(<App />);
     const titlebar = document.querySelector(".titlebar") as HTMLElement;
     const brand = titlebar.querySelector(".brand") as HTMLElement;
-    expect(brand.querySelector(".brand-badge")).toHaveTextContent("y");
+    expect(brand.querySelector("svg.brand-logo")).not.toBeNull();
     expect(within(brand).getByText("yerminal")).toHaveClass("brand-name");
     expect(titlebar.querySelector(".titlebar-breadcrumb")).not.toBeNull();
     expect(within(titlebar).getByRole("button", { name: "Close window" })).toBeInTheDocument();

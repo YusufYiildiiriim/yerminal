@@ -44,11 +44,11 @@ function renderBar() {
 }
 
 describe("window title bar", () => {
-  it("shows the y badge, bold name and location text in one header row", () => {
+  it("shows the brand mark, bold name and location text in one header row", () => {
     const { header } = renderBar();
     const brand = header.querySelector(".brand") as HTMLElement;
     expect(brand).not.toBeNull();
-    expect(brand.querySelector(".brand-badge")).toHaveTextContent("y");
+    expect(brand.querySelector("svg.brand-logo")).not.toBeNull();
     expect(within(brand).getByText("yerminal")).toHaveClass("brand-name");
     expect(header.querySelector(".titlebar-breadcrumb")).toHaveTextContent("Terminal · main");
   });
