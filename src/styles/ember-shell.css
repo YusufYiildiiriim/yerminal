@@ -95,11 +95,7 @@
 .app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button) svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .tool-sidebar-icon { display: inline-flex; width: 20px; height: 20px; }
 .app-shell[data-theme] .right-rail-autohide { margin-top: auto; }
-/* Right rail follows the Stitch card: 16 px corners, 8 px padding and gap, 32 px buttons with a transparent 1 px border that the pressed state fills. */
-.app-shell[data-theme] .right-rail { border-radius: 16px; padding: 8px; gap: 8px; justify-content: flex-start; }
-.app-shell[data-theme] .right-rail .right-rail-button { width: 32px; height: 32px; flex: 0 0 32px; border: 1px solid transparent; }
-.app-shell[data-theme] .right-rail .right-rail-button svg { width: 16px; height: 16px; }
-.app-shell[data-theme] .right-rail .right-rail-button[aria-pressed="true"] { border-color: var(--theme-border); }
+.app-shell[data-theme] .right-rail { gap: 4px; justify-content: flex-start; }
 .app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button):focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
 /* Sidebar card (340 px by default): Terminals | Editor switch and search on top, the tool body, then the footer. */
@@ -207,11 +203,8 @@
 .app-shell[data-theme] .tool-primary-switch-item.selected:hover { background: var(--theme-raised); color: var(--theme-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--theme-accent); }
 .app-shell[data-theme] .tool-primary-switch-item:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
-/* Right rail without icons: text buttons and one small named square per open app. */
-.app-shell[data-theme] .right-rail { padding: 8px 6px; }
-.app-shell[data-theme] .right-rail .right-rail-button { width: 36px; height: 36px; flex: 0 0 36px; }
-.app-shell[data-theme] .right-rail .right-rail-text { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em; }
+/* Right rail: one small named square per open app, between the Apps button and the auto-hide toggle. */
 .app-shell[data-theme] .right-rail-apps { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-height: 0; overflow-y: auto; padding-top: 6px; border-top: 1px solid var(--theme-border); }
-.app-shell[data-theme] .right-rail .right-rail-app { padding: 2px; border-color: var(--theme-border); background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] .right-rail .right-rail-app { padding: 2px; border: 1px solid; border-color: var(--theme-border); background: var(--theme-hover); color: var(--theme-text); }
 .app-shell[data-theme] .right-rail .right-rail-app[aria-current="true"] { border-color: var(--theme-accent); color: var(--theme-accent); }
 .app-shell[data-theme] .right-rail-app-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-xs); line-height: 1.1; text-align: center; overflow-wrap: anywhere; }

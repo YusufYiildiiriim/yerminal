@@ -250,7 +250,6 @@ function App() {
         onOpenSettings={(section) => { setSettingsInitialSection(section ?? "appearance"); setSettingsOpen(true); }}
         autoHide={toolPanelAutoHide}
         onToggleAutoHide={() => setToolPanelAutoHide((enabled) => !enabled)}
-        appsOpen={appPanelVisible} onToggleApps={toggleAppPanel}
         onPointerDownCapture={(event) => { sidebarPressEventRef.current = event.nativeEvent; }} onBlurCapture={handleSidebarFocusLeave}
       />
       <PanelGroup direction="horizontal" className="workspace">
@@ -332,4 +331,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;

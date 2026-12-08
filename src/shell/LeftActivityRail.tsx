@@ -4,7 +4,7 @@ import type { SectionId } from "../features/settings/SettingsDialog";
 
 // Left activity rail: a card of its own beside the workspace Panel. The design reference draws two rails.
 // Two tool buttons: Workspace (Editor + Terminal) and Git (Changes + Graph); the switch inside the panel picks the view.
-// Every view: Workspace / Git / Apps on top, Settings and the sidebar toggle below.
+// Every view: Workspace / Git on top, Settings and the sidebar toggle below.
 const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, focusable: false as const };
 const toolIcon = (id: ToolId) => tools.find((tool) => tool.id === id)?.icon;
 const icons: Record<string, ReactNode> = {
@@ -13,7 +13,7 @@ const icons: Record<string, ReactNode> = {
   workspace: <svg {...iconProps}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M9 9v11" /></svg>,
 };
 
-export function LeftActivityRail({ activeTool, workspaceTool, gitTool, onToolClick, onOpenSettings, autoHide, onToggleAutoHide, appsOpen, onToggleApps, onPointerDownCapture, onBlurCapture }: {
+export function LeftActivityRail({ activeTool, workspaceTool, gitTool, onToolClick, onOpenSettings, autoHide, onToggleAutoHide, onPointerDownCapture, onBlurCapture }: {
   activeTool: ToolId;
   // The views the two rail buttons return to: the last tool in use in each group (Editor / Terminal, Git Changes / Graph).
   workspaceTool: ToolId;
@@ -22,9 +22,6 @@ export function LeftActivityRail({ activeTool, workspaceTool, gitTool, onToolCli
   onOpenSettings: (section?: SectionId) => void;
   autoHide: boolean;
   onToggleAutoHide: () => void;
-  // The Apps button opens and closes the app panel.
-  appsOpen: boolean;
-  onToggleApps: () => void;
   // The rail sits outside the Panel, so presses on it report to the sidebar press tracker here.
   onPointerDownCapture: (event: ReactPointerEvent<HTMLElement>) => void;
   onBlurCapture: (event: ReactFocusEvent<HTMLElement>) => void;
@@ -46,9 +43,6 @@ export function LeftActivityRail({ activeTool, workspaceTool, gitTool, onToolCli
     <div className="rail-group">
       {nav("workspace", "Workspace", icons.workspace, inWorkspace, workspaceTool)}
       {nav("git", "Git", toolIcon("changes"), inGit, gitTool)}
-      <button className="tool-sidebar-item" type="button" aria-label="Apps" aria-pressed={appsOpen} title="Apps" onClick={onToggleApps}>
-        <span className="tool-sidebar-icon" aria-hidden="true"><svg {...iconProps}><rect x="3" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" /></svg></span>
-      </button>
     </div>
     <div className="rail-group">
       {action("settings", "Settings", icons.settings, () => onOpenSettings(), true)}

@@ -59,8 +59,9 @@ describe("Sidebar and header layout redesign", () => {
 
     const rail = screen.getByRole("navigation", { name: "Workspace tools" });
     const railLabels = within(rail).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
-    expect(railLabels.slice(0, 3)).toEqual(["Workspace", "Git", "Apps"]);
-    // Terminals rail: a top group (Workspace, Git, Apps) and a bottom group (Settings, Auto-hide); no separator or version label.
+    expect(railLabels.slice(0, 2)).toEqual(["Workspace", "Git"]);
+    expect(within(rail).queryByRole("button", { name: "Apps" })).not.toBeInTheDocument();
+    // Terminals rail: a top group (Workspace, Git) and a bottom group (Settings, Auto-hide); no separator or version label.
     expect(rail.querySelectorAll(".rail-group")).toHaveLength(2);
     expect(rail.querySelector(".tool-sidebar-separator")).not.toBeInTheDocument();
     const switcher = screen.getByRole("tablist", { name: "Editor / Terminal" });
