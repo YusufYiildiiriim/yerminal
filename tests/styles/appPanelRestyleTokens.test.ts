@@ -96,6 +96,8 @@ describe("Apps panel restyle", () => {
     expect(label).toMatch(/color:\s*var\(--text-muted\)/);
     expect(label).toMatch(/font-size:\s*var\(--fs-xs\)/);
     expect(ruleBody(panelCss, ".app-shell[data-theme] .app-panel-menu")).toMatch(/min-width:\s*260px/);
+    // The menu floats over the hosted app: a see-through fill lets the app show through it.
+    expect(ruleBody(panelCss, ".app-shell[data-theme] .app-panel-menu")).toMatch(/background:\s*var\(--theme-raised\)/);
   });
 
   it("the Apps title uses the 15 px line of the reference", () => {
