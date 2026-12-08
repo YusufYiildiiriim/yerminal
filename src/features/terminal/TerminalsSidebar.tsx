@@ -34,34 +34,38 @@ export function TerminalsSidebar(props: Props) {
   const [renamingTerminalId, setRenamingTerminalId] = useState<string | null>(null);
   const [terminalMenu, setTerminalMenu] = useState<PointerMenuTarget | null>(null);
   const closeTerminalMenu = useCallback(() => setTerminalMenu(null), []);
-  const [renamingGroup, setRenamingGroup] = useState(false);
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
   const [groupDraft, setGroupDraft] = useState("");
   const groupInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!renamingGroup) return;
+    if (!renamingGroupId) return;
     groupInputRef.current?.focus();
     groupInputRef.current?.select();
-  }, [renamingGroup]);
+  }, [renamingGroupId]);
 
   const group = terminalGroups.find((item) => item.id === activeTerminalGroupId) ?? terminalGroups[0];
   const totalTerminals = terminalGroups.reduce((sum, item) => sum + item.terminalIds.length, 0);
   const terminalsOf = (item: TerminalGroup) => item.terminalIds.map((id) => terminals.find((terminal) => terminal.id === id)).filter((terminal): terminal is TerminalSession => Boolean(terminal));
 
-  const saveGroupName = () => {
+  const saveGroupName = (item: TerminalGroup) => {
     const name = groupDraft.trim();
-    if (group && name) props.onRenameTerminalGroup(activeWorkspaceId, group.id, name);
-    setRenamingGroup(false);
+    if (name) props.onRenameTerminalGroup(activeWorkspaceId, item.id, name);
+    setRenamingGroupId(null);
   };
 
-  const groupMenuItems: ActionMenuItem[] = terminalGroups.map((item) => ({ label: item.name, title: item.id === group?.id ? "Current group" : undefined, onSelect: () => props.onSelectTerminalGroup(item.id) }));
-  groupMenuItems.push({ label: "New group", onSelect: props.onCreateTerminalGroup });
-  if (group) {
-    groupMenuItems.push({ label: "Rename group", onSelect: () => { setGroupDraft(group.name); setRenamingGroup(true); } });
+  // Every group row carries its own "..." menu; pressing the row itself only selects the group.
+  const groupMenuItems = (item: TerminalGroup, active: boolean): ActionMenuItem[] => {
+    const items: ActionMenuItem[] = [
+      { label: "Add terminal", onSelect: () => (active || !props.onAddTerminalToGroup ? props.onAddTerminal() : props.onAddTerminalToGroup(item.id)) },
+      { label: "Rename group", onSelect: () => { setGroupDraft(item.name); setRenamingGroupId(item.id); } },
+    ];
     if (terminalGroups.length > 1) {
-      groupMenuItems.push({ label: "Close group", onSelect: () => props.onCloseTerminalGroup(group.id) });
-      groupMenuItems.push({ label: "Delete group and close its terminals", onSelect: () => props.onDeleteTerminalGroup(group.id) });
+      items.push({ label: "Close group", onSelect: () => props.onCloseTerminalGroup(item.id) });
+      items.push({ label: "Close group and terminals", onSelect: () => props.onDeleteTerminalGroup(item.id) });
     }
-  }
+    items.push({ label: "New group", onSelect: props.onCreateTerminalGroup });
+    return items;
+  };
 
   // First run (Stitch): no folder and no terminal yet, so the sidebar only offers to open a folder.
   if (props.folders.length === 0 && terminals.length === 0 && terminalGroups.length <= 1 && props.workspaces.length <= 1) return <div className="ts-body">
@@ -106,26 +110,20 @@ export function TerminalsSidebar(props: Props) {
       {terminalGroups.map((item) => {
         const active = item.id === group?.id;
         const members = terminalsOf(item);
-        const addLabel = active ? "Add terminal" : `Add terminal to ${item.name}`;
         return <section className="ts-group" key={item.id} aria-label={`Terminal group ${item.name}`} data-active={active ? "true" : undefined}>
           <div className="ts-group-row">
-            {active && renamingGroup
-              ? <form className="ts-selector ts-selector-editing" aria-label={`Rename terminal group ${item.name}`} onSubmit={(event) => { event.preventDefault(); saveGroupName(); }}>
-                <input ref={groupInputRef} aria-label={`New name for terminal group ${item.name}`} autoComplete="off" maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.currentTarget.value)} onBlur={saveGroupName} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setRenamingGroup(false); } }} />
+            {renamingGroupId === item.id
+              ? <form className="ts-selector ts-selector-editing" aria-label={`Rename terminal group ${item.name}`} onSubmit={(event) => { event.preventDefault(); saveGroupName(item); }}>
+                <input ref={groupInputRef} aria-label={`New name for terminal group ${item.name}`} autoComplete="off" maxLength={60} value={groupDraft} onChange={(event) => setGroupDraft(event.currentTarget.value)} onBlur={() => saveGroupName(item)} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setRenamingGroupId(null); } }} />
               </form>
-              : active
-                ? <ActionMenu label="Choose terminal group" title="Choose terminal group" className="ts-selector" items={groupMenuItems}>
-                  <span className="ts-selector-dot" aria-hidden="true" />
-                  <span className="ts-selector-name">{item.name}</span>
-                  <span className="ts-selector-count">{members.length}</span>
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
-                </ActionMenu>
-                : <button className="ts-selector" type="button" aria-label={`Switch to group ${item.name}`} title={item.name} onClick={() => props.onSelectTerminalGroup(item.id)}>
-                  <span className="ts-selector-dot" aria-hidden="true" />
-                  <span className="ts-selector-name">{item.name}</span>
-                  <span className="ts-selector-count">{members.length}</span>
-                </button>}
-            <button className="ts-group-add" type="button" aria-label={addLabel} title={addLabel} onClick={() => (active || !props.onAddTerminalToGroup ? props.onAddTerminal() : props.onAddTerminalToGroup(item.id))}>+</button>
+              : <button className="ts-selector" type="button" aria-label={`Switch to group ${item.name}`} aria-pressed={active} title={item.name} onClick={() => props.onSelectTerminalGroup(item.id)}>
+                <svg className="ts-selector-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 3 7.5 12 12l9-4.5z" /><path d="m3 12 9 4.5 9-4.5" /><path d="m3 16.5 9 4.5 9-4.5" /></svg>
+                <span className="ts-selector-name">{item.name}</span>
+                <span className="ts-selector-count">{members.length}</span>
+              </button>}
+            <ActionMenu label={`${item.name} group actions`} title="Group actions" className="ts-group-more" items={groupMenuItems(item, active)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+            </ActionMenu>
           </div>
           <div className="ts-cards">{members.map((terminal) => renderCard(item, terminal))}</div>
         </section>;

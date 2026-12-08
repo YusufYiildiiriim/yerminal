@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { addTerminalFromSidebar } from "../support/terminalGroupMenu";
 import { WorkspacePanel } from "../../src/features/workspace/WorkspacePanel";
 import type { TerminalSession } from "../../src/features/terminal/terminalTypes";
 
@@ -34,8 +35,11 @@ describe("terminal row status and add button (#111)", () => {
     expect(within(dead).getByText(/exited/)).toBeInTheDocument();
   });
 
-  it("puts one Add terminal button at the bottom of the sidebar", () => {
-    render(panel());
-    expect(screen.getAllByRole("button", { name: "Add terminal" })).toHaveLength(1);
+  it("adds a terminal from the group's ... menu", () => {
+    const onAddTerminal = vi.fn();
+    render(panel(onAddTerminal));
+    expect(screen.queryByRole("button", { name: "Add terminal" })).toBeNull();
+    addTerminalFromSidebar();
+    expect(onAddTerminal).toHaveBeenCalledTimes(1);
   });
 });

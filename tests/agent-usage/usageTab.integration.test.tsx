@@ -76,7 +76,7 @@ afterEach(() => {
 describe("title bar agent usage", () => {
   it("shows no usage control while the setting is off and reads no logs", async () => {
     render(<App />);
-    await screen.findByRole("button", { name: "Choose terminal group" });
+    await screen.findByRole("button", { name: / group actions$/ });
     expect(screen.queryByRole("button", { name: /Agent usage/ })).toBeNull();
     expect(usageCalls()).toHaveLength(0);
   });

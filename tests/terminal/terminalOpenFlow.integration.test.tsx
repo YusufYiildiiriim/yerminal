@@ -26,6 +26,7 @@ vi.mock("../../src/features/terminal/TerminalPane", async () => {
 });
 
 import App from "../../src/App";
+import { activeGroupAction, addTerminalFromSidebar, switchToGroup } from "../support/terminalGroupMenu";
 
 const root = "C:\\repo";
 const apiFolder = "C:\\repo\\api";
@@ -288,7 +289,7 @@ describe("group row add button (#44)", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
 
-    await user.click(screen.getByRole("button", { name: "Add terminal" }));
+    addTerminalFromSidebar();
     const dialog = await screen.findByRole("dialog", { name: "New terminal" });
     expect(within(dialog).queryByRole("group", { name: "Group" })).toBeNull();
     await user.click(within(dialog).getByRole("radio", { name: apiFolder }));
@@ -304,9 +305,8 @@ describe("group row add button (#44)", () => {
     render(<App />);
     await waitFor(() => expect(createdDirectories()).toEqual([root]));
 
-    await user.click(screen.getByRole("button", { name: "Choose terminal group" }));
-    await user.click(screen.getByRole("menuitem", { name: "Logs" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal" }));
+    switchToGroup("Logs");
+    addTerminalFromSidebar();
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(createdDirectories()).toEqual([root, root]));
     await waitFor(() => expect(savedGroupIds()).toContain("g-two"));

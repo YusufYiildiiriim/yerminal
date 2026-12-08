@@ -2,6 +2,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../src/App";
+import { activeGroupAction, addTerminalFromSidebar, switchToGroup } from "../support/terminalGroupMenu";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(async (_command: string, _args?: Record<string, unknown>) => undefined),
@@ -86,7 +87,7 @@ async function answerCloseWarning(choice: "Keep" | "Close terminal") {
 }
 
 async function addSecondTerminal() {
-  fireEvent.click(screen.getByRole("button", { name: "Add terminal" }));
+  addTerminalFromSidebar();
   await waitFor(() => expect(terminalIds()).toHaveLength(2));
   return terminalIds();
 }

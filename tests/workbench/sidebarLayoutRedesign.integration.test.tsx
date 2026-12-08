@@ -100,11 +100,11 @@ describe("Sidebar and header layout redesign", () => {
     expect(within(panel).queryByRole("region", { name: "Explorer" })).not.toBeInTheDocument();
     expect(within(panel).getByText("Group")).toBeInTheDocument();
     expect(within(panel).getByText(/^[0-9]+ groups? · [0-9]+ terminals?$/)).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Choose terminal group" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: /^Switch to group / })).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "Resource usage" })).not.toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: /^Workspace / })).not.toBeInTheDocument();
     expect(within(document.querySelector(".titlebar") as HTMLElement).getByRole("button", { name: /^Workspace / })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Add terminal" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: / group actions$/ })).toBeInTheDocument();
     const layout = within(panel).getByRole("group", { name: "Terminal layout mode" });
     expect(within(layout).getByRole("button", { name: "Split" })).toBeInTheDocument();
     expect(within(layout).getByRole("button", { name: "Free" })).toBeInTheDocument();

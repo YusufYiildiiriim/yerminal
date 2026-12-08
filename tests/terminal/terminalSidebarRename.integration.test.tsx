@@ -24,6 +24,7 @@ vi.mock("../../src/features/terminal/TerminalPane", async () => {
 });
 
 import App from "../../src/App";
+import { activeGroupAction, addTerminalFromSidebar, switchToGroup } from "../support/terminalGroupMenu";
 
 afterEach(() => {
   cleanup();
@@ -53,7 +54,7 @@ async function renderWithTwoTerminals() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByTestId("mock-terminal");
-  await user.click(screen.getByRole("button", { name: "Add terminal" }));
+  addTerminalFromSidebar();
   await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
   return user;
 }

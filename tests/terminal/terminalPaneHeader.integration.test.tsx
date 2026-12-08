@@ -23,6 +23,7 @@ vi.mock("../../src/features/terminal/TerminalPane", async () => {
 });
 
 import App from "../../src/App";
+import { activeGroupAction, addTerminalFromSidebar, switchToGroup } from "../support/terminalGroupMenu";
 import { invoke } from "@tauri-apps/api/core";
 
 afterEach(() => {
@@ -34,7 +35,7 @@ async function renderWithTwoTerminals() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByTestId("mock-terminal");
-  await user.click(screen.getByRole("button", { name: "Add terminal" }));
+  addTerminalFromSidebar();
   await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
   return user;
 }
@@ -116,12 +117,10 @@ describe("terminal pane header", () => {
 
   it("moves a pane to another group from the Move to group submenu", async () => {
     const user = await renderWithTwoTerminals();
-    await user.click(screen.getByRole("button", { name: "Choose terminal group" }));
-    await user.click(screen.getByRole("menuitem", { name: "New group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal" }));
+    activeGroupAction("New group");
+    addTerminalFromSidebar();
     await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
-    await user.click(screen.getByRole("button", { name: "Choose terminal group" }));
-    await user.click(screen.getByRole("menuitem", { name: "Terminal 1" }));
+    switchToGroup("Terminal 1");
 
     openPaneMenu("Terminal 2");
     const menu = screen.getByRole("menu", { name: "Terminal 2 actions" });

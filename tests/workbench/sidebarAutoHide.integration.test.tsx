@@ -231,7 +231,7 @@ describe("collapsed sidebar focus order (issue #108)", () => {
     await user.click(screen.getByRole("button", { name: /automatically hide workspace panel/i }));
     expect(isCollapsed()).toBe(true);
     expect(sidebarContent().hasAttribute("inert")).toBe(true);
-    expect(sidebarContent().querySelector(".ts-group-add")).not.toBeNull();
+    expect(sidebarContent().querySelector(".ts-group-more")).not.toBeNull();
 
     await user.click(screen.getByRole("button", { name: /disable automatic hiding/i }));
     expect(isCollapsed()).toBe(false);
