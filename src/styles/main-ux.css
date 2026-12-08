@@ -98,6 +98,4 @@
 }
 .app-shell[data-theme] .editor-file-tab-close:hover { background: var(--hover); color: var(--theme-text); }
 
-/* Usage strip sits flush under the panes. */
-.app-shell[data-theme] .terminal-workspace-view.has-terminal-usage { gap: 0; padding-bottom: 0; }
 

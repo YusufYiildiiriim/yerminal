@@ -90,12 +90,4 @@ describe("title bar agent usage", () => {
     expect(screen.queryByRole("region", { name: "Codex CLI usage" })).not.toBeInTheDocument();
   });
 
-  it("keeps the resources strip independent of the usage popover", async () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ agentUsageEnabled: true }));
-    const user = userEvent.setup(); render(<App />);
-    await user.click(screen.getByRole("button", { name: "Resource usage" }));
-    expect(document.getElementById("terminal-resource-panel")).toBeInTheDocument();
-    expect(screen.queryByRole("separator", { name: "Resize agent usage" })).toBeNull();
-    expect(document.querySelector(".sidebar-agent-usage")).toBeNull();
-  });
 });

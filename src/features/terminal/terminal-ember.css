@@ -12,12 +12,6 @@
 .app-shell[data-theme] .pane-dot.on { background: var(--theme-success); }
 .app-shell[data-theme] .terminal-pane-body { background: var(--theme-terminal, var(--theme-background)); }
 
-/* Usage strip: thin CPU meters, accent on the focused terminal, total line */
-.app-shell[data-theme] .terminal-resource-meter { height: 3px; border-radius: 2px; background: var(--theme-selected, color-mix(in srgb, var(--theme-surface) 70%, var(--theme-text) 14%)); overflow: hidden; }
-.app-shell[data-theme] .terminal-resource-meter > span { display: block; height: 100%; background: var(--theme-muted); }
-.app-shell[data-theme] .terminal-resource-meter > span[data-level="hot"] { background: var(--text-amber, var(--theme-accent)); }
-.app-shell[data-theme] .terminal-resource-panel .terminal-resource-card.active { border-color: var(--theme-accent); }
-.app-shell[data-theme] .terminal-resource-total { flex: none; padding: 4px 8px; border-top: 1px solid var(--theme-border); font-family: var(--font-mono-ui); font-size: var(--fs-xs); color: var(--text-muted); text-align: right; }
 
 /* New terminal dialog */
 .app-shell[data-theme] .terminal-open-dialog { border-radius: 12px; background: var(--theme-surface); }
@@ -28,3 +22,5 @@
 
 /* Close warnings: the shared dialog radius */
 .app-shell[data-theme] .terminal-confirm { border-radius: 12px; }
+.app-shell[data-theme] .pane-focus-badge { flex: none; padding: 1px 6px; border: 1px solid var(--theme-accent); border-radius: 4px; color: var(--theme-accent); font-size: var(--fs-xs); }
+.app-shell[data-theme] .pane-box[data-focused="true"] { box-shadow: inset 0 0 0 1px var(--theme-accent); }

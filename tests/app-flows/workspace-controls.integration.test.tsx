@@ -108,3 +108,17 @@ describe("Workspace deletion with unsaved editor tabs", () => {
     expect(writeCalls()).toHaveLength(0);
   });
 });
+
+describe("Editor and Terminal rail switching", () => {
+  it("swaps only the side panel and leaves the main area on the terminal", async () => {
+    const user = userEvent.setup();
+    seedWorkspace();
+    const { container } = render(<App />);
+    const terminalArea = () => container.querySelector(".workspace-view-terminal") as HTMLElement;
+    expect(terminalArea()).not.toHaveAttribute("hidden");
+    await user.click(screen.getByRole("tab", { name: "Editor" }));
+    expect(terminalArea()).not.toHaveAttribute("hidden");
+    await user.click(screen.getByRole("tab", { name: "Terminals" }));
+    expect(terminalArea()).not.toHaveAttribute("hidden");
+  });
+});

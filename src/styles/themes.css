@@ -247,12 +247,6 @@
   color: var(--theme-accent);
   font-weight: 650;
 }
-.app-shell[data-theme] .terminal-resource-strip { border: 0; background: var(--theme-surface); }
-.app-shell[data-theme] .terminal-resource-strip-header { height: 36px; flex-basis: 36px; padding-inline: 12px; border-color: var(--theme-border); font-size: var(--fs-xs); }
-.app-shell[data-theme] .terminal-resource-strip-header > strong { font-size: var(--fs-xs); }
-.app-shell[data-theme] .terminal-resource-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 10px; }
-.app-shell[data-theme] .terminal-resource-card { min-width: 0; background: var(--theme-raised); border-color: var(--theme-border); border-radius: 5px; box-shadow: none; }
-.app-shell[data-theme] .terminal-resource-card.active { border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border)); box-shadow: inset 0 1px color-mix(in srgb, var(--theme-accent) 15%, transparent); }
 .app-shell[data-theme] .terminal-resource-terminal-icon,
 .app-shell[data-theme] .terminal-resource-bar span.memory { color: var(--theme-accent); background: var(--theme-accent); }
 .app-shell[data-theme] :is(.terminal-usage-toggle, .statusbar) { display: none; }

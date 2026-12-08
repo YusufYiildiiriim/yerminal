@@ -73,12 +73,3 @@ describe("icon button colour contrast", () => {
   }
 });
 
-describe("terminals sidebar activity button: label and tooltip", () => {
-  it("gives the resource usage button an aria-label and a title", () => {
-    const source = readFileSync(join(srcDir, "features", "terminal", "TerminalsSidebar.tsx"), "utf8");
-    const start = source.indexOf('<button className={`ts-usage');
-    const button = source.slice(start, source.indexOf("</button>", start));
-    expect(button).toMatch(/aria-label=["{]/);
-    expect(button).toMatch(/title=["{]/);
-  });
-});

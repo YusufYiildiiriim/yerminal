@@ -181,7 +181,7 @@ export function TerminalWorkspaceLayout({ layout, focusedTerminalId, terminals, 
           onPointerUp={(event) => floatingLayout.endResize(terminal.id, event)}
           onPointerCancel={(event) => floatingLayout.cancelResize(terminal.id, event)}
         />)}
-        <div className="pane-box">
+        <div className="pane-box" data-focused={focusedTerminalId === terminal.id ? "true" : undefined}>
         {hasPaneHeader && <header
           className={`terminal-pane-header ${isSingleTerminal ? "single-terminal-pane-header" : ""}`}
           onPointerDown={(event) => {
@@ -233,6 +233,7 @@ export function TerminalWorkspaceLayout({ layout, focusedTerminalId, terminals, 
             : <span className="terminal-pane-title" title={terminal.name} onDoubleClick={() => onBeginRename(terminal)}>{terminal.name}</span>}
           {terminal.workingDirectory && <span className="pane-cwd" title={terminal.workingDirectory}>{terminal.workingDirectory}</span>}
           <span className="pane-spacer" />
+          {focusedTerminalId === terminal.id && <span className="pane-focus-badge" title="Only this terminal is shown. Press Esc to show all.">Focused</span>}
           {focusedTerminalId === terminal.id && <button className="pane-icon-button pane-show-all" type="button" aria-label="Show all terminals" title="Show all terminals" onClick={onShowAll}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></svg></button>}
           <button className="pane-icon-button pane-close" type="button" aria-label={"Close " + terminal.name} title="Close terminal" onClick={() => onClose(terminal.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
         </header>}
