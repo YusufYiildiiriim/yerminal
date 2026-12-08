@@ -5,7 +5,8 @@ export interface RailApp { id: string; name: string; icon?: string | null }
 
 // Right activity rail, drawn like the left one (48 px card, 36 px icon buttons): the Apps button on top, the open apps
 // under it as small squares, and the auto-hide toggle at the bottom. Clicking an app brings it up in the app panel;
-// right-clicking it opens a picker for the mark its square shows (initials or one of the icons).
+// right-clicking it opens a picker for the app's icon, which shows above the app in the panel header. The squares
+// themselves keep the initials, so the icon is not drawn twice (above and beside the app).
 const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, focusable: false as const };
 
 function IconGlyph({ paths }: { paths: readonly string[] }) {
@@ -62,18 +63,17 @@ export function RightActivityRail({ appsOpen, onToggleApps, autoHide, onToggleAu
       <svg {...iconProps} aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" /></svg>
     </button>
     {apps.length > 0 && <div className="right-rail-apps" role="list" aria-label="Open apps">
-      {apps.map((app) => {
-        const icon = appIconById(app.icon);
-        return <button key={app.id} role="listitem" className="right-rail-button right-rail-app" type="button" aria-label={app.name} title={onSetAppIcon ? `${app.name} (right-click to change its icon)` : app.name} aria-current={app.id === activeApp ? "true" : undefined}
+      {apps.map((app) => (
+        <button key={app.id} role="listitem" className="right-rail-button right-rail-app" type="button" aria-label={app.name} title={onSetAppIcon ? `${app.name} (right-click to change its icon)` : app.name} aria-current={app.id === activeApp ? "true" : undefined}
           onClick={() => onSelectApp?.(app.id)}
           onContextMenu={onSetAppIcon ? (event) => {
             event.preventDefault();
             const rect = event.currentTarget.getBoundingClientRect();
             setPicker({ id: app.id, top: rect.top, right: window.innerWidth - rect.left + 6 });
           } : undefined}>
-          {icon ? <IconGlyph paths={icon.paths} /> : <span className="right-rail-app-initials">{railInitialsOf(app.name)}</span>}
-        </button>;
-      })}
+          <span className="right-rail-app-initials">{railInitialsOf(app.name)}</span>
+        </button>
+      ))}
     </div>}
     {picker && pickerApp && onSetAppIcon && <AppIconPicker app={pickerApp} anchor={picker} onClose={closePicker} onPick={(iconId) => { onSetAppIcon(pickerApp.id, iconId); setPicker(null); }} />}
     {/* The left rail's panel icon, mirrored: the divider sits on the right, next to the app panel. */}

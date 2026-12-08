@@ -44,13 +44,12 @@ describe("RightActivityRail", () => {
     expect(onSelectApp).toHaveBeenCalledWith("yt");
   });
 
-  it("draws the chosen icon instead of the initials", () => {
+  it("keeps the initials on the squares even when an icon is chosen; the icon shows in the app panel header instead", () => {
     render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube Music", icon: "music" }, { id: "gh", name: "GitHub Desktop", icon: "missing" }]} />);
-    const [withIcon, unknownIcon] = within(screen.getByRole("list", { name: "Open apps" })).getAllByRole("listitem");
-    expect(withIcon.querySelector("svg")).not.toBeNull();
-    expect(withIcon.textContent).toBe("");
-    expect(unknownIcon.querySelector("svg")).toBeNull();
-    expect(unknownIcon.textContent).toBe("GD");
+    const [music, desktop] = within(screen.getByRole("list", { name: "Open apps" })).getAllByRole("listitem");
+    expect(music.querySelector("svg")).toBeNull();
+    expect(music.textContent).toBe("YM");
+    expect(desktop.textContent).toBe("GD");
   });
 
   it("opens an icon picker on right-click and reports the picked mark", () => {

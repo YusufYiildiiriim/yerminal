@@ -1,6 +1,7 @@
 /**
- * Marks for the right rail's app squares. A square shows the app's initials until the user picks
- * one of these icons for it; the choice is kept per app id in local storage.
+ * Marks for the apps. The app panel header shows the picked icon above the app (the initials when
+ * none is picked); the right rail squares always show the initials, so the mark is not drawn twice.
+ * The choice is kept per app id in local storage.
  */
 export interface AppIcon {
   id: string;

@@ -65,7 +65,7 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   onAppsChange?: (apps: { id: string; name: string }[], active: string | null) => void;
   /** A rail click asking to show an app; `seq` makes repeated clicks on one app count. */
   activateRequest?: { id: string; seq: number } | null;
-  /** Icon chosen per app id on the right rail; the header shows the same mark (initials without one). */
+  /** Icon chosen per app id (right-click its square on the right rail); the header shows it above the app (initials without one). */
   appIcons?: Record<string, string>;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
