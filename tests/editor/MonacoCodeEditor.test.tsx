@@ -91,6 +91,27 @@ describe("Monaco editor lifecycle", () => {
     view.rerender(<MonacoCodeEditor {...base} minimap={false} />);
     expect(runtime.instance.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ minimap: { enabled: false } }));
   });
+  it("zooms the font with Ctrl+wheel and Ctrl+=/-, resets with Ctrl+0, and stays within limits", async () => {
+    const view = render(<MonacoCodeEditor {...base} />);
+    await waitFor(() => expect(runtime.instance.addCommand).toHaveBeenCalled());
+    const host = view.container.querySelector(".monaco-code-editor")!;
+    const size = () => runtime.instance.updateOptions.mock.calls.at(-1)![0].fontSize;
+    act(() => { host.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true })); });
+    expect(size()).toBe(14);
+    act(() => { host.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, bubbles: true, cancelable: true })); });
+    expect(size()).toBe(15);
+    act(() => { host.dispatchEvent(new KeyboardEvent("keydown", { key: "-", ctrlKey: true, bubbles: true, cancelable: true })); });
+    act(() => { host.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: 100, bubbles: true, cancelable: true })); });
+    expect(size()).toBe(13);
+    const plain = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+    act(() => { host.dispatchEvent(plain); });
+    expect(plain.defaultPrevented).toBe(false);
+    expect(size()).toBe(13);
+    for (let i = 0; i < 60; i++) act(() => { host.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, bubbles: true, cancelable: true })); });
+    expect(size()).toBe(40);
+    act(() => { host.dispatchEvent(new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true, cancelable: true })); });
+    expect(size()).toBe(13);
+  });
   it("shows an actionable error when the editor fails to load", async () => {
     runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
     render(<MonacoCodeEditor {...base} />);

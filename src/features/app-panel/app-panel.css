@@ -18,7 +18,7 @@
 
 .app-shell[data-theme] .app-panel-icon-button {
   width: 28px; height: 28px; flex: none; padding: 0; display: grid; place-items: center;
-  border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color .15s ease, color .15s ease;
+  border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised, var(--theme-surface)); color: var(--theme-text); cursor: pointer; transition: background-color .15s ease, color .15s ease;
 }
 .app-shell[data-theme] .app-panel-icon-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .app-panel-icon-button:hover,
@@ -37,11 +37,11 @@
 .app-shell[data-theme] .app-panel-tabs::-webkit-scrollbar { display: block; height: 3px; }
 .app-shell[data-theme] .app-panel-tabs::-webkit-scrollbar-thumb { background: var(--theme-border); border-radius: 2px; }
 .app-shell[data-theme] .app-panel-tabs::-webkit-scrollbar-track { background: transparent; }
-.app-shell[data-theme] .app-panel-tab { display: flex; flex: 0 0 auto; align-items: center; max-width: 200px; height: 28px; border: 1px solid transparent; border-radius: 8px; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; transition: color .15s ease, background-color .15s ease; }
-.app-shell[data-theme] .app-panel-tab[data-active="true"] { background: color-mix(in srgb, var(--theme-accent) 16%, transparent); border-color: var(--theme-border); color: var(--theme-text); }
+.app-shell[data-theme] .app-panel-tab { display: flex; flex: 0 0 auto; align-items: center; max-width: 200px; height: 28px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised, var(--theme-surface)); color: var(--theme-text); font-size: var(--fs-sm); line-height: 1.4; transition: color .15s ease, background-color .15s ease; }
+.app-shell[data-theme] .app-panel-tab[data-active="true"] { background: color-mix(in srgb, var(--theme-accent) 28%, var(--theme-surface)); border-color: var(--theme-accent); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-tab:hover:not([data-active="true"]) { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-tab-select { align-self: stretch; min-width: 0; padding: 0 4px 0 10px; overflow: hidden; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: inherit; line-height: inherit; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell[data-theme] .app-panel-tab-close { width: 24px; height: 24px; flex: 0 0 24px; margin-right: 1px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.app-shell[data-theme] .app-panel-tab-close { width: 24px; height: 24px; flex: 0 0 24px; margin-right: 1px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); cursor: pointer; }
 .app-shell[data-theme] .app-panel-tab-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .app-shell[data-theme] .app-panel-tab-close:hover { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-header > .app-panel-add { display: flex; align-items: center; align-self: center; padding: 0; }

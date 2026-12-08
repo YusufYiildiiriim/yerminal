@@ -17,6 +17,14 @@ export type MonacoCodeEditorProps = {
 };
 type MountedEditor = { runtime: MonacoRuntime; model: editor.ITextModel; editor: editor.IStandaloneCodeEditor };
 let nextModelId = 0;
+/** Temporary zoom limits (px) for Ctrl+wheel and Ctrl+=/-; the saved font size setting is never changed. */
+export const ZOOM_MIN_FONT_SIZE = 8;
+export const ZOOM_MAX_FONT_SIZE = 40;
+/** Next zoom offset (px added to the saved font size). A null step resets to the saved size. */
+export function nextEditorZoomOffset(baseSize: number, offset: number, step: number | null): number {
+  if (step === null) return 0;
+  return Math.min(ZOOM_MAX_FONT_SIZE, Math.max(ZOOM_MIN_FONT_SIZE, baseSize + offset + step)) - baseSize;
+}
 
 export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -25,6 +33,30 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [languageError, setLanguageError] = useState(false);
+  /** Temporary zoom offset for this editor, kept until the tab's editor is recreated. */
+  const [zoom, setZoom] = useState(0);
+  const zoomStep = (step: number | null) => setZoom((offset) => nextEditorZoomOffset(latest.current.fontSize, offset, step));
+  const zoomRef = useRef(zoomStep); zoomRef.current = zoomStep;
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey || event.deltaY === 0) return;
+      event.preventDefault(); event.stopPropagation();
+      zoomRef.current(event.deltaY < 0 ? 1 : -1);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.metaKey) return;
+      const step = event.key === "=" || event.key === "+" ? 1 : event.key === "-" || event.key === "_" ? -1 : event.key === "0" ? null : undefined;
+      if (step === undefined) return;
+      event.preventDefault(); event.stopPropagation();
+      zoomRef.current(step);
+    };
+    element.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    element.addEventListener("keydown", onKeyDown, true);
+    return () => { element.removeEventListener("wheel", onWheel, true); element.removeEventListener("keydown", onKeyDown, true); };
+  }, []);
 
   useEffect(() => {
     let closed = false;
@@ -62,9 +94,9 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
 
   useEffect(() => {
     if (!mounted) return;
-    mounted.editor.updateOptions({ fontFamily: props.fontFamily, fontSize: props.fontSize, readOnly: props.readOnly, minimap: { enabled: props.minimap !== false }, ariaLabel: (props.readOnly ? "Contents of " : "Edit ") + props.name });
+    mounted.editor.updateOptions({ fontFamily: props.fontFamily, fontSize: Math.min(ZOOM_MAX_FONT_SIZE, Math.max(ZOOM_MIN_FONT_SIZE, props.fontSize + zoom)), readOnly: props.readOnly, minimap: { enabled: props.minimap !== false }, ariaLabel: (props.readOnly ? "Contents of " : "Edit ") + props.name });
     applyYerminalTheme(mounted.runtime.monaco, host.current, props.theme);
-  }, [mounted, props.fontFamily, props.fontSize, props.readOnly, props.name, props.theme, props.minimap]);
+  }, [mounted, props.fontFamily, props.fontSize, zoom, props.readOnly, props.name, props.theme, props.minimap]);
 
   useEffect(() => {
     if (!mounted) return;

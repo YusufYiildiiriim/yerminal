@@ -111,6 +111,19 @@ describe("SettingsDialog layout", () => {
     expect(screen.getByText("Quick Open")).toBeInTheDocument();
   });
 
+  it("shows one section page at a time and swaps the page when another nav item is picked", async () => {
+    const user = userEvent.setup();
+    render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Editor" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Terminal" })).not.toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("button", { name: "Editor" }));
+    expect(screen.getByRole("heading", { name: "Editor" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Appearance" })).not.toBeInTheDocument();
+  });
+
   it("filters setting rows by label text with the search field and restores them when cleared", async () => {
     const user = userEvent.setup();
     render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
@@ -122,6 +135,7 @@ describe("SettingsDialog layout", () => {
     expect(screen.queryByRole("heading", { name: "Editor" })).not.toBeInTheDocument();
 
     await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "Editor" }));
     expect(screen.getByRole("spinbutton", { name: "Editor font size" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Auto Save" })).toBeInTheDocument();
   });
@@ -130,7 +144,7 @@ describe("SettingsDialog layout", () => {
 it("offers language toggles with defaults, plain-text fallback and persistent changes", () => {
   const onSettingsChange = vi.fn();
   render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={onSettingsChange} onClose={vi.fn()} />);
-  expect(screen.getByRole("button", { name: "Languages" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Languages" }));
   expect(screen.getByRole("checkbox", { name: "Enable C#" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Enable Python" })).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable Python" }));
