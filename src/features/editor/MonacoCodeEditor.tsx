@@ -39,26 +39,6 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const zoomRef = useRef(zoomStep); zoomRef.current = zoomStep;
 
   useEffect(() => {
-    const element = host.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey || event.deltaY === 0) return;
-      event.preventDefault(); event.stopPropagation();
-      zoomRef.current(event.deltaY < 0 ? 1 : -1);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.altKey || event.metaKey) return;
-      const step = event.key === "=" || event.key === "+" ? 1 : event.key === "-" || event.key === "_" ? -1 : event.key === "0" ? null : undefined;
-      if (step === undefined) return;
-      event.preventDefault(); event.stopPropagation();
-      zoomRef.current(step);
-    };
-    element.addEventListener("wheel", onWheel, { capture: true, passive: false });
-    element.addEventListener("keydown", onKeyDown, true);
-    return () => { element.removeEventListener("wheel", onWheel, true); element.removeEventListener("keydown", onKeyDown, true); };
-  }, []);
-
-  useEffect(() => {
     let closed = false;
     let dispose: (() => void) | undefined;
     setError(null);
@@ -82,10 +62,27 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
       const startPosition = instance.getPosition();
       if (startPosition) reportEditorCursor(current.id, { line: startPosition.lineNumber, column: startPosition.column });
       instance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => { if (!latest.current.readOnly) latest.current.onSave(); });
+      // Zoom lives inside Monaco: its keybinding service and wheel handler run before host DOM listeners can see the event.
+      const zoomBy = (step: number | null) => zoomRef.current(step);
+      const ctrl = monaco.KeyMod.CtrlCmd;
+      instance.addCommand(ctrl | monaco.KeyCode.Equal, () => zoomBy(1));
+      instance.addCommand(ctrl | monaco.KeyMod.Shift | monaco.KeyCode.Equal, () => zoomBy(1));
+      instance.addCommand(ctrl | monaco.KeyCode.NumpadAdd, () => zoomBy(1));
+      instance.addCommand(ctrl | monaco.KeyCode.Minus, () => zoomBy(-1));
+      instance.addCommand(ctrl | monaco.KeyCode.NumpadSubtract, () => zoomBy(-1));
+      instance.addCommand(ctrl | monaco.KeyCode.Digit0, () => zoomBy(null));
+      instance.addCommand(ctrl | monaco.KeyCode.Numpad0, () => zoomBy(null));
+      const onWheel = (event: WheelEvent) => {
+        if (!event.ctrlKey || event.deltaY === 0) return;
+        event.preventDefault(); event.stopPropagation();
+        zoomBy(event.deltaY < 0 ? 1 : -1);
+      };
+      const wheelRoot = instance.getDomNode();
+      wheelRoot?.addEventListener("wheel", onWheel, { capture: true, passive: false });
       // Teardown keeps the model alive for the next switch; the model is released only when its tab closes.
       dispose = () => {
         try { setEditorTabViewState(current.id, instance.saveViewState()); } catch { /* model already released with its tab */ }
-        changes.dispose(); cursorChanges.dispose(); reportEditorCursor(current.id, null); instance.dispose();
+        changes.dispose(); cursorChanges.dispose(); wheelRoot?.removeEventListener("wheel", onWheel, true); reportEditorCursor(current.id, null); instance.dispose();
       };
       setMounted({ runtime, model, editor: instance });
     }).catch(() => { if (!closed) setError("Could not load the editor. Your file content is preserved."); });
