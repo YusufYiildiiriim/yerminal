@@ -53,3 +53,6 @@
 .app-shell[data-theme] .ts-open-folder { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px dashed var(--theme-border); border-radius: 12px; background: transparent; color: var(--theme-text); font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer; }
 .app-shell[data-theme] .ts-open-folder:hover { background: var(--hover); }
 .app-shell[data-theme] .ts-open-folder svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* Long folders keep their tail: the line is clipped at the start, the text itself stays left to right. */
+.app-shell[data-theme] .ts-card-line { direction: rtl; text-align: left; padding-left: 16px; }
+.app-shell[data-theme] .ts-card-line bdo { unicode-bidi: bidi-override; }

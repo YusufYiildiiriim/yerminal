@@ -4,6 +4,7 @@ import type { TerminalGroup } from "./terminalWorkspaceActions";
 import type { TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSidebarName";
 import { TerminalResourceStat } from "./TerminalResourceStat";
+import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
 import { ActionMenu, type ActionMenuItem } from "../workspace/ActionMenu";
 import { PointerMenu, type PointerMenuTarget } from "../workspace/PointerMenu";
 import { WorkspaceFolderMenu } from "../workspace/WorkspaceFolderMenu";
@@ -30,6 +31,7 @@ function workingDirectoryLine(terminal: TerminalSession): string {
 /** The terminals-mode sidebar body: group selector, the selected group's terminal cards and the folder + add buttons. */
 export function TerminalsSidebar(props: Props) {
   const { terminalGroups, activeTerminalGroupId, activeTerminalId, terminals, activeWorkspaceId } = props;
+  useTerminalResourcePoll(terminals.map((terminal) => terminal.id));
   const [renamingTerminalId, setRenamingTerminalId] = useState<string | null>(null);
   const [terminalMenu, setTerminalMenu] = useState<PointerMenuTarget | null>(null);
   const closeTerminalMenu = useCallback(() => setTerminalMenu(null), []);
@@ -85,7 +87,7 @@ export function TerminalsSidebar(props: Props) {
           : <TerminalSidebarName name={terminal.name} onEdit={() => setRenamingTerminalId(terminal.id)} />}
         {!renaming && <TerminalResourceStat sessionId={terminal.id} />}
       </span>
-      {!renaming && <span className="ts-card-line" title={terminal.workingDirectory ?? undefined}>{workingDirectoryLine(terminal)}</span>}
+      {!renaming && <span className="ts-card-line" title={terminal.workingDirectory ?? undefined}><bdo dir="ltr">{workingDirectoryLine(terminal)}</bdo></span>}
     </>;
     const className = "ts-card" + (selected ? " selected" : "");
     // While a name is being edited the card is a plain div: a button must not contain the input.
