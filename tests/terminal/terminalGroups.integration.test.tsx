@@ -74,7 +74,7 @@ function beforeEachSetup() {
 describe("terminal groups", () => {
   beforeEach(beforeEachSetup);
 
-  it("shows only the selected group's terminals and keeps live PTYs while switching, moving, and closing groups", async () => {
+  it("lists every group with all its terminals and keeps live PTYs while switching, moving, and closing groups", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
@@ -84,14 +84,14 @@ describe("terminal groups", () => {
     await groupAction(user, "New group");
     expect(selectorName()).toBe("Terminal 2");
     await addTerminal(user, 3);
-    expect(cards()).toHaveLength(1);
+    expect(cards()).toHaveLength(3); // every group lists all its terminals
 
     await chooseGroup(user, "Terminal 1");
-    expect(cards()).toHaveLength(2);
+    expect(cards()).toHaveLength(3);
     fireEvent.contextMenu(screen.getByRole("button", { name: "Select terminal Terminal 2" }));
     const menu = await screen.findByRole("menu", { name: "Terminal 2 actions" });
     await user.click(within(menu).getByRole("menuitem", { name: /^Move to / }));
-    await waitFor(() => expect(cards()).toHaveLength(2));
+    await waitFor(() => expect(cards()).toHaveLength(3));
 
     await groupAction(user, "Close group");
     expect(cards().length).toBeGreaterThanOrEqual(1);

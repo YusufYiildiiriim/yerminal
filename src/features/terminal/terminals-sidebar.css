@@ -16,6 +16,15 @@
 .app-shell[data-theme] .ts-selector-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell[data-theme] .ts-selector-count { flex: none; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-surface); color: var(--text-muted); font: var(--mono-sm); }
 .app-shell[data-theme] .ts-selector svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .ts-groups { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.app-shell[data-theme] .ts-group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.app-shell[data-theme] .ts-group-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.app-shell[data-theme] .ts-group-row .shell-menu-wrap:has(> .ts-selector) { flex: 1 1 auto; min-width: 0; width: auto; }
+.app-shell[data-theme] .ts-group-row > button.ts-selector { flex: 1 1 auto; min-width: 0; width: auto; }
+.app-shell[data-theme] .ts-group[data-active] .ts-selector { border-color: var(--theme-accent); }
+.app-shell[data-theme] .ts-group:not([data-active]) .ts-selector { border-color: var(--theme-border); }
+.app-shell[data-theme] .ts-group-add { flex: none; width: 32px; height: 36px; border: 0; border-radius: var(--shell-radius); background: var(--theme-accent); color: var(--theme-on-accent); font: 600 var(--fs-lg)/20px var(--font-text); cursor: pointer; }
+.app-shell[data-theme] .ts-group-add:hover { filter: brightness(1.06); }
 .app-shell[data-theme] .ts-cards { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .app-shell[data-theme] .ts-card {
   display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 8px 12px; text-align: left; cursor: pointer;
@@ -44,3 +53,6 @@
 .app-shell[data-theme] .ts-open-folder { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px dashed var(--theme-border); border-radius: 12px; background: transparent; color: var(--theme-text); font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer; }
 .app-shell[data-theme] .ts-open-folder:hover { background: var(--hover); }
 .app-shell[data-theme] .ts-open-folder svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* Long folders keep their tail: the line is clipped at the start, the text itself stays left to right. */
+.app-shell[data-theme] .ts-card-line { direction: rtl; text-align: left; padding-left: 16px; }
+.app-shell[data-theme] .ts-card-line bdo { unicode-bidi: bidi-override; }

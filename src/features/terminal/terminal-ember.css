@@ -24,3 +24,4 @@
 .app-shell[data-theme] .terminal-confirm { border-radius: 12px; }
 .app-shell[data-theme] .pane-focus-badge { flex: none; padding: 1px 6px; border: 1px solid var(--theme-accent); border-radius: 4px; color: var(--theme-accent); font-size: var(--fs-xs); }
 .app-shell[data-theme] .pane-box[data-focused="true"] { box-shadow: inset 0 0 0 1px var(--theme-accent); }
+.app-shell[data-theme] .pane-show-all[data-active] { color: var(--theme-accent); }
