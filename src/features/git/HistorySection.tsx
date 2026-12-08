@@ -7,6 +7,13 @@ import { LoadingState } from "../../components/LoadingState";
 import "./git-graph.css";
 
 export const HISTORY_PAGE_SIZE = 20;
+/** Upper bound on commits History keeps in the list; past it "Load more" is hidden. */
+export const HISTORY_MAX_COMMITS = 200;
+
+/** Whether another page may be requested: the last page was full and the cap is not reached. */
+export function historyHasMore(lastPageSize: number, totalLoaded: number): boolean {
+  return lastPageSize === HISTORY_PAGE_SIZE && totalLoaded < HISTORY_MAX_COMMITS;
+}
 
 type HistoryPage = { upstream: string | null; commits: CommitInfo[] };
 type HistoryList = {
@@ -74,15 +81,10 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
       const page = await invoke<HistoryPage>("git_pushed_history", { path: requestedPath, skip, limit: HISTORY_PAGE_SIZE });
       if (id !== requestRef.current) return;
       const received = Array.isArray(page?.commits) ? page.commits : [];
-      setList((current) => ({
-        stamp: requestedStamp,
-        status: "ready",
-        upstream: page?.upstream ?? null,
-        commits: skip === 0 ? received : [...current.commits, ...received],
-        hasMore: received.length === HISTORY_PAGE_SIZE,
-        loadingMore: false,
-        error: null,
-      }));
+      setList((current) => {
+        const commits = skip === 0 ? received : [...current.commits, ...received];
+        return { stamp: requestedStamp, status: "ready", upstream: page?.upstream ?? null, commits, hasMore: historyHasMore(received.length, commits.length), loadingMore: false, error: null };
+      });
     } catch (reason) {
       if (id !== requestRef.current) return;
       setList((current) => ({ ...current, stamp: requestedStamp, status: "error", loadingMore: false, error: String(reason) }));

@@ -33,7 +33,7 @@ const BRANCH_ADD = ".bp-add";
 const SEGMENT_TAB = ".app-shell[data-theme] .git-tool-switch .tool-primary-switch-item";
 // Round 3: the amber repo button is the .gg-repo-row frame (dot + transparent select + branch chip), so the padding and radius live there.
 const REPO_SELECT = ".gg-repo-row";
-const REPO_SELECT_FIELD = ".gg-repo-select";
+const REPO_SELECT_FIELD = ".repo-select-trigger";
 const CARD_BAND = ".git-card-band";
 const ACTION_ROW = ".git-action-row";
 const HISTORY_TOGGLE = ".hist-toggle";

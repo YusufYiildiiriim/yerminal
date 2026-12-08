@@ -19,7 +19,7 @@ async function openCommit(onChanged = vi.fn()) {
   });
   const user = userEvent.setup();
   render(<GitGraphList repoPath="C:/repo" currentBranch="develop" onError={vi.fn()} onOpenFile={vi.fn()} onChanged={onChanged} />);
-  const list = await screen.findByRole("list", { name: "Commits on develop" });
+  const list = await screen.findByRole("list", { name: "Commits on all branches" });
   await user.click(await within(list).findByRole("button", { name: /Add graph view/ }));
   const details = await within(list).findByRole("region", { name: "Details for Add graph view" });
   return { user, details, onChanged };

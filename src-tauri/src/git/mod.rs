@@ -20,7 +20,7 @@ pub use commit::commit_staged;
 pub use commit_files::{commit_file_content, commit_file_diff, commit_files};
 pub use conflicts::resolve_conflict;
 pub use diff::diff;
-pub use history::{branch_history, history, outgoing_commits, pushed_history};
+pub use history::{all_history, branch_history, history, outgoing_commits, pushed_history};
 pub use merge::{merge_abort, merge_branch, merge_message};
 pub use repository::repository_info;
 pub use stage::{discard_worktree_file, discard_worktree_files, stage_file, stage_paths, unstage_file, unstage_paths};

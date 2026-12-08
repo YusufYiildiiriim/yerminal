@@ -120,11 +120,11 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     const panel = document.querySelector(".tools-panel") as HTMLElement;
     expect(within(panel).queryByText("Branches")).not.toBeInTheDocument();
     expect(within(panel).queryByText("Remotes")).not.toBeInTheDocument();
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     const row = await within(list).findByRole("button", { name: /Add graph view/ });
     expect(within(row).getByText("aaaaaaa")).toBeInTheDocument();
     expect(within(row).getByText("A")).toBeInTheDocument();
-    expect(invoke).toHaveBeenCalledWith("git_history", expect.objectContaining({ branch: "develop", skip: 0 }));
+    expect(invoke).toHaveBeenCalledWith("git_history", expect.objectContaining({ all: true, skip: 0 }));
   });
 
   it("clicking a commit opens its message, author, date and changed files right under it, and clicking again closes them", async () => {
@@ -132,7 +132,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     const commit = await within(list).findByRole("button", { name: /Add graph view/ });
     await user.click(commit);
 
@@ -160,7 +160,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     await user.click(await within(list).findByRole("button", { name: /Add graph view/ }));
     const details = await within(list).findByRole("region", { name: "Details for Add graph view" });
     await user.click(await within(details).findByRole("button", { name: "src/App.tsx" }));
@@ -181,7 +181,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     fireEvent.contextMenu(await within(list).findByRole("button", { name: /Initial setup/ }));
     const details = await within(list).findByRole("region", { name: "Details for Initial setup" });
     expect(await within(details).findByRole("button", { name: "src/App.tsx" })).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     await within(list).findByRole("button", { name: /Add graph view/ });
     vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "git_commit_files") throw "files unavailable";
@@ -208,7 +208,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     await within(list).findByRole("button", { name: /Fix branch list/ });
     const filterInput = within(panel).getByRole("textbox", { name: "Filter commits" });
     filterInput.focus();
@@ -224,7 +224,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const list = await within(panel).findByRole("list", { name: "Commits on develop" });
+    const list = await within(panel).findByRole("list", { name: "Commits on all branches" });
     await user.click(await within(list).findByRole("button", { name: /Add graph view/ }));
     const details = await within(list).findByRole("region", { name: "Details for Add graph view" });
     await user.click(within(details).getByRole("button", { name: "Copy hash" }));
@@ -238,7 +238,7 @@ describe("Git Graph lives in the side panel: one commit list, commit details und
     const rail = screen.getByRole("navigation", { name: "Workspace tools" });
     expect(screen.getByRole("tab", { name: "Git Graph" })).toHaveAttribute("aria-selected", "true");
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    expect(await within(panel).findByRole("list", { name: "Commits on develop" })).toBeInTheDocument();
+    expect(await within(panel).findByRole("list", { name: "Commits on all branches" })).toBeInTheDocument();
   });
 });
 
@@ -260,37 +260,28 @@ describe("Git Graph repository picker", () => {
     const user = userEvent.setup();
     render(<App />);
     await openGitGraph(user);
-    const picker = await screen.findByRole("combobox", { name: "Select repository" });
+    const picker = await screen.findByRole("button", { name: "Select repository" });
     await waitFor(() => expect(historyCalls).toContain(rootPath));
-    await user.selectOptions(picker, otherPath);
+    await user.click(picker);
+    await user.click(within(await screen.findByRole("listbox", { name: "Select repository" })).getByTitle(otherPath));
     await waitFor(() => expect(historyCalls).toContain(otherPath));
   });
 });
 
-describe("Git Graph branch switcher", () => {
-  it("switches branch from the panel header and reloads the repository and its commit list", async () => {
-    let current = "develop";
-    let historyLoads = 0;
-    vi.mocked(invoke).mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+describe("Git Graph shows every branch", () => {
+  it("has no branch picker and asks the backend for all branches", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
       if (command === "attach_terminal_output") return { events: [] };
-      if (command === "git_repository_info") return { root: rootPath, branch: current, state: "clean" };
-      if (command === "git_branches") return branches.map((branch) => ({ ...branch, isHead: branch.name === current }));
-      if (command === "git_history") { historyLoads += 1; return commits; }
-      if (command === "git_checkout_branch") { current = String(args?.name); return { root: rootPath, branch: current, state: "clean" }; }
+      if (command === "git_repository_info") return { root: rootPath, branch: "develop", state: "clean" };
+      if (command === "git_history") return commits;
       return undefined;
     });
     const user = userEvent.setup();
     render(<App />);
     await openGitGraph(user);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    await user.click(await within(panel).findByRole("button", { name: "Switch branch, current develop" }));
-    const loadsBefore = historyLoads;
-    const target = branches.find((branch) => !branch.isRemote && branch.name !== "develop")!;
-    // The popover is an overlay portalled to the app shell, so it is queried from the document, not the panel.
-    await user.click(await screen.findByRole("button", { name: `Checkout ${target.name}` }));
-
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("git_checkout_branch", { path: rootPath, name: target.name }));
-    await waitFor(() => expect(within(panel).getByRole("button", { name: `Switch branch, current ${target.name}` })).toBeInTheDocument());
-    expect(historyLoads).toBeGreaterThan(loadsBefore);
+    await within(panel).findByRole("list", { name: "Commits on all branches" });
+    expect(within(panel).queryByRole("button", { name: /Switch branch/ })).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("git_history", expect.objectContaining({ all: true }));
   });
 });

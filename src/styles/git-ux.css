@@ -344,7 +344,7 @@
   gap: var(--space-3);
   padding: var(--space-3);
 }
-/* Reference: the repository card has no frame of its own; the amber toggle is the visible control. */
+/* The repository toggle is the card; its frame follows the theme border token. */
 .git-repository-section {
   flex: none;
   min-width: 0;
@@ -390,7 +390,7 @@
   row-gap: var(--space-1);
   min-width: 0;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--text-amber);
+  border: 1px solid var(--theme-border);
   border-radius: 8px;
   color: var(--theme-text);
   background: transparent;
