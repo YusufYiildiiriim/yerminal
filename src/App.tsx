@@ -153,7 +153,8 @@ function App() {
 
   const handleToolClick = (toolId: ToolId, clickCount: number) => {
     setActiveTool(toolId);
-    setActiveMainView(toolId === "terminal" ? "terminals" : "code");
+    // Editor/Terminal only swap the side panel; the main area changes when a file or terminal is opened.
+    if (toolId === "changes" || toolId === "graph") setActiveMainView("code");
     const firstClick = toolClickRef.current;
     if (clickCount >= 2 && firstClick?.toolId === toolId) {
       if (firstClick.initiallyCollapsed) {
