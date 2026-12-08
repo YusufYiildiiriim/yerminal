@@ -155,18 +155,10 @@
 .app-shell[data-theme] .tools-panel[data-autohide-collapsed="true"] { min-width: 0; border-width: 0; }
 .app-shell[data-theme] .tools-panel[data-autohide-collapsed="true"] .workspace-sidebar-content { display: none; }
 
-/* Stage: cards with an 8 px gap; the footer strip sits below them. */
+/* Stage: the cards fill the whole height. */
 .app-shell[data-theme] .terminal-panel { border: 0; background: transparent; overflow: visible; }
 .app-shell[data-theme] .stage { height: 100%; display: flex; flex-direction: column; gap: var(--shell-gutter); min-width: 0; min-height: 0; }
 .app-shell[data-theme] .stage > .workspace-view-layout { flex: 1 1 auto; min-height: 0; }
-.app-shell[data-theme] .stage-footer {
-  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 12px;
-  border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-surface);
-  color: var(--text-muted); font: var(--mono-sm);
-}
-.app-shell[data-theme] .stage-footer-repo { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
-.app-shell[data-theme] .stage-footer-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--theme-secondary); }
-.app-shell[data-theme] .stage-footer-info { flex: none; white-space: nowrap; }
 
 /* Focus ring for fields and buttons: box-shadow is off in this preset, so the accent outline carries the focus state. */
 .app-shell[data-theme="ember"] :is(input, textarea, select):focus,

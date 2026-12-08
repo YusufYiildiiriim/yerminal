@@ -6,7 +6,6 @@ import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
 import { RightActivityRail } from "./shell/RightActivityRail";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
-import { StageFooter } from "./shell/StageFooter";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
 import { AgentUsageIndicator } from "./features/agent-usage/AgentUsageIndicator";
 import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
@@ -61,8 +60,6 @@ import { createEmptyEditorWorkspaceState, type EditorWorkspaceState } from "./fe
 
 import { useEditorFiles } from "./features/editor/useEditorFiles";
 import { useEditorGroups } from "./features/editor/useEditorGroups";
-import { useEditorCursor } from "./features/editor/editorCursorStore";
-import { detectEditorLanguage } from "./features/editor/editorLanguages";
 import { useWindowCloseGuard } from "./shell/useWindowCloseGuard";
 import { useKeyboardShortcuts } from "./shell/useKeyboardShortcuts";
 
@@ -137,10 +134,9 @@ function App() {
   const activeWorkspaceTerminals = terminals.filter((terminal) => activeWorkspaceTerminalIds.includes(terminal.id));
   const activeGroupTerminals = activeWorkspaceTerminals.filter((terminal) => activeGroupTerminalIds.includes(terminal.id));
   const repoPath = activeTerminalWorkspace?.rootPath ?? "";
-  // One repository read per opened folder, shared by the status footer and the Git Changes view.
+  // One repository read per opened folder, used by the Git Changes view.
   const [repositoryNonce, setRepositoryNonce] = useState(0);
   const repositoryEntries = useRepositoryEntries(workspaceFolders, repositoryNonce);
-  const footerRepo = repositoryEntries.find((entry) => entry.path === repoPath)?.info;
   const activeTerminalId = activeTerminalWorkspace?.activeTerminalId ?? null;
   const layout = activeTerminalWorkspace?.layout ?? null;
   const activeEditorWorkspace = editorWorkspaces[activeTerminalWorkspace?.id ?? ""] ?? createEmptyEditorWorkspaceState();
@@ -224,12 +220,6 @@ function App() {
       ? [activeTool === "changes" ? "Git Changes" : "Git Graph", ...(activeTool === "graph" && activeEditorTab?.sourceCommitId ? [activeEditorTab.sourceCommitId.slice(0, 7)] : []), ...(activeEditorTab ? [activeEditorTab.name] : [])].join(" · ")
       : activeEditorTab ? `Editor · ${activeEditorTab.name}` : "Editor";
 
-  // Editor footer: the active tab's cursor, language, encoding and line ending. Only values the app knows are shown.
-  const activeCursor = useEditorCursor(activeEditorTab?.id ?? null);
-  const editorFooterInfo = !activeEditorTab ? "UTF-8"
-    : activeEditorTab.view === "diff" ? activeEditorTab.diffSummary ?? ""
-    : [activeCursor ? `Ln ${activeCursor.line}, Col ${activeCursor.column}` : null, detectEditorLanguage(activeEditorTab.path).label, "UTF-8", activeEditorTab.content?.includes(String.fromCharCode(13, 10)) ? "CRLF" : "LF"].filter(Boolean).join(" · ");
-
   // Focus leaving the sidebar (the rail or the panel) for something outside it collapses the auto-hidden panel.
   // Focus moving within the rail, the panel or a popup keeps it open; so does a focus change caused by a press inside.
   const handleSidebarFocusLeave = (event: { currentTarget: Element; relatedTarget: EventTarget | null }) => {
@@ -304,7 +294,6 @@ function App() {
           </section>
           </div>
           </div>} />
-          <StageFooter repo={footerRepo} info={activeMainView === "terminals" ? `${activeTerminalGroup?.terminalIds.length ?? 0} panes · UTF-8` : editorFooterInfo} />
           </div>
         </Panel>
       </PanelGroup>
