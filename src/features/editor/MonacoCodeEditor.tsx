@@ -6,6 +6,7 @@ import { acquireEditorTabModel, discardEditorTabModel, getEditorTabViewState, no
 import type { ThemeId } from "../settings/SettingsDialog";
 import { applyYerminalTheme } from "./monacoTheme";
 import { reportEditorCursor } from "./editorCursorStore";
+import { EDITOR_AUTO_RETRY_DELAYS, remeasureWhenFontsLoad, watchMonacoRender } from "./monacoRecovery";
 import "./monaco-editor.css";
 
 export type MonacoCodeEditorProps = {
@@ -32,6 +33,13 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   const [mounted, setMounted] = useState<MountedEditor | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** Silent background reloads used so far; the error and its Retry button show only after they run out. */
+  const autoRetries = useRef(0);
+  const reloadInBackground = () => {
+    if (autoRetries.current >= EDITOR_AUTO_RETRY_DELAYS.length) return false;
+    autoRetries.current += 1;
+    return true;
+  };
   const [languageError, setLanguageError] = useState(false);
   /** Temporary zoom offset for this editor, kept until the tab's editor is recreated. */
   const [zoom, setZoom] = useState(0);
@@ -41,6 +49,7 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   useEffect(() => {
     let closed = false;
     let dispose: (() => void) | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     setError(null);
     void loadMonaco().then((runtime) => {
       if (closed || !host.current) return;
@@ -79,14 +88,22 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
       };
       const wheelRoot = instance.getDomNode();
       wheelRoot?.addEventListener("wheel", onWheel, { capture: true, passive: false });
+      const stopFontWatch = remeasureWhenFontsLoad(monaco, instance);
+      // A broken first render (styles missing, lines wrapping over each other) rebuilds the editor; the model and its text stay.
+      const stopRenderWatch = watchMonacoRender(() => host.current, monaco, instance, () => { if (reloadInBackground()) { setMounted(null); setAttempt((value) => value + 1); } });
       // Teardown keeps the model alive for the next switch; the model is released only when its tab closes.
       dispose = () => {
         try { setEditorTabViewState(current.id, instance.saveViewState()); } catch { /* model already released with its tab */ }
-        changes.dispose(); cursorChanges.dispose(); wheelRoot?.removeEventListener("wheel", onWheel, true); reportEditorCursor(current.id, null); instance.dispose();
+        stopFontWatch(); stopRenderWatch(); changes.dispose(); cursorChanges.dispose(); wheelRoot?.removeEventListener("wheel", onWheel, true); reportEditorCursor(current.id, null); instance.dispose();
       };
       setMounted({ runtime, model, editor: instance });
-    }).catch(() => { if (!closed) setError("Could not load the editor. Your file content is preserved."); });
-    return () => { closed = true; dispose?.(); };
+    }).catch(() => {
+      if (closed) return;
+      const delay = EDITOR_AUTO_RETRY_DELAYS[autoRetries.current];
+      if (reloadInBackground()) retryTimer = setTimeout(() => setAttempt((value) => value + 1), delay);
+      else setError("Could not load the editor. Your file content is preserved.");
+    });
+    return () => { closed = true; clearTimeout(retryTimer); dispose?.(); };
   }, [props.id, attempt]);
 
   useEffect(() => {
@@ -107,7 +124,7 @@ export function MonacoCodeEditor(props: MonacoCodeEditorProps) {
   }, [mounted, props.path, props.enabledLanguages]);
 
   return <div className="monaco-code-editor-shell">
-    {error ? <div className="code-editor-message" role="alert">{error}<button type="button" className="code-editor-retry" onClick={() => setAttempt((value) => value + 1)}>Retry editor</button></div> : !mounted && <div className="monaco-loading" role="status">Loading editor…</div>}
+    {error ? <div className="code-editor-message" role="alert">{error}<button type="button" className="code-editor-retry" onClick={() => { autoRetries.current = 0; setAttempt((value) => value + 1); }}>Retry editor</button></div> : !mounted && <div className="monaco-loading" role="status">Loading editor…</div>}
     {languageError && <div className="monaco-language-error" role="status">Syntax support could not load. Editing as plain text.</div>}
     <div className="monaco-code-editor" ref={host} />
   </div>;

@@ -120,11 +120,27 @@ describe("DiffView with full file versions", () => {
     expect(runtime.load).not.toHaveBeenCalled();
   });
 
-  it("falls back to the patch rows when the editor cannot load", async () => {
-    runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
-    render(<DiffView diff={patch} path="src/app.ts" root="repo" staged={false} versions={versions} />);
-    expect(await screen.findByText("new value")).toBeInTheDocument();
-    expect(document.querySelector(".diff-view-cell.added")).toBeInTheDocument();
+  it("falls back to the patch rows when the editor still cannot load after the background retries", async () => {
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 4; i += 1) runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
+      render(<DiffView diff={patch} path="src/app.ts" root="repo" staged={false} versions={versions} />);
+      for (const ms of [500, 2_000, 5_000, 100]) await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      expect(runtime.load).toHaveBeenCalledTimes(4);
+      expect(screen.getByText("new value")).toBeInTheDocument();
+      expect(document.querySelector(".diff-view-cell.added")).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+  it("reloads the diff editor in the background when the first load fails", async () => {
+    vi.useFakeTimers();
+    try {
+      runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
+      render(<DiffView diff={patch} path="src/app.ts" root="repo" staged={false} versions={versions} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(runtime.load).toHaveBeenCalledTimes(2);
+      expect(document.querySelector(".diff-view-cell.added")).toBeNull();
+      expect(document.querySelector(".diff-monaco")).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 });
 

@@ -5,6 +5,7 @@ import { loadMonaco, type MonacoRuntime } from "../editor/monacoRuntime";
 import { applyYerminalTheme } from "../editor/monacoTheme";
 import type { ThemeId } from "../settings/SettingsDialog";
 import { diffPosition } from "./diffEditorModel";
+import { EDITOR_AUTO_RETRY_DELAYS, remeasureWhenFontsLoad, watchMonacoRender } from "../editor/monacoRecovery";
 import "../editor/monaco-editor.css";
 
 export type MonacoDiffViewProps = {
@@ -33,11 +34,16 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
   const latest = useRef(props);
   latest.current = props;
   const [mounted, setMounted] = useState<MountedDiff | null>(null);
+  /** Background rebuilds after a failed load or a broken first render; the text fallback shows only after they run out. */
+  const [attempt, setAttempt] = useState(0);
+  const autoRetries = useRef(0);
 
   // The diff is recreated only when the texts or path change; theme, fonts and languages update in place below.
   useEffect(() => {
     let closed = false;
     let created: MountedDiff | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const reload = (delay: number) => { retryTimer = setTimeout(() => { if (!closed) setAttempt((value) => value + 1); }, delay); };
     void loadMonaco().then((runtime) => {
       if (closed || !host.current) return;
       const { monaco } = runtime;
@@ -55,7 +61,13 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
           latest.current.onNavChange?.(next);
         }
       };
-      const subscriptions = [instance.onDidUpdateDiff(refresh), modifiedEditor.onDidChangeCursorPosition(refresh)];
+      const stopFontWatch = remeasureWhenFontsLoad(monaco, instance);
+      const stopRenderWatch = watchMonacoRender(() => host.current, monaco, instance, () => {
+        if (autoRetries.current >= EDITOR_AUTO_RETRY_DELAYS.length) return;
+        autoRetries.current += 1;
+        reload(0);
+      });
+      const subscriptions = [instance.onDidUpdateDiff(refresh), modifiedEditor.onDidChangeCursorPosition(refresh), { dispose: stopFontWatch }, { dispose: stopRenderWatch }];
       // Same keys as VS Code's Go to Next / Previous Change. Monaco's goToDiff wraps at both ends.
       modifiedEditor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.F5, () => instance.goToDiff("next"));
       modifiedEditor.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.F5, () => instance.goToDiff("previous"));
@@ -64,9 +76,16 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
       refresh();
       // Open on the first change, not the top of the file; Monaco waits for the diff computation first.
       instance.revealFirstDiff();
-    }).catch(() => { if (!closed) latest.current.onUnavailable(); });
+    }).catch(() => {
+      if (closed) return;
+      const delay = EDITOR_AUTO_RETRY_DELAYS[autoRetries.current];
+      if (delay === undefined) { latest.current.onUnavailable(); return; }
+      autoRetries.current += 1;
+      reload(delay);
+    });
     return () => {
       closed = true;
+      clearTimeout(retryTimer);
       if (created) {
         created.subscriptions.forEach((subscription) => subscription.dispose());
         created.editor.dispose();
@@ -75,7 +94,7 @@ export function MonacoDiffView(props: MonacoDiffViewProps) {
       }
       setMounted(null);
     };
-  }, [original, modified, path]);
+  }, [original, modified, path, attempt]);
 
   useEffect(() => {
     if (!mounted) return;

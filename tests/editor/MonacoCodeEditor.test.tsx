@@ -114,9 +114,27 @@ describe("Monaco editor lifecycle", () => {
     act(() => { runtime.commands[CTRL | ZERO](); });
     expect(size()).toBe(13);
   });
-  it("shows an actionable error when the editor fails to load", async () => {
-    runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
-    render(<MonacoCodeEditor {...base} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the editor");
+  it("reloads the editor in the background when the first load fails", async () => {
+    vi.useFakeTimers();
+    try {
+      runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
+      render(<MonacoCodeEditor {...base} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(runtime.create).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+  it("shows an actionable error once the background reloads also fail, and Retry starts over", async () => {
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 4; i += 1) runtime.load.mockRejectedValueOnce(new Error("chunk unavailable"));
+      render(<MonacoCodeEditor {...base} />);
+      for (const ms of [500, 2_000, 5_000, 100]) await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      expect(runtime.load).toHaveBeenCalledTimes(4);
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not load the editor");
+      await act(async () => { screen.getByRole("button", { name: "Retry editor" }).click(); await vi.advanceTimersByTimeAsync(100); });
+      expect(runtime.create).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 });
