@@ -5,7 +5,7 @@ import { BrandMark } from "../brand/BrandMark";
 
 // The native title bar is off (decorations: false), so this row draws the brand, the location text and the window buttons.
 // Close goes through window.close(), which fires close-requested; App's guard still asks before unsaved or running work is lost.
-export function WindowTitleBar({ breadcrumb, usage }: { breadcrumb: string; usage?: ReactNode }) {
+export function WindowTitleBar({ breadcrumb, usage, workspace }: { breadcrumb: string; usage?: ReactNode; workspace?: ReactNode }) {
   const sepAt = breadcrumb.indexOf(" · ");
   const crumbKind = <span className="crumb-kind">{sepAt < 0 ? breadcrumb : breadcrumb.slice(0, sepAt)}</span>;
   const crumbName = sepAt < 0 ? null : breadcrumb.slice(sepAt + 3);
@@ -48,6 +48,7 @@ export function WindowTitleBar({ breadcrumb, usage }: { breadcrumb: string; usag
         <BrandMark className="brand-logo" />
         <span className="brand-name" data-tauri-drag-region>yerminal</span>
       </div>
+      {workspace && <div className="titlebar-workspace">{workspace}</div>}
       <span className="titlebar-breadcrumb" data-tauri-drag-region>{crumbKind}{crumbName !== null && <>{" "}<span className="crumb-sep">·</span>{" "}<span className="crumb-name">{crumbName}</span></>}</span>
       {usage && <div className="titlebar-usage">{usage}</div>}
       <div className="window-controls">

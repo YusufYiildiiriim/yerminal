@@ -17,17 +17,16 @@ async function answerNameDialog(user: ReturnType<typeof userEvent.setup>, name: 
 }
 
 describe("Workspace controls placement", () => {
-  it("keeps workspace management in Explorer and Help & Settings in the activity rail", async () => {
+  it("keeps workspace management in the title bar and Help & Settings in the activity rail", async () => {
     const user = userEvent.setup();
     seedTwoWorkspaces();
     render(<App />);
 
-    const explorer = document.querySelector(".tools-panel") as HTMLElement;
-    // The panel remounts when the active workspace changes, so the trigger is looked up again each time.
-    const picker = () => within(explorer).getByRole("button", { name: /^Workspace / });
-    expect(picker()).toBeInTheDocument();
     const titlebar = document.querySelector(".titlebar") as HTMLElement;
-    expect(within(titlebar).queryByRole("button", { name: /^Workspace / })).not.toBeInTheDocument();
+    const explorer = titlebar;
+    const picker = () => within(titlebar).getByRole("button", { name: /^Workspace / });
+    expect(picker()).toBeInTheDocument();
+    expect(within(document.querySelector(".tools-panel") as HTMLElement).queryByRole("button", { name: /^Workspace / })).not.toBeInTheDocument();
     expect(within(titlebar).queryByRole("button", { name: "New workspace" })).not.toBeInTheDocument();
     expect(within(titlebar).queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
 
@@ -67,7 +66,7 @@ describe("Workspace management safeguards in Explorer", () => {
     seedWorkspace();
     render(<App />);
 
-    const explorer = document.querySelector(".tools-panel") as HTMLElement;
+    const explorer = document.querySelector(".titlebar") as HTMLElement;
     await user.click(within(explorer).getByRole("button", { name: /^Workspace / }));
     expect(await screen.findByRole("menuitem", { name: "Close workspace" })).toBeDisabled();
     expect(within(explorer).getByRole("button", { name: /^Workspace / })).toHaveAttribute("data-workspace-id", "workspace-1");

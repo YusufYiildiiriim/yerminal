@@ -6,7 +6,6 @@ import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSideba
 import { TerminalResourceStat } from "./TerminalResourceStat";
 import { ActionMenu, type ActionMenuItem } from "../workspace/ActionMenu";
 import { PointerMenu, type PointerMenuTarget } from "../workspace/PointerMenu";
-import { WorkspaceFolderMenu } from "../workspace/WorkspaceFolderMenu";
 import "./terminals-sidebar.css";
 
 type Props = {
@@ -114,7 +113,6 @@ export function TerminalsSidebar(props: Props) {
       {terminalGroups.length === 0 && <div className="ts-empty">No terminal groups</div>}
     </div>
     <div className="ts-actions">
-      <WorkspaceFolderMenu workspaces={props.workspaces} activeId={activeWorkspaceId} folders={props.folders} activePath={props.activePath} onActivateWorkspace={props.onActivateWorkspace} onCreateWorkspace={props.onCreateWorkspace} onOpenFolder={props.onOpenFolder} onOpenWorkspace={props.onOpenWorkspace} onRenameWorkspace={props.onRenameWorkspace} onDeleteWorkspace={props.onDeleteWorkspace} onAddFolder={props.onAddFolder} onActivateFolder={props.onActivateFolder} onRemoveFolder={props.onRemoveFolder} onOpenTerminalHere={props.onOpenTerminalHere} />
       <button className="ts-add" type="button" aria-label="Add terminal" title="Add terminal" onClick={props.onAddTerminal}>+ Add terminal</button>
     </div>
   </div>;
