@@ -30,6 +30,13 @@ describe("OutgoingCommits", () => {
     expect(screen.queryByRole("region", { name: "Outgoing commits" })).not.toBeInTheDocument();
   });
 
+  it("shows the empty label instead of nothing when one is given", async () => {
+    invokeMock.mockImplementation(async () => []);
+    render(<OutgoingCommits repoPath="C:/repo" refreshKey={0} emptyLabel="No outgoing commits" onError={vi.fn()} onOpenFile={vi.fn()} />);
+
+    expect(await screen.findByText("No outgoing commits")).toBeInTheDocument();
+  });
+
   it("lists each outgoing commit with its hash, subject, author and time", async () => {
     render(<OutgoingCommits repoPath="C:/repo" refreshKey={0} onError={vi.fn()} onOpenFile={vi.fn()} />);
 

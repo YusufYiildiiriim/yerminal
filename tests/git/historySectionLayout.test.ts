@@ -32,9 +32,8 @@ describe("History section stays inside the narrow Git Changes rail", () => {
     expect(declarations(".gb-commit")).toMatch(/min-width:\s*0/);
   });
 
-  it("caps the pushed commit list height and scrolls inside it", () => {
-    expect(declarations(".hist-list")).toMatch(/max-height:\s*\d+px/);
-    expect(declarations(".hist-list")).toMatch(/overflow-y:\s*auto/);
+  it("does not nest a scroll box: the fixed section panel scrolls the pushed list", () => {
+    expect(declarations(".hist-list")).not.toMatch(/max-height:/);
   });
 
   it("lays the branch picker popover over the content as a fixed overlay, so the repository block cannot clip it or shift", () => {

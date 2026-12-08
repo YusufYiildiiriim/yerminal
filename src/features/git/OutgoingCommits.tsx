@@ -14,6 +14,8 @@ type Props = {
   refreshKey?: number;
   onError: (message: string) => void;
   onOpenFile: (commit: CommitInfo, file: CommitFileChange) => void;
+  /** Shown instead of nothing when the branch has no commits ahead (the Outgoing section keeps its fixed box). */
+  emptyLabel?: string;
 };
 
 type CommitDetails = { files: CommitFileChange[]; loading: boolean; error: string | null };
@@ -22,7 +24,7 @@ type CommitDetails = { files: CommitFileChange[]; loading: boolean; error: strin
  * Commits the checked-out branch has not pushed yet. Renders nothing when the branch has no upstream or is in sync.
  * A commit expands to its changed files; a file opens that commit's diff in the editor, as in Git Graph.
  */
-export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile }: Props) {
+export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile, emptyLabel }: Props) {
   const [commits, setCommits] = useState<CommitInfo[]>([]);
   const [shown, setShown] = useState(OUTGOING_PAGE_SIZE);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile 
     if (!known || known.error) void loadDetails(commit);
   };
 
-  if (commits.length === 0) return null;
+  if (commits.length === 0) return emptyLabel ? <div className="git-section-empty">{emptyLabel}</div> : null;
 
   const renderFiles = (commit: CommitInfo) => {
     const state = details[commit.id];

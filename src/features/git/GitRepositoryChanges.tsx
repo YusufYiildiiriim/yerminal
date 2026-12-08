@@ -302,9 +302,10 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
             {statusLoaded && stagedChanges.length > 0 && <GitCard label="Staged changes" title={merging ? "Merged" : "Staged"} count={stagedChanges.length} action={<button className="change-action unstage" type="button" aria-label="Unstage all changes" title="Unstage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("unstage", stagedChanges.map((change) => change.path))}><span aria-hidden="true">−</span></button>}>{renderChangeGroup(stagedChanges, true)}</GitCard>}
             {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<><button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button></>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}
           </div>
+          {statusLoaded && !statusError && !merging && changes.length === 0 && <div className="git-section-empty">No changes</div>}
         </>}
         {section === "outgoing" && <div className="git-cards">
-          <OutgoingCommits repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
+          <OutgoingCommits repoPath={repoPath} refreshKey={syncNonce + refreshNonce} emptyLabel="No outgoing commits" onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
         </div>}
         {section === "history" && <HistorySection embedded repoPath={repoPath} repoKey={expansionKey} branch={repoInfo.branch} headKey={dependentsSignature(current)} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />}
       </div>

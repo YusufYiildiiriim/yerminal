@@ -30,7 +30,11 @@
 .git-section-tab:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
 /* The open section is one framed block under the tabs, so its extent is visible; the selected tab gets an accent underline that joins it. */
-.git-section-panel { min-width: 0; margin-top: var(--space-2); padding: var(--space-2) 0; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); }
+/* Changes, Outgoing and History share one fixed height, so switching tabs or an empty list does not resize the block; a long list scrolls inside. */
+.git-section-panel { display: flex; flex-direction: column; height: 360px; min-width: 0; margin-top: var(--space-2); padding: var(--space-2) 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); }
+.git-section-panel > * { flex: none; }
+.git-section-panel > .git-cards:has(> .git-section-empty) { flex: 1 1 auto; }
+.git-section-empty { flex: 1 1 auto; display: grid; place-items: center; min-height: 64px; color: var(--text-muted); font-size: var(--fs-sm); }
 .git-section-tab.is-selected { box-shadow: inset 0 -2px 0 var(--theme-accent); }
 
 /* Diff header: added and removed line counts beside the file name, tinted at low alpha. */

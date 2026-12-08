@@ -36,10 +36,11 @@ describe("Git Changes segment styles", () => {
     expect(ruleBody(".git-section-tab")).toMatch(/padding:\s*4px\s+6px/);
   });
 
-  it("leaves scrolling to the repository list, the one scroll, so the section panel does not nest one", () => {
+  it("gives Changes, Outgoing and History one fixed height that scrolls inside, and centres the empty message", () => {
     const panel = ruleBody(".git-section-panel");
-    expect(panel).not.toMatch(/overflow-y:\s*auto/);
-    expect(panel).not.toMatch(/max-height:/);
+    expect(panel).toMatch(/(^|;)\s*height:\s*\d+px/);
+    expect(panel).toMatch(/overflow-y:\s*auto/);
+    expect(ruleBody(".git-section-empty")).toMatch(/place-items:\s*center/);
   });
 });
 
