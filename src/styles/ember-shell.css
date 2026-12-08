@@ -45,6 +45,20 @@
   border: 1px solid var(--theme-border);
   border-radius: var(--shell-radius);
   background: var(--theme-chrome);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Dragging the window must never select title bar text. */
+.app-shell[data-theme] .titlebar * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Text inside drag regions passes the mousedown to the drag region. */
+.app-shell[data-theme] .titlebar-breadcrumb > *,
+.app-shell[data-theme] .titlebar .brand-logo {
+  pointer-events: none;
 }
 .app-shell[data-theme] .brand { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .app-shell[data-theme] .brand-logo { width: 22px; height: 22px; flex: none; display: block; }
