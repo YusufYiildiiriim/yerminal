@@ -67,15 +67,6 @@
 .app-shell[data-theme] .app-panel-menu-action:hover { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-menu-action:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
-/* App badge: two letters on a tint of the app's own hue. The letters and the hue come from data-initials and --app-hue, so the button text stays the plain name. */
-.app-shell[data-theme] [data-initials] { --app-hue: 210; }
-.app-shell[data-theme] [data-initials]::before {
-  content: attr(data-initials); flex: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
-  background: hsl(var(--app-hue) 80% 60% / .15); border: 1px solid hsl(var(--app-hue) 80% 65% / .3); color: hsl(var(--app-hue) 90% 78%);
-  font-family: var(--font-code); font-weight: 500; line-height: 1;
-}
-.app-shell[data-theme] .app-panel-menu-item[data-initials]::before { width: 20px; height: 20px; border-radius: 4px; font-size: var(--fs-xs); }
-
 /* Name and remove confirmation sit in their own card above the content, never over the native window. */
 .app-shell[data-theme] .app-panel-name-form,
 .app-shell[data-theme] .app-panel-confirm { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font-size: var(--fs-sm); line-height: 1.4; }
@@ -121,13 +112,12 @@
 .app-shell[data-theme] .app-panel-group-count { font-family: var(--font-code); }
 .app-shell[data-theme] .app-panel-empty-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .app-shell[data-theme] .app-panel-empty-item {
-  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: 8px; padding: 8px; text-align: left;
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 8px; text-align: left;
   border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); cursor: pointer; transition: background-color .15s ease;
 }
 .app-shell[data-theme] .app-panel-empty-item:hover { background: var(--hover); }
-.app-shell[data-theme] .app-panel-empty-item::before { grid-column: 1; grid-row: 1; justify-self: start; width: 28px; height: 28px; border-radius: 6px; font-size: var(--fs-sm); }
 .app-shell[data-theme] .app-panel-empty-item::after { content: ""; grid-column: 2; grid-row: 1; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--text-muted) 60%, transparent); }
-.app-shell[data-theme] .app-panel-empty-name { grid-column: 1 / -1; grid-row: 2; min-width: 0; display: flex; flex-direction: column; overflow: hidden; font-size: var(--fs-md); line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+.app-shell[data-theme] .app-panel-empty-name { grid-column: 1; grid-row: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; font-size: var(--fs-md); line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 .app-shell[data-theme] .app-panel-empty-name::after { content: attr(data-sub); }
 .app-shell[data-theme] .app-panel-no-match { margin: 0; padding: 12px 4px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.6; text-align: center; }
 .app-shell[data-theme] .app-panel-empty-footer { flex: none; display: flex; padding-top: 12px; border-top: 1px solid var(--theme-border); }

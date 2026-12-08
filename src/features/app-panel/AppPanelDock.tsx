@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { READY_MADE_APPS, hueOf, initialsOf, nameOf, splitApps, type AppInfo } from "./apps";
+import { READY_MADE_APPS, nameOf, splitApps, type AppInfo } from "./apps";
 import { isDockRectUsable, toDeviceRect, toDockRect, type DockRect } from "./dockRect";
 import { clampDockWidth, readDockPrefs, writeDockPrefs } from "./dockPrefs";
 import { SnapshotView } from "./SnapshotView";
@@ -41,8 +41,6 @@ const KEY_STEP = 16;
 type Editor = { mode: "add" } | { mode: "edit"; id: string; exeName: string };
 
 /** The badge of an app (two letters, own tint) is drawn by CSS from these, so the button text stays the plain name. */
-const badgeProps = (app: AppInfo) => ({ "data-initials": initialsOf(app.name), style: { "--app-hue": hueOf(app.id) } as CSSProperties });
-
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
 
 /**
@@ -453,13 +451,13 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
             <div className="app-panel-menu" role="menu" aria-label="Apps" onKeyDown={(event) => { if (event.key === "Escape") setMenuOpen(false); }}>
               {ready.length > 0 && <div className="app-panel-menu-label" role="presentation">Ready-made</div>}
               {ready.map((app) => (
-                <button key={app.id} className="app-panel-menu-item" {...badgeProps(app)} type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
+                <button key={app.id} className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
               ))}
               <div className="app-panel-menu-separator" role="separator" />
               {own.length > 0 && <div className="app-panel-menu-label" role="presentation">Your apps</div>}
               {own.map((app) => (
                 <div key={app.id} className="app-panel-menu-row" role="none">
-                  <button className="app-panel-menu-item" {...badgeProps(app)} type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
+                  <button className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
                   <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
                     <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
                   </button>
@@ -513,7 +511,7 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
                   <div className="app-panel-group-head"><span>{label as string}</span><span className="app-panel-group-count">{(group as AppInfo[]).length}</span></div>
                   <div className="app-panel-empty-list">
                     {(group as AppInfo[]).map((app) => (
-                      <button key={app.id} className="app-panel-empty-item" {...badgeProps(app)} data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onClick={() => launch(app)}><span className="app-panel-empty-name">{app.name}</span></button>
+                      <button key={app.id} className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onClick={() => launch(app)}><span className="app-panel-empty-name">{app.name}</span></button>
                     ))}
                   </div>
                 </section>
