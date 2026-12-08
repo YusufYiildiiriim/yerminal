@@ -66,7 +66,7 @@ export function writeDockPlacement(placement: AppPlacement, storage: WriteStorag
 
 /**
  * Dialogs and menus are HTML and cannot draw over the native app window, so the window is
- * hidden while one is rendered.
+ * hidden while one is rendered. Notifications (toasts) are drawn in HTML too, so they count while they reach it.
  */
-export const BLOCKING_OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]';
+export const BLOCKING_OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"], .app-toast';
 
