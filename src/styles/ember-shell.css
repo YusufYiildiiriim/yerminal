@@ -196,8 +196,11 @@
 .app-shell[data-theme] .workspace-top .tool-primary-switch {
   gap: 2px; padding: 3px; border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: var(--theme-surface);
 }
-.app-shell[data-theme] .git-tool-switch { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--theme-border); }
-.app-shell[data-theme] .git-tool-switch .tool-primary-switch { margin: 0; }
+/* Same box as .workspace-top, so the switch does not move when the rail swaps Workspace and Git. */
+.app-shell[data-theme] .git-tool-switch { flex: none; padding: 12px; border-bottom: 1px solid var(--theme-border); }
+.app-shell[data-theme] .git-tool-switch .tool-primary-switch { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+.app-shell[data-theme] .workspace-top .tool-primary-switch-item,
+.app-shell[data-theme] .git-tool-switch .tool-primary-switch-item { height: var(--control-h-md); padding: 0 8px; font-size: var(--fs-sm); }
 .app-shell[data-theme] .tool-primary-switch-item { position: relative; border-radius: 6px; color: var(--text-muted); font-weight: 500; }
 .app-shell[data-theme] .tool-primary-switch-item:hover { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .tool-primary-switch-item.selected,

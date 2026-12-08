@@ -470,11 +470,6 @@
 .git-commit-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-commit-button small { flex: none; }
 
-/* Git Changes / Git Graph switch: icon-less labels so both stay readable in a narrow rail. */
-.app-shell[data-theme] .git-tool-switch .tool-primary-switch { margin: 6px 8px; padding: 2px; }
-.app-shell[data-theme] .git-tool-switch .tool-primary-switch-item { height: var(--control-h-md); padding: 0 4px; font-size: var(--fs-xs); }
-.app-shell[data-theme] .git-tool-switch .tool-sidebar-icon { display: none; }
-
 /* Changes rows (reference git-changes-diff.html): name with its folder on the left, the status letter on the right. */
 .tool-content .change-name { display: flex; align-items: baseline; gap: var(--space-2); flex: 1 1 auto; min-width: 0; }
 .tool-content .change-name .change-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -493,8 +488,6 @@
 /* Design reference pass: sentence-case caption, segmented primary switch, flat group headers. */
 .tool-content .git-repository-caption-label { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
 .tool-content .git-repository-caption-count { font-size: var(--fs-sm); }
-.app-shell[data-theme] .git-tool-switch .tool-primary-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; border: 1px solid var(--theme-border); border-radius: 8px; background: color-mix(in srgb, var(--theme-surface) 60%, #000); }
-.app-shell[data-theme] .git-tool-switch .tool-primary-switch-item { justify-content: center; height: var(--control-h-md); border-radius: 6px; font-size: var(--fs-sm); font-weight: 500; }
 .tool-content .git-repository-toggle { border-radius: 8px; padding: var(--space-2) var(--space-3); }
 .tool-content .git-commit-button { min-height: var(--control-h-md); border-radius: 8px; border-color: var(--theme-border); background: var(--theme-surface); color: var(--text-muted); font-size: var(--fs-sm); }
 .tool-content .git-commit-button > span:first-child { color: inherit; }
