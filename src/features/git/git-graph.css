@@ -144,3 +144,5 @@
 .gg-commit > .gg-refs { align-self: center; }
 .gg-author { margin-left: 0; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-mono-ui); font-size: var(--fs-xs); }
 .gg-commits > li.open { border: 1px solid var(--theme-border); }
+/* History is capped so a long pushed list does not push the rest of the repository block away; it scrolls inside. */
+.hist-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
