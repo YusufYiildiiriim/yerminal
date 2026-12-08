@@ -20,9 +20,11 @@ type UseKeyboardShortcutsArgs = {
   activeTerminalWorkspace: TerminalWorkspace | undefined;
   activeViewKey: string;
   setTerminalViews: Dispatch<SetStateAction<Record<string, string | null>>>;
+  /** Leaves single-terminal focus mode and shows the whole group again. */
+  exitTerminalFocus: () => void;
 };
 
-export function useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews }: UseKeyboardShortcutsArgs) {
+export function useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews, exitTerminalFocus }: UseKeyboardShortcutsArgs) {
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
@@ -36,6 +38,12 @@ export function useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOp
       const consumeShortcut = () => { event.preventDefault(); event.stopPropagation(); };
       const hasAppModifier = event.ctrlKey || event.metaKey;
       const isQuickOpenShortcut = hasAppModifier && !event.altKey && !event.shiftKey && key === "p";
+      // Esc leaves terminal focus mode. Inside the terminal Esc belongs to the shell (vim, readline), so it needs Shift there.
+      if (key === "escape" && focusedTerminalView && activeTerminalWorkspace && !terminalOpenPrompt && !settingsOpen && !quickOpenOpen && !event.ctrlKey && !event.metaKey && !event.altKey && (isTerminalInput ? event.shiftKey : !isTextEntry && !isEditorInput) && !(target instanceof Element && target.closest("[role=dialog], [role=alertdialog], [role=menu]"))) {
+        consumeShortcut();
+        exitTerminalFocus();
+        return;
+      }
       if (isTextEntry && !isTerminalInput && !isEditorInput) {
         if (isQuickOpenShortcut) consumeShortcut();
         return;
@@ -73,5 +81,5 @@ export function useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOp
     };
     window.addEventListener("keydown", handleShortcut, true);
     return () => window.removeEventListener("keydown", handleShortcut, true);
-  }, [activeTerminalId, activeTerminalWorkspace, activeGroupTerminals, closeTerminal, focusTerminal, focusedTerminalView, quickOpenOpen, settingsOpen, splitActiveTerminal, startTerminal, terminalOpenPrompt]);
+  }, [activeTerminalId, activeTerminalWorkspace, activeGroupTerminals, closeTerminal, focusTerminal, exitTerminalFocus, focusedTerminalView, quickOpenOpen, settingsOpen, splitActiveTerminal, startTerminal, terminalOpenPrompt]);
 }

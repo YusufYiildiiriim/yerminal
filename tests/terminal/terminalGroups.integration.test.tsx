@@ -332,6 +332,20 @@ describe("remembered terminal view per group", () => {
     expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
   });
 
+  it("marks the focused terminal and Escape leaves focus mode", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
+    await addTerminal(user, 2);
+    await waitFor(() => expect(visiblePanes()).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "Select terminal bash" }));
+    await waitFor(() => expect(visiblePanes()).toHaveLength(1));
+    expect(screen.getByText("Focused")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(visiblePanes()).toHaveLength(2));
+    expect(screen.queryByText("Focused")).not.toBeInTheDocument();
+  });
+
   it("remembers a group's focused terminal and restores it when coming back", async () => {
     const user = userEvent.setup();
     render(<App />);
