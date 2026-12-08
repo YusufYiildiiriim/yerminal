@@ -68,8 +68,12 @@
   --change-row-tint: color-mix(in srgb, var(--theme-accent, #b3a3ee) 10%, var(--theme-surface, #19191f));
 }
 .tool-content .change-row:hover,
-.tool-content .change-row.selected,
 .tool-content .change-row:focus-within {
+  background: var(--change-row-tint);
+}
+/* Only the selected row carries the accent edge and the stronger fill; the others stay plain. */
+.tool-content .change-row.selected {
+  --change-row-tint: color-mix(in srgb, var(--theme-accent, #b3a3ee) 20%, var(--theme-surface, #19191f));
   border-left-color: var(--theme-accent, #b3a3ee);
   background: var(--change-row-tint);
 }
