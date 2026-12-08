@@ -89,7 +89,10 @@ pub(crate) async fn git_diff(path: String, file_path: String, staged: bool) -> R
 }
 
 #[tauri::command]
-pub(crate) async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>, after: Option<String>) -> Result<Vec<CommitInfo>, String> {
+pub(crate) async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>, after: Option<String>, all: Option<bool>) -> Result<Vec<CommitInfo>, String> {
+    if all == Some(true) {
+        return git_read(path.clone(), move || crate::git::all_history(&path, after.as_deref(), skip, limit)).await;
+    }
     git_read(path.clone(), move || match branch.as_deref().filter(|name| !name.is_empty()) {
         Some(name) => crate::git::branch_history(&path, name, after.as_deref(), skip, limit),
         None => crate::git::history(&path, after.as_deref(), skip, limit),

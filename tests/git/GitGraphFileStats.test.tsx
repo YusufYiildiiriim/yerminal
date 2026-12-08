@@ -19,7 +19,7 @@ describe("Git Graph: each changed file shows its added and removed lines", () =>
     });
     const user = userEvent.setup();
     render(<GitGraphList repoPath="C:/repo" currentBranch="develop" onError={vi.fn()} onOpenFile={vi.fn()} />);
-    const list = await screen.findByRole("list", { name: "Commits on develop" });
+    const list = await screen.findByRole("list", { name: "Commits on all branches" });
     await user.click(await within(list).findByRole("button", { name: /Edit notes/ }));
     const row = await within(list).findByRole("button", { name: "notes.txt" });
     expect(within(row).getByText("+2 −1")).toBeInTheDocument();

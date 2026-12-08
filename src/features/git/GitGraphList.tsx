@@ -7,8 +7,6 @@ import { LoadingState } from "../../components/LoadingState";
 import "./git-graph.css";
 
 export const GRAPH_PAGE_SIZE = 30;
-/** The label the backend gives a detached HEAD; it is not a branch name, so history reads HEAD instead. */
-const DETACHED_LABEL = "(detached HEAD)";
 /** Width of one lane column in pixels, and the lane colours in order (theme tokens, see git-graph.css). */
 const LANE_PX = 12;
 const LANE_COLORS = ["var(--theme-accent)", "var(--text-green)", "var(--text-amber)", "var(--text-muted)"];
@@ -76,15 +74,13 @@ export function GitGraphList({ repoPath, currentBranch = "", reloadKey = 0, onEr
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
-  const historyBranch = currentBranch && currentBranch !== DETACHED_LABEL ? currentBranch : "";
   const loadPage = async (skip: number) => {
     if (!repoPath || !isTauri()) return;
     const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const branchArgs = historyBranch ? { branch: historyBranch } : {};
-      const page = await invoke<CommitInfo[]>("git_history", { path: repoPath, skip, limit: GRAPH_PAGE_SIZE + 1, ...branchArgs });
+      const page = await invoke<CommitInfo[]>("git_history", { path: repoPath, skip, limit: GRAPH_PAGE_SIZE + 1, all: true });
       if (requestId !== requestRef.current) return;
       const list = Array.isArray(page) ? page : [];
       setCommits((current) => (skip === 0 ? [] : current).concat(list.slice(0, GRAPH_PAGE_SIZE)));
@@ -252,7 +248,7 @@ export function GitGraphList({ repoPath, currentBranch = "", reloadKey = 0, onEr
     {error && commits.length === 0 && <div className="gb-note gb-error" role="alert"><span>{error}</span> <button type="button" className="gb-retry" onClick={() => void loadPage(0)}>Retry</button></div>}
     {loading && commits.length === 0 && !error && <LoadingState label="Loading commits…" centered />}
     {!loading && !error && commits.length === 0 && <div className="gb-note">No commits</div>}
-    {commits.length > 0 && <ul className="gb-commits gg-commits" aria-label={`Commits on ${historyBranch || "HEAD"}`}>
+    {commits.length > 0 && <ul className="gb-commits gg-commits" aria-label="Commits on all branches">
       {visible.map((commit) => {
         const open = openId === commit.id;
         const subject = commit.message.split(/\r?\n/)[0] ?? "";

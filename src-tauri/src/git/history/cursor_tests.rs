@@ -262,3 +262,16 @@ fn upstream_walk_is_cached_per_upstream_tip() {
     assert!(Arc::ptr_eq(&first, &again), "same upstream reuses the walk");
     assert_eq!(ids(&pushed_history(&path, 0, 4).expect("pushed page").commits), ids(&history(&path, None, 0, 4).expect("head page")), "pushed page reads the same walk");
 }
+
+#[test]
+fn all_history_includes_unmerged_branches() {
+    let (_dir, path) = merged_fixture();
+    let repo = Repository::open(&path).expect("open repository");
+    let head = repo.head().expect("head").peel_to_commit().expect("head commit");
+    let tree = head.tree().expect("tree");
+    commit_at(&repo, Some("refs/heads/side"), &tree, &[head.id()], "side only", 1_800_000_000);
+    let head_only = history(&path, None, 0, 100).expect("head history");
+    let all = all_history(&path, None, 0, 100).expect("all history");
+    assert_eq!(all.len(), head_only.len() + 1);
+    assert!(all.iter().any(|commit| commit.message.starts_with("side only")));
+}

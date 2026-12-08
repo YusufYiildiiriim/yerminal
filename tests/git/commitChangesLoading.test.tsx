@@ -51,7 +51,7 @@ describe("commit changes wait centered in the Git panel", () => {
     const user = userEvent.setup();
     render(<GitGraphList repoPath="C:/repo" currentBranch="develop" onError={vi.fn()} onOpenFile={vi.fn()} />);
 
-    const list = await screen.findByRole("list", { name: "Commits on develop" });
+    const list = await screen.findByRole("list", { name: "Commits on all branches" });
     await user.click(await within(list).findByRole("button", { name: /Add graph view/ }));
     const wait = (await screen.findByText("Loading changed files…")).closest(".loading-state");
     expect(wait).toHaveClass("loading-state", "is-centered");
