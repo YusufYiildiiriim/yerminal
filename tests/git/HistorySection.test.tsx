@@ -231,3 +231,12 @@ describe("HistorySection refresh by HEAD and upstream", () => {
     await waitFor(() => expect(calls("git_pushed_history")).toHaveLength(2));
   });
 });
+
+describe("history cap", () => {
+  it("stops offering more once the cap is reached or the page is short", async () => {
+    const { historyHasMore, HISTORY_MAX_COMMITS, HISTORY_PAGE_SIZE } = await import("../../src/features/git/HistorySection");
+    expect(historyHasMore(HISTORY_PAGE_SIZE, HISTORY_PAGE_SIZE)).toBe(true);
+    expect(historyHasMore(HISTORY_PAGE_SIZE - 1, 10)).toBe(false);
+    expect(historyHasMore(HISTORY_PAGE_SIZE, HISTORY_MAX_COMMITS)).toBe(false);
+  });
+});
