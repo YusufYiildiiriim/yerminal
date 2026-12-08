@@ -59,13 +59,13 @@ describe("Sidebar and header layout redesign", () => {
 
     const rail = screen.getByRole("navigation", { name: "Workspace tools" });
     const railLabels = within(rail).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
-    expect(railLabels.slice(0, 3)).toEqual(["Terminals", "Editor", "Git"]);
-    // Stitch terminals rail: a top group (Terminals, Editor, Git) and a bottom group (Settings, Auto-hide); no separator or version label.
+    expect(railLabels.slice(0, 3)).toEqual(["Workspace", "Git", "Apps"]);
+    // Terminals rail: a top group (Workspace, Git, Apps) and a bottom group (Settings, Auto-hide); no separator or version label.
     expect(rail.querySelectorAll(".rail-group")).toHaveLength(2);
     expect(rail.querySelector(".tool-sidebar-separator")).not.toBeInTheDocument();
     const switcher = screen.getByRole("tablist", { name: "Editor / Terminal" });
     expect(within(switcher).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Terminals", "Editor"]);
-    expect(within(rail).getByRole("button", { name: "Terminals" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(rail).getByRole("button", { name: "Workspace" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(within(rail).getByRole("button", { name: "Git" }));
     expect(within(rail).getByRole("button", { name: "Git" })).toHaveAttribute("aria-pressed", "true");
@@ -74,7 +74,7 @@ describe("Sidebar and header layout redesign", () => {
     expect(within(gitSwitcher).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Git Changes", "Git Graph"]);
     await user.click(within(gitSwitcher).getByRole("tab", { name: "Git Graph" }));
     expect(screen.getByRole("region", { name: "Git Graph" })).toBeInTheDocument();
-    await user.click(within(rail).getByRole("button", { name: "Terminals" }));
+    await user.click(within(rail).getByRole("button", { name: "Workspace" }));
     expect(screen.getByRole("tab", { name: "Terminals" })).toHaveAttribute("aria-selected", "true");
     await user.click(within(rail).getByRole("button", { name: "Git" }));
     expect(screen.getByRole("tab", { name: "Git Graph" })).toHaveAttribute("aria-selected", "true");
@@ -102,7 +102,8 @@ describe("Sidebar and header layout redesign", () => {
     expect(within(panel).getByText(/^[0-9]+ groups? · [0-9]+ terminals?$/)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Choose terminal group" })).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "Resource usage" })).not.toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: /^Workspace / })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /^Workspace / })).not.toBeInTheDocument();
+    expect(within(document.querySelector(".titlebar") as HTMLElement).getByRole("button", { name: /^Workspace / })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Add terminal" })).toBeInTheDocument();
     const layout = within(panel).getByRole("group", { name: "Terminal layout mode" });
     expect(within(layout).getByRole("button", { name: "Split" })).toBeInTheDocument();
@@ -161,7 +162,7 @@ describe("Sidebar and header layout redesign", () => {
     await user.keyboard("{Control>}{Shift>}g{/Shift}{/Control}");
     expect(screen.getByRole("tab", { name: "Git Changes" })).toHaveAttribute("aria-selected", "true");
     expect(document.querySelector(".titlebar-breadcrumb")).toHaveTextContent(/^Git Changes/);
-    await user.click(within(rail).getByRole("button", { name: "Terminals" }));
+    await user.click(within(rail).getByRole("button", { name: "Workspace" }));
     await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
     expect(screen.getByRole("tab", { name: "Git Graph" })).toHaveAttribute("aria-selected", "true");
     expect(document.querySelector(".titlebar-breadcrumb")).toHaveTextContent(/^Git Graph/);
@@ -191,8 +192,8 @@ describe("Sidebar and header layout redesign", () => {
   it("keeps workspace actions in the folder menu, closes it on Escape and returns focus to the trigger", async () => {
     const user = userEvent.setup();
     render(<App />);
-    const panel = document.querySelector(".tools-panel") as HTMLElement;
-    const trigger = within(panel).getByRole("button", { name: /^Workspace / });
+    const titlebar = document.querySelector(".titlebar") as HTMLElement;
+    const trigger = within(titlebar).getByRole("button", { name: /^Workspace / });
 
     await user.click(trigger);
     const menu = await screen.findByRole("menu", { name: "Workspace" });

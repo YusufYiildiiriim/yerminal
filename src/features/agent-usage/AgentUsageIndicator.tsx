@@ -62,6 +62,7 @@ export function AgentUsageIndicator({ enabled }: { enabled: boolean }) {
   const hot = busiest !== null && busiest.usedPercent > 80;
   return <>
     <button ref={triggerRef} type="button" className={`agent-usage-indicator${hot ? " is-hot" : ""}`} aria-label="Agent usage" aria-haspopup="dialog" aria-expanded={open} title="Agent usage" onClick={() => setOpen((value) => !value)}>
+      <svg className="agent-usage-indicator-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-5" /></svg>
       <span>{busiest ? `${busiest.id} ${busiest.usedPercent}%` : "usage"}</span>
       {busiest && <span className="agent-usage-indicator-bar" aria-hidden="true"><span className="agent-usage-indicator-fill" style={{ width: `${busiest.usedPercent}%` }} /></span>}
     </button>

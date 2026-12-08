@@ -25,6 +25,7 @@ import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
 import { useAppSettings } from "./features/settings/useAppSettings";
 import { WorkspaceViewLayout } from "./features/workspace/WorkspaceViewLayout";
 import { WorkspacePanel } from "./features/workspace/WorkspacePanel";
+import { WorkspaceFolderMenu } from "./features/workspace/WorkspaceFolderMenu";
 import { WelcomeScreen } from "./features/workspace/WelcomeScreen";
 import { OpenWorkspaceDialog } from "./features/workspace/OpenWorkspaceDialog";
 import { WorkspaceNameDialog } from "./features/workspace/WorkspaceNameDialog";
@@ -241,11 +242,12 @@ function App() {
 
   return (
     <main className="app-shell" data-theme={settings.theme} style={{ "--editor-font-family": settings.editorFontFamily, "--editor-font-size": settings.editorFontSize + "px", "--terminal-font-family": settings.terminalFontFamily, "--terminal-font-size": settings.terminalFontSize + "px", "--terminal-scrollback": String(settings.terminalScrollback ?? DEFAULT_TERMINAL_SCROLLBACK), "--terminal-gpu-rendering": normalizeTerminalGpuRendering(settings.terminalGpuRendering) ? "on" : "off" } as CSSProperties}>
-      <WindowTitleBar breadcrumb={titlebarBreadcrumb} usage={<AgentUsageIndicator enabled={settings.agentUsageEnabled} />} />
+      <WindowTitleBar breadcrumb={titlebarBreadcrumb} workspace={<WorkspaceFolderMenu workspaces={terminalWorkspaceState.workspaces} activeId={activeTerminalWorkspace?.id ?? ""} folders={workspaceFolders} activePath={repoPath} onActivateWorkspace={activateWorkspace} onCreateWorkspace={createWorkspace} onOpenFolder={() => void openFolderWorkspace()} onOpenWorkspace={() => setOpenWorkspaceOpen(true)} onRenameWorkspace={renameWorkspace} onDeleteWorkspace={() => void deleteWorkspace()} onAddFolder={() => void addWorkspaceFolders()} onActivateFolder={(path) => void activateWorkspaceFolder(path, [], { changeTerminalDirectory: false })} onRemoveFolder={removeWorkspaceFolder} onOpenTerminalHere={(path) => handleFolderContextAction("open-terminal", { root: path, path, isWorkspaceRoot: true })} />} usage={<AgentUsageIndicator enabled={settings.agentUsageEnabled} />} />
 
       <div className="shell-body" ref={shellBodyRef}>
       <LeftActivityRail
         activeTool={activeTool}
+        workspaceTool={lastToolByGroupRef.current.workspace}
         gitTool={lastToolByGroupRef.current.git}
         onToolClick={handleToolClick}
         onOpenSettings={(section) => { setSettingsInitialSection(section ?? "appearance"); setSettingsOpen(true); }}

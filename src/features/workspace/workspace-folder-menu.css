@@ -4,6 +4,9 @@
   border: 1px solid var(--theme-border); border-radius: var(--shell-radius); background: transparent; color: var(--theme-text);
   font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer;
 }
+/* In the title bar, right of the brand: a compact 28 px button instead of the full-width sidebar one. */
+.app-shell[data-theme] .titlebar-workspace { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; }
+.app-shell[data-theme] .titlebar-workspace .wfm-trigger { flex: 0 1 auto; max-width: 240px; height: 28px; padding: 0 10px; }
 .app-shell[data-theme] .wfm-trigger:hover { background: var(--theme-hover); }
 .app-shell[data-theme] .wfm-trigger svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .wfm-trigger-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
