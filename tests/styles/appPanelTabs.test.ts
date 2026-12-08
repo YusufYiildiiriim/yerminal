@@ -48,10 +48,9 @@ describe("app panel single row uses the Stitch chip language", () => {
     const tab = body(".app-panel-tab");
     expect(tab).toMatch(/height:\s*28px/);
     expect(tab).toMatch(/border-radius:\s*8px/);
-    expect(tab).toContain("border: 1px solid transparent");
+    expect(tab).toContain("border: 1px solid var(--theme-border)");
     const active = body('.app-panel-tab[data-active="true"]');
-    expect(active).toContain("border-color: var(--theme-border)");
-    expect(active).toContain("var(--theme-accent)");
+    expect(active).toContain("border-color: var(--theme-accent)");
   });
 
   it("keeps 28 px icon buttons and a 24 px tab close", () => {
