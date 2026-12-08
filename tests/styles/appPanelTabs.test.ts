@@ -12,7 +12,7 @@ function body(selector: string): string {
   return found.join(";");
 }
 
-// One row: title, tabs, add, collapse. The tabs are 28 px chips with an 8 px radius; the active one is filled and bordered.
+// One row: the active app (icon + name), add, collapse. No tab strip.
 describe("app panel single row uses the Stitch chip language", () => {
   it("is one transparent row inside the card: no frame, no second strip", () => {
     const row = body(".app-panel-header");
@@ -22,39 +22,26 @@ describe("app panel single row uses the Stitch chip language", () => {
     expect(() => body(".app-panel-tabs-row")).toThrow();
   });
 
-  it("keeps the title, the add button and the collapse button fixed while the tabs take the space", () => {
-    expect(body(".app-panel-header h2")).toMatch(/flex:\s*none/);
+  it("keeps the add and collapse buttons fixed while the active app name shrinks with an ellipsis", () => {
     expect(body(".app-panel-add")).toMatch(/flex:\s*none/);
     expect(body(".app-panel-icon-button")).toMatch(/flex:\s*none/);
-    const tabs = body(".app-panel-tabs");
-    expect(tabs).toMatch(/flex:\s*1 1 auto/);
-    expect(tabs).toMatch(/min-width:\s*0/);
-    expect(tabs).toMatch(/overflow-x:\s*auto/);
+    expect(body(".app-panel-header h2.app-panel-current")).toMatch(/min-width:\s*0/);
+    expect(body(".app-panel-current-select")).toMatch(/min-width:\s*0/);
+    expect(body(".app-panel-current-name")).toMatch(/text-overflow:\s*ellipsis/);
+    expect(() => body(".app-panel-tabs")).toThrow();
+    expect(() => body(".app-panel-tab")).toThrow();
   });
 
-  it("sizes every tab to its content (no min-width gap, active included), caps long names with an ellipsis, then scrolls on a thin 3 px bar", () => {
-    const tab = body(".app-panel-tab");
-    expect(tab).toMatch(/flex:\s*0 0 auto/);
-    expect(tab).not.toMatch(/min-width:\s*[1-9]/);
-    expect(tab).toMatch(/max-width:\s*200px/);
-    expect(body('.app-panel-tab[data-active="true"]')).not.toMatch(/min-width/);
-    expect(body(".app-panel-tab-select")).toMatch(/text-overflow:\s*ellipsis/);
-    expect(body(".app-panel-tab-select")).toMatch(/min-width:\s*0/);
-    expect(body(".app-panel-tabs")).toMatch(/scrollbar-width:\s*thin/);
-    expect(body(".app-panel-tabs::-webkit-scrollbar")).toMatch(/height:\s*3px/);
+  it("draws the active app icon as a 28 px tile with an 8 px radius", () => {
+    const icon = body(".app-panel-current-icon");
+    expect(icon).toMatch(/width:\s*28px/);
+    expect(icon).toMatch(/height:\s*28px/);
+    expect(icon).toMatch(/border-radius:\s*8px/);
+    expect(icon).toContain("border: 1px solid var(--theme-border)");
   });
 
-  it("draws tabs as 28 px chips with an 8 px radius and fills the active one", () => {
-    const tab = body(".app-panel-tab");
-    expect(tab).toMatch(/height:\s*28px/);
-    expect(tab).toMatch(/border-radius:\s*8px/);
-    expect(tab).toContain("border: 1px solid var(--theme-border)");
-    const active = body('.app-panel-tab[data-active="true"]');
-    expect(active).toContain("border-color: var(--theme-accent)");
-  });
-
-  it("keeps 28 px icon buttons and a 24 px tab close", () => {
-    expect(body(".app-panel-tab-close")).toMatch(/width:\s*24px/);
+  it("keeps 28 px icon buttons and a 24 px close", () => {
+    expect(body(".app-panel-current-close")).toMatch(/width:\s*24px/);
     expect(body(".app-panel-icon-button")).toMatch(/width:\s*28px/);
   });
 });
