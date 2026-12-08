@@ -49,7 +49,7 @@ const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false 
  * Right dock. The hosted app window (the user's own browser, default profile) is placed
  * over `.app-panel-content` only; the header row (title, tabs, add, collapse) and menus sit above it.
  */
-export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange }: {
+export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null }: {
   open: boolean;
   onClose: () => void;
   /** Opens the dock when the app moves back to the panel while the dock is closed. */
@@ -61,6 +61,10 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   stageHost?: HTMLElement | null;
   onPlacementChange?: (placement: AppPlacement) => void;
   onHostedChange?: (hosted: boolean) => void;
+  /** Open apps (id and display name) and the active one, for the right rail. */
+  onAppsChange?: (apps: { id: string; name: string }[], active: string | null) => void;
+  /** A rail click asking to show an app; `seq` makes repeated clicks on one app count. */
+  activateRequest?: { id: string; seq: number } | null;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
@@ -268,6 +272,16 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     const rect = currentRect();
     if (rect) void run("app_panel_activate", { id, rect });
   };
+
+  useEffect(() => {
+    onAppsChange?.(state.apps.map((id) => ({ id, name: nameOf(id, apps, seenNames.current) })), state.active);
+  }, [state.apps, state.active, apps, onAppsChange]);
+
+  const activateRef = useRef(activate);
+  activateRef.current = activate;
+  useEffect(() => {
+    if (activateRequest && open) activateRef.current(activateRequest.id);
+  }, [activateRequest, open]);
 
   /** Switches the active tab between filling the dock and a free window kept inside it; the backend remembers it per app. */
   const toggleMode = (id: string, free: boolean) => {

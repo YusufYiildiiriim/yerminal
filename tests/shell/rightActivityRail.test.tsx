@@ -22,6 +22,19 @@ describe("RightActivityRail", () => {
     expect(screen.getByRole("button", { name: "Apps" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("lists open apps as named squares without icons and reports the clicked app", () => {
+    const onSelectApp = vi.fn();
+    render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube" }, { id: "x", name: "X" }]} activeApp="x" onSelectApp={onSelectApp} />);
+    const rail = screen.getByRole("navigation", { name: "Right activity rail" });
+    expect(rail.querySelector("svg")).toBeNull();
+    const list = screen.getByRole("list", { name: "Open apps" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["YouTube", "X"]);
+    expect(items[1].getAttribute("aria-current")).toBe("true");
+    fireEvent.click(items[0]);
+    expect(onSelectApp).toHaveBeenCalledWith("yt");
+  });
+
   it("reports the auto-hide state and toggles it", () => {
     const onToggleAutoHide = vi.fn();
     const { rerender } = render(<RightActivityRail appsOpen={true} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={onToggleAutoHide} />);
