@@ -206,7 +206,7 @@
 }
 .app-shell[data-theme] .git-tool-switch { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--theme-border); }
 .app-shell[data-theme] .git-tool-switch .tool-primary-switch { margin: 0; }
-.app-shell[data-theme] .tool-primary-switch-item { position: relative; border-radius: 6px; color: var(--theme-muted); font-weight: 500; }
+.app-shell[data-theme] .tool-primary-switch-item { position: relative; border-radius: 6px; color: var(--text-muted); font-weight: 500; }
 .app-shell[data-theme] .tool-primary-switch-item:hover { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .tool-primary-switch-item.selected,
 .app-shell[data-theme] .tool-primary-switch-item.selected:hover { background: var(--theme-raised); color: var(--theme-text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--theme-accent); }
