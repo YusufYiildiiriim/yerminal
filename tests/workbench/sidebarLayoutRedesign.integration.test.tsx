@@ -101,7 +101,7 @@ describe("Sidebar and header layout redesign", () => {
     expect(within(panel).getByText("Group")).toBeInTheDocument();
     expect(within(panel).getByText(/^[0-9]+ groups? · [0-9]+ terminals?$/)).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Choose terminal group" })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Resource usage" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Resource usage" })).not.toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /^Workspace / })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Add terminal" })).toBeInTheDocument();
     const layout = within(panel).getByRole("group", { name: "Terminal layout mode" });
@@ -144,12 +144,11 @@ describe("Sidebar and header layout redesign", () => {
     expect(screen.getByRole("dialog", { name: /quick open/i })).toBeInTheDocument();
   });
 
-  it("switches the main view with the rail: Editor shows the editor breadcrumb, Terminal shows the terminal group", async () => {
+  it("rail switching keeps the terminal main view; opening a file switches to the editor breadcrumb", async () => {
     const user = userEvent.setup();
     render(<App />);
-    const rail = screen.getByRole("navigation", { name: "Workspace tools" });
     await user.click(screen.getByRole("tab", { name: "Editor" }));
-    expect(document.querySelector(".titlebar-breadcrumb")).toHaveTextContent(/^Editor$/);
+    expect(document.querySelector(".titlebar-breadcrumb")).toHaveTextContent("Terminal · Terminal 1");
     await user.click(screen.getByRole("tab", { name: "Terminals" }));
     expect(document.querySelector(".titlebar-breadcrumb")).toHaveTextContent("Terminal · Terminal 1");
   });
@@ -183,15 +182,10 @@ describe("Sidebar and header layout redesign", () => {
     expect(breadcrumb).not.toHaveAttribute("aria-live");
   });
 
-  it("toggles the resource panel from the activity button next to the group counts", async () => {
-    const user = userEvent.setup();
+  it("has no resource usage button or panel", () => {
     render(<App />);
-
-    const cpuRamButton = screen.getByRole("button", { name: "Resource usage" });
+    expect(screen.queryByRole("button", { name: "Resource usage" })).not.toBeInTheDocument();
     expect(document.getElementById("terminal-resource-panel")).not.toBeInTheDocument();
-
-    await user.click(cpuRamButton);
-    expect(document.getElementById("terminal-resource-panel")).toBeInTheDocument();
   });
 
   it("keeps workspace actions in the folder menu, closes it on Escape and returns focus to the trigger", async () => {

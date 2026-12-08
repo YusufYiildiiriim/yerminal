@@ -18,7 +18,6 @@ type Props = {
   onCreateTerminalGroup: () => void; onCloseTerminalGroup: (groupId: string) => void; onDeleteTerminalGroup: (groupId: string) => void;
   onRenameTerminalGroup: (workspaceId: string, groupId: string, name: string) => void; onSelectTerminalGroup: (groupId: string) => void;
   onSelectTerminal: (groupId: string, terminalId: string) => void; onAddTerminal: () => void;
-  terminalUsageOpen: boolean; onToggleTerminalUsage: () => void;
   onRenameTerminal: (groupId: string, terminal: TerminalSession) => void; onRenameTerminalName: (terminalId: string, name: string) => void;
   onMoveTerminal: (terminalId: string, groupId: string) => void; onCloseTerminal: (terminalId: string) => void;
 };
@@ -76,9 +75,6 @@ export function TerminalsSidebar(props: Props) {
       <span className="ts-label">Group</span>
       <span className="ts-counts">
         <span>{`${terminalGroups.length} groups · ${totalTerminals} terminals`}</span>
-        <button className={`ts-usage${props.terminalUsageOpen ? " active" : ""}`} type="button" aria-label="Resource usage" aria-pressed={props.terminalUsageOpen} aria-controls="terminal-resource-panel" title="Toggle CPU and RAM monitor" onClick={props.onToggleTerminalUsage}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>
-        </button>
       </span>
     </div>
     {group && (renamingGroup

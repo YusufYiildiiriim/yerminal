@@ -4,8 +4,6 @@
 .app-shell[data-theme] .terminal-workspace-view[data-app-stage] { position: relative; }
 .app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="right"],
 .app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="left"] { flex-direction: row; gap: 0; }
-/* The divider already spaces the two sides, so the usage strip gap is dropped in every split. */
-.app-shell[data-theme] .terminal-workspace-view.has-terminal-usage[data-app-stage="split"] { gap: 0; }
 
 /* Terminal area: keeps its terminals mounted; the full stage hides it with the hidden attribute. */
 .app-shell[data-theme] .app-stage-terminals { flex: 1 1 0%; display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: inherit; }

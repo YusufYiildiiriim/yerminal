@@ -8,9 +8,6 @@
 .app-shell[data-theme="ember"] *::after {
   box-shadow: none !important;
 }
-.app-shell[data-theme="ember"] .terminal-resource-card,
-.app-shell[data-theme="ember"] .terminal-resource-strip { background: var(--theme-surface); }
-.app-shell[data-theme="ember"] .terminal-resource-bar span.memory { background: var(--theme-accent); }
 .app-shell[data-theme="ember"] .terminal-resource-bar span.cpu { background: var(--theme-success); }
 .app-shell[data-theme="ember"] .workspace-tree-row::before { background: color-mix(in srgb, var(--theme-border) 60%, transparent); }
 

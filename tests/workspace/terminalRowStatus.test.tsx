@@ -18,7 +18,7 @@ function panel(onAddTerminal = vi.fn()) {
     collapseOtherFolders: false, terminalGroups: [group("g1", "One", ["a", "b"])],
     activeTerminalGroupId: "g1", activeTerminalId: "a", terminals: [terminal("a"), terminal("b", true)], onCreateTerminalGroup: noop, onCloseTerminalGroup: noop, onDeleteTerminalGroup: noop,
     onRenameTerminalGroup: noop, onSelectTerminalGroup: noop, onSelectTerminal: noop, onAddTerminal, onAddTerminalToGroup: noop,
-    terminalUsageOpen: false, onToggleTerminalUsage: noop, onRenameTerminalName: noop, onRenameTerminal: noop, onMoveTerminal: noop, onCloseTerminal: noop,
+    onRenameTerminalName: noop, onRenameTerminal: noop, onMoveTerminal: noop, onCloseTerminal: noop,
   };
   return <WorkspacePanel {...(base as never)} />;
 }
