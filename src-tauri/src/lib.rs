@@ -25,6 +25,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Mutex::new(SessionManager::default()))
         .manage(Mutex::new(TerminalResourceMonitor::default()))
         .manage(workspace_watch::WorkspaceWatchState::default())
@@ -38,6 +39,8 @@ pub fn run() {
             resize_terminal,
             close_terminal,
             terminal_resource_usage,
+            configure_terminal_attention,
+            show_terminal_attention_toast,
             agent_usage_snapshot,
             app_panel::app_panel_open,
             app_panel_apps::app_panel_apps_list,
@@ -103,6 +106,9 @@ pub fn run() {
             // Windows a dead yerminal left hidden or clipped are given back (own thread: a hung browser must not delay start).
             let handle = _app.handle().clone();
             std::thread::spawn(move || app_panel::rescue_orphans(&handle));
+            // Toast clicks are only reported for toasts shown after a handler exists.
+            terminal::register_attention_actions(_app.handle());
+            terminal::spawn_attention_monitor(_app.handle().clone());
             #[cfg(debug_assertions)]
             app_panel::debug_autoopen(_app.handle().clone());
             Ok(())

@@ -1,3 +1,4 @@
+mod attention;
 mod history;
 mod input;
 mod job;
@@ -10,6 +11,9 @@ mod session;
 #[cfg(test)]
 mod test_support;
 
+pub use attention::{
+    configure_attention, register_attention_actions, show_attention_toast, spawn_attention_monitor,
+};
 pub use history::{TerminalOutput, TerminalOutputSnapshot};
 pub use output::TerminalOutputBatch;
 pub use launch::validate_terminal_directory;

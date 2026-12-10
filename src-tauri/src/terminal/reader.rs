@@ -6,7 +6,8 @@ use std::{
 
 use tauri::{AppHandle, Emitter};
 
-use super::output::{run_reader_loop, SessionOutput};
+use super::attention::SessionAttention;
+use super::output::{run_reader_loop_observed, SessionOutput};
 
 /// Decodes a byte stream that arrives in arbitrary chunks as UTF-8. A
 /// multi-byte character split across two reads is carried over (at most 3
@@ -92,14 +93,16 @@ impl OutputGate {
     }
 }
 
-/// Reads PTY output into `output` until EOF, then calls `emit_exit` while the gate is active.
+/// Reads PTY output into `output` until EOF, showing each decoded chunk to
+/// `observe`, then calls `emit_exit` while the gate is active.
 pub(super) fn run_output_reader(
     reader: &mut dyn Read,
     output: &SessionOutput,
     gate: &OutputGate,
+    observe: impl FnMut(&str),
     emit_exit: impl FnOnce(),
 ) {
-    run_reader_loop(reader, output, || {
+    run_reader_loop_observed(reader, output, observe, || {
         gate.emit_if_active(emit_exit);
     });
 }
@@ -110,12 +113,20 @@ pub(super) fn spawn_output_reader(
     mut reader: Box<dyn Read + Send>,
     output: Arc<SessionOutput>,
     gate: Arc<OutputGate>,
+    attention: Arc<SessionAttention>,
 ) -> Result<(), String> {
     output.spawn_flusher()?;
     thread::Builder::new()
         .name(format!("pty-output-{session_id}"))
         .spawn(move || {
-            run_output_reader(reader.as_mut(), &output, &gate, || {
+            let observe = |text: &str| {
+                if let Some(notice) = attention.observe_output(&session_id, text) {
+                    gate.emit_if_active(|| {
+                        let _ = app.emit("terminal-attention", notice);
+                    });
+                }
+            };
+            run_output_reader(reader.as_mut(), &output, &gate, observe, || {
                 let _ = app.emit("terminal-exited", session_id.clone());
             });
         })

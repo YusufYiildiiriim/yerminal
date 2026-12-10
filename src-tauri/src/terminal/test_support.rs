@@ -5,6 +5,7 @@ use std::{
 
 use portable_pty::{native_pty_system, Child, PtySize};
 
+use super::attention::SessionAttention;
 use super::input::InputQueue;
 use super::output::{OutputSink, SessionOutput, TerminalOutputBatch};
 use super::reader::{run_output_reader, OutputGate};
@@ -104,6 +105,7 @@ pub(super) fn fake_session_with_job(
         child: Mutex::new(Box::new(child)),
         output: SessionOutput::new("fake"),
         output_gate: Arc::new(OutputGate::new()),
+        attention: Arc::new(SessionAttention::new(false)),
         job,
     })
 }
@@ -330,7 +332,7 @@ pub(super) fn collect_reader_events(
         }),
     );
     let exit_events = Arc::clone(&events);
-    run_output_reader(reader, output, gate, move || {
+    run_output_reader(reader, output, gate, |_| {}, move || {
         exit_events
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
