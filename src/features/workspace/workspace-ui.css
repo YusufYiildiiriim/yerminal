@@ -3,7 +3,7 @@
 .ws-welcome { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-text); }
 .ws-welcome-inner { width: min(560px, 100%); display: flex; flex-direction: column; gap: 24px; }
 .ws-welcome-intro { display: flex; flex-direction: column; gap: 8px; }
-.ws-welcome-mark { width: 40px; height: 40px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--hover); color: var(--theme-accent); font: 500 var(--fs-md)/18px var(--font-code); }
+.ws-welcome-mark { width: 56px; height: 56px; flex: none; display: block; }
 .ws-welcome h1 { margin: 0; padding-top: 4px; font: 600 var(--fs-xl)/28px var(--font-display); letter-spacing: -.01em; color: var(--theme-text); }
 .ws-welcome p { margin: 0; font: 400 var(--fs-md)/18px var(--font-text); color: var(--text-muted); }
 .ws-welcome-actions { display: flex; align-items: center; gap: 8px; padding-top: 8px; }

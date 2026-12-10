@@ -1,3 +1,4 @@
+import { BrandMark } from "../../brand/BrandMark";
 import { formatLastUsed } from "./workspaceMatch";
 import "./workspace-ui.css";
 
@@ -12,7 +13,7 @@ export function WelcomeScreen({ onOpenFolder, onOpenWorkspace, onNewTerminal, re
   return <section className="ws-welcome" aria-labelledby="ws-welcome-title">
     <div className="ws-welcome-inner">
       <div className="ws-welcome-intro">
-        <div className="ws-welcome-mark" aria-hidden="true">&gt;_</div>
+        <BrandMark className="ws-welcome-mark" />
         <h1 id="ws-welcome-title">Start with a folder</h1>
         <p>Yerminal groups terminals, editor and Git around one folder.</p>
         <div className="ws-welcome-actions">
