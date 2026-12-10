@@ -85,6 +85,17 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const [apps, setApps] = useState<AppInfo[]>([...READY_MADE_APPS]);
   const seenNames = useRef(new Map<string, string>());
   const [editor, setEditor] = useState<Editor | null>(null);
+  /** The button that opened the dialog; focus returns to it when the dialog closes. */
+  const editTrigger = useRef<HTMLElement | null>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (editor) { wasEditing.current = true; return; }
+    if (!wasEditing.current) return;
+    wasEditing.current = false;
+    const trigger = editTrigger.current;
+    editTrigger.current = null;
+    if (trigger?.isConnected) trigger.focus();
+  }, [editor]);
   const [draft, setDraft] = useState("");
   const [draftArgs, setDraftArgs] = useState("");
   const [confirming, setConfirming] = useState<AppInfo | null>(null);
@@ -206,6 +217,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   /** The native file picker is opened by the backend; the page only gets a suggested name back. */
   const addApp = async () => {
     if (opening || picking) return;
+    editTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setMessage("");
     setConfirming(null);
     setPicking(true);
@@ -223,7 +235,8 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     }
   };
 
-  const startEdit = (app: AppInfo) => {
+  const startEdit = (app: AppInfo, trigger: HTMLElement) => {
+    editTrigger.current = trigger;
     setMessage("");
     setConfirming(null);
     setDraft(app.name);
@@ -463,6 +476,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       </header>
       {editor && (
         <AppNameForm
+          title={editor.mode === "edit" ? "Edit app" : "Add app"}
           exeName={editor.mode === "edit" ? editor.exeName : ""}
           draft={draft}
           draftArgs={draftArgs}
@@ -517,7 +531,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                           <span className="app-panel-empty-name" title={app.name}>{app.name}</span>
                         </button>
                         {label === "Your apps" && <>
-                          <button className="app-panel-menu-action" type="button" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
+                          <button className="app-panel-menu-action" type="button" aria-label={`Edit ${app.name}`} title="Edit" onClick={(event) => startEdit(app, event.currentTarget)}>
                             <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
                           </button>
                           <button className="app-panel-menu-action" type="button" aria-label={`Remove ${app.name}`} title="Remove" onClick={() => startRemove(app)}>

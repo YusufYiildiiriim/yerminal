@@ -1,4 +1,5 @@
-import type { FormEvent } from "react";
+import { useEffect, useRef, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 
 /** Longest name the backend accepts. */
 export const MAX_APP_NAME = 60;
@@ -7,7 +8,9 @@ export const MAX_APP_NAME = 60;
 export const MAX_APP_ARGS = 1024;
 
 /** The app's name and arguments, typed after Add or Edit. The program file is never shown as editable. */
-export function AppNameForm({ exeName, draft, draftArgs, onDraft, onDraftArgs, onSubmit, onCancel }: {
+export function AppNameForm({ title, exeName, draft, draftArgs, onDraft, onDraftArgs, onSubmit, onCancel }: {
+  /** Heading of the dialog ("Edit app", "Add app"). */
+  title: string;
   /** The program file of an app being edited (empty when adding, or when there is none to show). */
   exeName: string;
   draft: string;
@@ -17,12 +20,21 @@ export function AppNameForm({ exeName, draft, draftArgs, onDraft, onDraftArgs, o
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }) {
-  return (
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { nameRef.current?.focus(); }, []);
+  // Theme tokens live on .app-shell[data-theme], so the dialog portals inside it; body is the fallback.
+  const host = document.querySelector<HTMLElement>(".app-shell") ?? document.body;
+  return createPortal(
+    <div className="app-panel-name-backdrop">
     <form
       className="app-panel-name-form"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="app-panel-name-title"
       onSubmit={onSubmit}
-      onKeyDown={(event) => { if (event.key === "Escape") onCancel(); }}
+      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}
     >
+      <h2 id="app-panel-name-title" className="app-panel-name-title">{title}</h2>
       {exeName && <p className="app-panel-name-file" title="The program cannot be changed here; remove the app and add it again to use another file">{exeName}</p>}
       <div className="app-panel-name-field">
         <span className="app-panel-name-label" aria-hidden="true">Name</span>
@@ -32,7 +44,7 @@ export function AppNameForm({ exeName, draft, draftArgs, onDraft, onDraftArgs, o
           aria-label="App name"
           value={draft}
           maxLength={MAX_APP_NAME}
-          autoFocus
+          ref={nameRef}
           onChange={(event) => onDraft(event.target.value)}
         />
       </div>
@@ -56,5 +68,7 @@ export function AppNameForm({ exeName, draft, draftArgs, onDraft, onDraftArgs, o
         <button className="app-panel-name-button" type="button" onClick={onCancel}>Cancel</button>
       </div>
     </form>
+    </div>,
+    host,
   );
 }

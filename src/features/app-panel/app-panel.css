@@ -59,13 +59,14 @@
 .app-shell[data-theme] .app-placement-preview-label { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 4px; color: var(--theme-text); font-size: var(--fs-xs); font-weight: 500; line-height: 1.2; text-align: center; }
 .app-shell[data-theme] .app-placement-option:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
-/* Name and remove confirmation sit in their own card above the content, never over the native window. */
-.app-shell[data-theme] .app-panel-name-form,
+/* The confirmation sits in its own card above the content; the name form is a dialog (see .app-panel-name-backdrop). */
 .app-shell[data-theme] .app-panel-confirm { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font-size: var(--fs-sm); line-height: 1.4; }
 .app-shell[data-theme] .app-panel-confirm span { flex: 1 1 auto; min-width: 0; }
 .app-shell[data-theme] .app-panel-name-input { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-terminal); color: var(--theme-text); font-family: inherit; font-size: var(--fs-md); line-height: 1.4; }
 /* Edit form: file name, name, arguments, a one-line help text and the buttons stack. */
-.app-shell[data-theme] .app-panel-name-form { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; }
+.app-shell[data-theme] .app-panel-name-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: var(--space-3); background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
+.app-shell[data-theme] .app-panel-name-form { display: flex; flex-direction: column; align-items: stretch; gap: 8px; box-sizing: border-box; width: min(360px, 100%); max-height: 100%; overflow: auto; padding: 16px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font-size: var(--fs-sm); line-height: 1.4; }
+.app-shell[data-theme] .app-panel-name-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 .app-shell[data-theme] .app-panel-name-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .app-shell[data-theme] .app-panel-name-label,
 .app-shell[data-theme] .app-panel-name-help,
