@@ -500,7 +500,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                     {openApps.map((app) => (
                       <button key={app.id} className="app-panel-empty-item app-panel-empty-open" data-sub={app.id === state.active ? "shown" : undefined} type="button" aria-label={`Show ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={(event) => openIconPicker(event)} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
                         <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
-                        <span className="app-panel-empty-name">{app.name}</span>
+                        <span className="app-panel-empty-name" title={app.name}>{app.name}</span>
                       </button>
                     ))}
                   </div>
@@ -514,7 +514,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                       <div key={app.id} className="app-panel-empty-row" role="presentation">
                         <button className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={(event) => openIconPicker(event)} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
                           <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
-                          <span className="app-panel-empty-name">{app.name}</span>
+                          <span className="app-panel-empty-name" title={app.name}>{app.name}</span>
                         </button>
                         {label === "Your apps" && <>
                           <button className="app-panel-menu-action" type="button" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
