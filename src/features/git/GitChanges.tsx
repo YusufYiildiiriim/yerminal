@@ -31,6 +31,8 @@ export function GitChanges({ repoPaths, shared, onOpenRepository, onOpenDiff, on
     });
   }, []);
   const [query, setQuery] = useState("");
+  /** The most recently clicked repository card; only it carries the active indicator. */
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const visibleEntries = visibleRepositoryEntries(entries);
   const entryPath = (entry: RepositoryEntry) => (entry.info ? entry.info.root : entry.path);
   const matchCount = visibleEntries.filter((entry) => matchesRepositoryQuery(entryPath(entry), query)).length;
@@ -44,7 +46,7 @@ export function GitChanges({ repoPaths, shared, onOpenRepository, onOpenDiff, on
       {query && <button type="button" className="git-repository-search-clear" aria-label="Clear repository search" onClick={() => setQuery("")}>×</button>}
     </div>
     <div className="git-repository-list" aria-label="Git repositories">
-      {visibleEntries.map((entry) => <div key={entry.info ? repositoryKey(entry.info.root) : "pending:" + entry.path} className="git-repository-slot" hidden={!matchesRepositoryQuery(entryPath(entry), query)}>
+      {visibleEntries.map((entry) => <div key={entry.info ? repositoryKey(entry.info.root) : "pending:" + entry.path} className={`git-repository-slot${entry.info && repositoryKey(entry.info.root) === activeKey ? " is-active" : ""}`} onClick={() => { if (entry.info) setActiveKey(repositoryKey(entry.info.root)); }} hidden={!matchesRepositoryQuery(entryPath(entry), query)}>
         {entry.info
           ? <GitRepositoryChanges repoInfo={entry.info} refreshNonce={refreshNonce} onBranchChanged={() => { setRefreshNonce((value) => value + 1); shared?.refresh(); }} onPendingChange={onPendingChange} onOpenDiff={onOpenDiff} onOpenFile={onOpenFile} onOpenCommitFile={onOpenCommitFile} onError={onError} />
           : <PendingRepositoryCard path={entry.path} />}

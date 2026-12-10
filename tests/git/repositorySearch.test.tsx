@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -51,5 +51,19 @@ describe("repository search", () => {
     await user.type(input, "nothing");
     expect(shown()).toBe(0);
     expect(screen.getByText("No repositories match")).toBeInTheDocument();
+  });
+});
+
+describe("active repository", () => {
+  const active = () => [...document.querySelectorAll<HTMLElement>(".git-repository-slot.is-active")];
+  it("marks only the last clicked card and moves on the next click", async () => {
+    const user = userEvent.setup();
+    renderChanges();
+    expect(active()).toHaveLength(0);
+    const slots = document.querySelectorAll<HTMLElement>(".git-repository-slot");
+    await user.click(within(slots[0]).getAllByRole("button")[0]);
+    expect(active()).toEqual([slots[0]]);
+    await user.click(within(slots[2]).getAllByRole("button")[0]);
+    expect(active()).toEqual([slots[2]]);
   });
 });

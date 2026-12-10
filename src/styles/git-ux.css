@@ -554,3 +554,7 @@
 .git-repository-slot { display: contents; }
 .git-repository-slot[hidden] { display: none; }
 .git-repository-search-empty { padding: var(--space-2) var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); }
+/* Active repository: a neutral 2px edge and a faint fill on the last clicked card only (the slot itself has no box). */
+.git-repository-slot > .git-repository-section { position: relative; }
+.git-repository-slot.is-active > .git-repository-section { background: color-mix(in srgb, var(--theme-text) 4%, transparent); }
+.git-repository-slot.is-active > .git-repository-section::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 2px; background: var(--theme-text); pointer-events: none; z-index: 1; }
