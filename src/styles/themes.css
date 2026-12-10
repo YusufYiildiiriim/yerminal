@@ -10,6 +10,9 @@
   --theme-muted: #85848e;
   --theme-border: #23232a;
   --theme-accent: #f59e0b;
+  /* Text on accent fills: the accent tokens are light, so the on-accent text is dark (the Commit staged button
+     used to fall back to inherited light text and vanish on the light fill). */
+  --theme-on-accent: #0c0c10;
   --theme-success: #34d399;
   --theme-error: #F87171;
   /* Text tokens pass 4.5:1 on every surface of the theme (tests/styles/textContrast.test.ts).
