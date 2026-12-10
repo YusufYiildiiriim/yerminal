@@ -43,6 +43,16 @@ export function AppPlacementMenu({ layout, current, onSelect }: {
     if (open) menuRef.current?.querySelector<HTMLButtonElement>(ITEM_SELECTOR)?.focus();
   }, [open]);
 
+  // A press outside the button and the menu closes it (focus does not always move on a plain click).
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [open]);
+
   const choose = (id: PlacementOptionId) => {
     setOpen(false);
     onSelect(id);

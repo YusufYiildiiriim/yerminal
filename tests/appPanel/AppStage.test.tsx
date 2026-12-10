@@ -272,3 +272,13 @@ describe("Back to terminals with a stored free card in the tiled layout", () => 
     expect(onChange).toHaveBeenCalledWith({ mode: "split", edge: "right", ratio: 0.5 });
   });
 });
+
+describe("placement menu popover", () => {
+  it("closes on a press outside the menu", () => {
+    render(<AppPlacementMenu layout="tiled" current={{ mode: "panel" }} onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Place app" }));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
