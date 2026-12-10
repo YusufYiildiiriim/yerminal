@@ -57,3 +57,6 @@
 /* Long folders keep their tail: the line is clipped at the start, the text itself stays left to right. */
 .app-shell[data-theme] .ts-card-line { direction: rtl; text-align: left; padding-left: 16px; }
 .app-shell[data-theme] .ts-card-line bdo { unicode-bidi: bidi-override; }
+.app-shell[data-theme] .ts-group-head .ts-counts { min-width: 0; flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
+.app-shell[data-theme] .ts-usage { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme] .ts-usage::before { content: "·"; margin-right: 4px; }

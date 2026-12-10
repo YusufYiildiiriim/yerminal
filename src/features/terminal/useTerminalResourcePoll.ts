@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { usePageVisible } from "../../shell/usePageVisible";
-import { publishTerminalResourceMetrics, setTerminalResourceMonitor, type TerminalResourceMetric } from "./terminalResourceStore";
+import { publishTerminalResourceReport, setTerminalResourceMonitor, toTerminalResourceReport } from "./terminalResourceStore";
 
-export const TERMINAL_RESOURCE_POLL_MS = 1500;
+export const TERMINAL_RESOURCE_POLL_MS = 2000;
 
-/** The single poll behind the per-terminal stats: while mounted it turns the monitor on and publishes metrics for the given sessions. */
+/** The single poll behind the per-terminal stats and the all-terminals total: while mounted (and the page is visible) it turns the monitor on and publishes one report per tick. */
 export function useTerminalResourcePoll(sessionIds: string[]) {
   const visible = usePageVisible();
   const sessionKey = sessionIds.join("|");
@@ -24,8 +24,8 @@ export function useTerminalResourcePoll(sessionIds: string[]) {
       if (inFlight) return;
       inFlight = true;
       try {
-        const result = await invoke<TerminalResourceMetric[]>("terminal_resource_usage", { sessionIds: ids });
-        if (mounted) publishTerminalResourceMetrics(result);
+        const result = await invoke<unknown>("terminal_resource_usage", { sessionIds: ids });
+        if (mounted) publishTerminalResourceReport(toTerminalResourceReport(result));
       } catch {
         // A failed sample keeps the last values; the next tick tries again.
       } finally {

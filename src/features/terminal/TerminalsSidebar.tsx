@@ -4,6 +4,7 @@ import type { TerminalGroup } from "./terminalWorkspaceActions";
 import type { TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSidebarName";
 import { TerminalResourceStat } from "./TerminalResourceStat";
+import { TerminalResourceSummary } from "./TerminalResourceSummary";
 import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
 import { ActionMenu, type ActionMenuItem } from "../workspace/ActionMenu";
 import { PointerMenu, type PointerMenuTarget } from "../workspace/PointerMenu";
@@ -103,6 +104,7 @@ export function TerminalsSidebar(props: Props) {
       <span className="ts-label">Group</span>
       <span className="ts-counts">
         <span>{`${terminalGroups.length} groups · ${totalTerminals} terminals`}</span>
+        <TerminalResourceSummary groups={terminalGroups} activeGroupId={group?.id} />
       </span>
     </div>
     <PointerMenu target={terminalMenu} onClose={closeTerminalMenu} />
