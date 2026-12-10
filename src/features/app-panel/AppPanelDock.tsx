@@ -24,6 +24,8 @@ import { useHostedWindow } from "./useHostedWindow";
 import { AppNameForm } from "./AppNameForm";
 import { resolveAppMark } from "./appIcons";
 import { useRealAppIcons } from "./realAppIcons";
+import { addOwnApps, claimHosted, copyOwnApps, rememberActive, removeOwnApp, scopePanel, trackHosted, type PanelState } from "./workspaceApps";
+import type { AppScope } from "./useWorkspaceApps";
 
 const PANEL_PLACEMENT: AppPlacement = { mode: "panel" };
 const NO_ICONS: Record<string, string> = {};
@@ -32,14 +34,9 @@ const FALLBACK_STAGE: Box = { x: 0, y: 0, width: 1000, height: 600 };
 /** Width of the icon picker (see `.app-icon-picker`), kept inside the window when it opens. */
 const PICKER_WIDTH = 168;
 
-interface PanelState {
-  apps: string[];
-  active: string | null;
-  /** Tabs whose window is free (moved and resized by the user inside the dock); the others are locked to it. */
-  free?: string[];
-}
-
 const EMPTY_STATE: PanelState = { apps: [], active: null };
+/** Ids of the user's own (saved) apps in a list. */
+const ownIds = (list: readonly AppInfo[]) => list.filter((app) => app.kind === "custom").map((app) => app.id);
 /** Sent by the backend when a hosted window went away on its own (see `STATE_EVENT`). */
 const STATE_EVENT = "app-panel-state";
 const KEY_STEP = 16;
@@ -53,7 +50,7 @@ const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false 
  * Right dock. The hosted app window (the user's own browser, default profile) is placed
  * over `.app-panel-content` only; the header row (shown app, add, collapse) and menus sit above it.
  */
-export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, onBrowseChange, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null, appIcons = NO_ICONS, onAppIconChange }: {
+export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, onBrowseChange, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null, appIcons = NO_ICONS, onAppIconChange, scope = null }: {
   open: boolean;
   onClose: () => void;
   /** Opens the dock when the app moves back to the panel while the dock is closed. */
@@ -76,13 +73,24 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   appIcons?: Record<string, string>;
   /** Stores the icon choice of one app (right-click its row in the selection or its header title). */
   onAppIconChange?: (id: string, iconId: string | null) => void;
+  /**
+   * Apps per workspace (issue #137): the active workspace's share of the hosted apps and its own app
+   * list. Without it the panel shows every hosted app and the whole list (the global behaviour).
+   */
+  scope?: AppScope | null;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(() => readDockPrefs().width);
-  const [state, setState] = useState<PanelState>(EMPTY_STATE);
+  /** Every hosted app as the backend reports it; `state` is the share this panel shows. */
+  const [backend, setState] = useState<PanelState>(EMPTY_STATE);
+  /** The backend answered once: before that an empty state does not mean the windows are gone. */
+  const [synced, setSynced] = useState(false);
+  const { state, parked } = scope ? scopePanel(backend, scope.entry) : { state: backend, parked: false };
   const [apps, setApps] = useState<AppInfo[]>([...READY_MADE_APPS]);
+  /** The saved apps came from the backend (until then only the ready-made ones are known). */
+  const [listLoaded, setListLoaded] = useState(false);
   const seenNames = useRef(new Map<string, string>());
   const [editor, setEditor] = useState<Editor | null>(null);
   /** The button that opened the dialog; focus returns to it when the dialog closes. */
@@ -131,14 +139,14 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const { tabDrag, dropZone, beginTabPress, suppressTabClick } = useTabDrag({ stageHost, onPlacementChange });
   const placementKey = JSON.stringify(effective);
   const stageElement = useCallback((): HTMLElement | null => (inStage ? stageHost : null), [inStage, stageHost]);
-  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, inStage, tabDrag, selection: launcher && state.active !== null, width, placementKey, hostElement, stageElement, currentRect });
+  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, parked, inStage, tabDrag, selection: launcher && state.active !== null, width, placementKey, hostElement, stageElement, currentRect });
 
   // Windows already hosted (for example after a webview reload) come back as tabs.
   useEffect(() => {
     if (!isTauri()) return;
     let cancelled = false;
     invoke<PanelState>("app_panel_state")
-      .then((next) => { if (!cancelled && next) setState(next); })
+      .then((next) => { if (!cancelled && next) { setState(next); setSynced(true); } })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
@@ -148,7 +156,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     if (!isTauri()) return;
     let cancelled = false;
     let stop: (() => void) | undefined;
-    listen<PanelState>(STATE_EVENT, (event) => { if (!cancelled && event.payload) setState(event.payload); })
+    listen<PanelState>(STATE_EVENT, (event) => { if (!cancelled && event.payload) { setState(event.payload); setSynced(true); } })
       .then((unlisten) => { if (cancelled) unlisten(); else stop = unlisten; })
       .catch(() => undefined);
     return () => { cancelled = true; stop?.(); };
@@ -158,6 +166,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     if (!Array.isArray(list)) return;
     for (const app of list as AppInfo[]) seenNames.current.set(app.id, app.name);
     setApps(list as AppInfo[]);
+    setListLoaded(true);
   }, []);
 
   // The app list (ready-made and saved apps) is kept by the backend; the page never sees a path.
@@ -190,12 +199,16 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     setOpening(busy ?? null);
     try {
       setState(await invoke<PanelState>(command, args));
+      setSynced(true);
     } catch (error) {
       setMessage(String(error));
     } finally {
       setOpening(null);
     }
   };
+
+  /** The app a launch claimed for this workspace while its window is not hosted yet. */
+  const launching = useRef<string | null>(null);
 
   /** Launches (or brings forward) one app by id and returns from the selection to the shown app. */
   const launch = (appId: string, name?: string) => {
@@ -206,12 +219,18 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     if (opening) return;
     const rect = currentRect();
     if (!rect) return;
-    if (state.apps.includes(appId)) {
-      void run("app_panel_activate", { id: appId, rect }, name ? { name } : undefined);
+    // The app belongs to the workspace it is launched in; a window another workspace had moves here.
+    if (scope) {
+      launching.current = appId;
+      scope.update((map) => claimHosted(map, scope.workspaceId, [appId]));
+    }
+    const done = () => { if (launching.current === appId) launching.current = null; };
+    if (backend.apps.includes(appId)) {
+      void run("app_panel_activate", { id: appId, rect }, name ? { name } : undefined).finally(done);
       return;
     }
     // The backend knows what an id launches; the page sends the id and the dock box only.
-    void run("app_panel_open", { id: appId, rect }, name ? { name } : undefined);
+    void run("app_panel_open", { id: appId, rect }, name ? { name } : undefined).finally(done);
   };
 
   /** The native file picker is opened by the backend; the page only gets a suggested name back. */
@@ -257,9 +276,16 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     // The arguments travel as plain text; the backend checks and splits them. No path is ever sent.
     const args = draftArgs.trim();
     try {
-      applyList(editor.mode === "add"
+      const previous = ownIds(apps);
+      const list = editor.mode === "add"
         ? await invoke("app_panel_app_register", { name, args })
-        : await invoke("app_panel_app_update", { id: editor.id, name, args }));
+        : await invoke("app_panel_app_update", { id: editor.id, name, args });
+      applyList(list);
+      // An app saved in one workspace is listed in that workspace only.
+      if (scope && editor.mode === "add" && Array.isArray(list)) {
+        const added = ownIds(list as AppInfo[]).filter((id) => !previous.includes(id));
+        scope.update((map) => addOwnApps(map, scope.workspaceId, added, previous));
+      }
       setEditor(null);
     } catch (error) {
       setMessage(String(error));
@@ -274,16 +300,65 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     setConfirming(null);
     if (!app) return;
     try {
+      if (scope) {
+        // Removing leaves the list of this workspace; the saved app goes when no workspace lists it.
+        const { unused } = removeOwnApp(scope.map, scope.workspaceId, app.id, ownIds(apps));
+        scope.update((map) => removeOwnApp(map, scope.workspaceId, app.id, ownIds(apps)).map);
+        if (!unused) return;
+      }
       applyList(await invoke("app_panel_app_remove", { id: app.id }));
     } catch (error) {
       setMessage(String(error));
     }
   };
 
-  const activate = (id: string) => {
+  const activate = (id: string): boolean => {
     const rect = currentRect();
-    if (rect) void run("app_panel_activate", { id, rect });
+    if (!rect) return false;
+    void run("app_panel_activate", { id, rect });
+    return true;
   };
+
+  // Apps per workspace: hosted windows nobody owns go to this workspace, closed ones leave every list.
+  const liveKey = backend.apps.join("\n");
+  useEffect(() => {
+    if (!scope || !synced) return;
+    const live = liveKey === "" ? [] : liveKey.split("\n");
+    const pending = launching.current ? [launching.current] : [];
+    scope.update((map) => trackHosted(map, scope.workspaceId, live, pending));
+  }, [scope, synced, liveKey]);
+
+  // The first time this workspace sees the full list, its own-app list becomes a copy of it.
+  useEffect(() => {
+    if (scope && scope.entry.own === null && listLoaded) {
+      const own = ownIds(apps);
+      scope.update((map) => copyOwnApps(map, scope.workspaceId, own));
+    }
+  }, [scope, listLoaded, apps]);
+
+  // The app shown is remembered for the workspace, so it comes back when the workspace does.
+  useEffect(() => {
+    if (scope && !parked && state.active !== scope.entry.active) {
+      const active = state.active;
+      scope.update((map) => rememberActive(map, scope.workspaceId, active));
+    }
+  }, [scope, parked, state.active]);
+
+  // The window shown belongs to another workspace: this workspace's app is brought forward instead
+  // (the other window is hidden, never closed), once per app while the dock or stage shows it.
+  const bringing = useRef<string | null>(null);
+  const bringForward = useRef(activate);
+  bringForward.current = activate;
+  const shownId = scope && parked && visibleHere && !opening ? state.active : null;
+  const bringKey = shownId !== null && scope ? `${scope.workspaceId}:${shownId}` : null;
+  useEffect(() => {
+    if (bringKey === null || shownId === null) {
+      bringing.current = null;
+      return;
+    }
+    if (bringing.current === bringKey) return;
+    if (bringForward.current(shownId)) bringing.current = bringKey;
+  }, [bringKey, shownId]);
 
   useEffect(() => {
     onAppsChange?.(state.apps.map((id) => ({ id, name: nameOf(id, apps, seenNames.current) })), state.active);
@@ -382,7 +457,9 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const needle = query.trim().toLowerCase();
   const matches = (app: AppInfo) => needle === "" || app.name.toLowerCase().includes(needle);
   const shownReady = ready.filter(matches);
-  const shownOwn = own.filter(matches);
+  // Apps per workspace: only the saved apps this workspace lists (all of them until its list is known).
+  const listed = scope?.entry.own ?? null;
+  const shownOwn = own.filter((app) => listed === null || listed.includes(app.id)).filter(matches);
   // The selection lists the open apps at the top (each with its icon), then the catalog.
   const openApps = state.apps.map((id) => ({ id, name: nameOf(id, apps, seenNames.current) }));
   const activeFree = state.active !== null && (state.free ?? []).includes(state.active);

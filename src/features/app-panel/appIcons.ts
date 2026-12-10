@@ -56,26 +56,41 @@ export function resolveAppMark(choice: string | null | undefined, realIcon: stri
 
 const isChoice = (id: unknown): id is string => typeof id === "string" && (id === INITIALS_CHOICE || appIconById(id) !== undefined);
 
+/** Only the known choices of a stored map (a mark id or "initials"); ids of icons that no longer exist are dropped. */
+export function validAppIcons(raw: unknown): Record<string, string> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(([, icon]) => isChoice(icon)));
+}
+
 /** The stored choices (a mark id or "initials"); ids of icons that no longer exist are dropped. */
 export function readAppIcons(storage: Pick<Storage, "getItem"> = localStorage): Record<string, string> {
   try {
-    const raw: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "{}");
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-    return Object.fromEntries(Object.entries(raw).filter(([, icon]) => isChoice(icon)));
+    return validAppIcons(JSON.parse(storage.getItem(STORAGE_KEY) ?? "{}"));
   } catch {
     return {};
   }
 }
 
-/** Sets the mark of one app (a mark id or "initials"; null clears it, back to the app's own icon) and returns the new map. */
-export function writeAppIcon(appId: string, iconId: string | null, storage: Pick<Storage, "getItem" | "setItem"> = localStorage): Record<string, string> {
-  const next = { ...readAppIcons(storage) };
+/** A copy of `icons` with the mark of one app set (a mark id or "initials"; null clears it). */
+export function withAppIcon(icons: Record<string, string>, appId: string, iconId: string | null): Record<string, string> {
+  const next = { ...icons };
   if (isChoice(iconId)) next[appId] = iconId;
   else delete next[appId];
+  return next;
+}
+
+/** Replaces every stored choice at once (turning apps per workspace off hands one workspace's marks back). */
+export function writeAppIcons(icons: Record<string, string>, storage: Pick<Storage, "setItem"> = localStorage): Record<string, string> {
+  const next = validAppIcons(icons);
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     // A preference only; without persistence the app shows its own icon or its initials.
   }
   return next;
+}
+
+/** Sets the mark of one app (a mark id or "initials"; null clears it, back to the app's own icon) and returns the new map. */
+export function writeAppIcon(appId: string, iconId: string | null, storage: Pick<Storage, "getItem" | "setItem"> = localStorage): Record<string, string> {
+  return writeAppIcons(withAppIcon(readAppIcons(storage), appId, iconId), storage);
 }

@@ -1,0 +1,111 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const tauri = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  isTauri: vi.fn(() => true),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
+
+import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
+import { useWorkspaceApps } from "../../src/features/app-panel/useWorkspaceApps";
+import { resetDock } from "./AppPanelDock.helpers";
+
+const WORKSPACES = ["a", "b"];
+
+/** The dock as App mounts it: marks, placement and scope come from the workspace hook. */
+function Shell({ enabled, workspaceId }: { enabled: boolean; workspaceId: string }) {
+  const apps = useWorkspaceApps({ enabled, workspaceId, workspaceIds: WORKSPACES });
+  return <AppPanelDock open onClose={() => {}} placement={apps.placement} onPlacementChange={apps.setPlacement} appIcons={apps.icons} onAppIconChange={apps.setIcon} scope={apps.scope} />;
+}
+
+/** Backend double: one window per app id for the whole window, like the Rust registry. */
+function backend() {
+  let state: { apps: string[]; active: string | null } = { apps: [], active: null };
+  tauri.invoke.mockImplementation(async (command: string, args?: { id?: string }) => {
+    const id = args?.id ?? "";
+    switch (command) {
+      case "app_panel_state": return state;
+      case "app_panel_open": state = { apps: state.apps.includes(id) ? state.apps : [...state.apps, id], active: id }; return state;
+      case "app_panel_activate": state = { ...state, active: id }; return state;
+      case "app_panel_close": { const apps = state.apps.filter((app) => app !== id); state = { apps, active: apps[apps.length - 1] ?? null }; return state; }
+      default: return undefined;
+    }
+  });
+}
+
+const calls = (name: string) => tauri.invoke.mock.calls.filter(([command]) => command === name);
+const hidden = () => calls("app_panel_set_visible").some(([, args]) => (args as { visible: boolean }).visible === false);
+
+async function launch(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name: `Open ${name}` }));
+  await screen.findByRole("heading", { name });
+}
+
+describe("AppPanelDock apps per workspace", () => {
+  beforeEach(() => {
+    resetDock(tauri.invoke);
+    backend();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the same hosted apps for every workspace while the setting is off", async () => {
+    const view = render(<Shell enabled={false} workspaceId="a" />);
+    await launch("YouTube");
+    tauri.invoke.mockClear();
+
+    view.rerender(<Shell enabled={false} workspaceId="b" />);
+    expect(await screen.findByRole("heading", { name: "YouTube" })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(calls("app_panel_activate")).toEqual([]);
+    expect(hidden()).toBe(false);
+  });
+
+  it("shows each workspace's own apps and hides, never closes, the other workspace's window", async () => {
+    const view = render(<Shell enabled workspaceId="a" />);
+    await launch("YouTube");
+    tauri.invoke.mockClear();
+
+    // Workspace b has no app: the selection comes back and YouTube's window is hidden, not closed.
+    view.rerender(<Shell enabled workspaceId="b" />);
+    await screen.findByRole("button", { name: "Open YouTube" });
+    expect(screen.queryByRole("heading", { name: "YouTube" })).toBeNull();
+    await waitFor(() => expect(hidden()).toBe(true));
+    expect(calls("app_panel_close")).toEqual([]);
+
+    await launch("X");
+    tauri.invoke.mockClear();
+
+    // Back in a: its YouTube window is brought forward in place of b's X, which stays hosted.
+    view.rerender(<Shell enabled workspaceId="a" />);
+    await waitFor(() => expect(calls("app_panel_activate")).toEqual([["app_panel_activate", { id: "youtube", rect: expect.any(Object) }]]));
+    expect(await screen.findByRole("heading", { name: "YouTube" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "X" })).toBeNull();
+    expect(calls("app_panel_close")).toEqual([]);
+
+    // And b gets its X back the same way.
+    tauri.invoke.mockClear();
+    view.rerender(<Shell enabled workspaceId="b" />);
+    await waitFor(() => expect(calls("app_panel_activate")).toEqual([["app_panel_activate", { id: "x", rect: expect.any(Object) }]]));
+    expect(await screen.findByRole("heading", { name: "X" })).toBeTruthy();
+    expect(calls("app_panel_close")).toEqual([]);
+  });
+
+  it("gives apps opened while the setting was off to the workspace active when it is turned on", async () => {
+    const view = render(<Shell enabled={false} workspaceId="a" />);
+    await launch("YouTube");
+
+    view.rerender(<Shell enabled workspaceId="a" />);
+    expect(await screen.findByRole("heading", { name: "YouTube" })).toBeTruthy();
+    tauri.invoke.mockClear();
+
+    view.rerender(<Shell enabled workspaceId="b" />);
+    await screen.findByRole("button", { name: "Open YouTube" });
+    await waitFor(() => expect(hidden()).toBe(true));
+  });
+});

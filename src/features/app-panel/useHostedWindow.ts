@@ -21,8 +21,14 @@ const setVisible = (visible: boolean) => invoke("app_panel_set_visible", { visib
  * The hosted native window and its still frame: it is placed over its box, hidden while a dialog or a
  * tab drag covers the box, and hidden while the stage is not drawn. Returns what the dock renders.
  */
-export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, width, placementKey, hostElement, stageElement, currentRect }: {
+export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag, selection, width, placementKey, hostElement, stageElement, currentRect }: {
   visibleHere: boolean;
+  /**
+   * The window the backend shows belongs to another workspace (apps per workspace): it is hidden at
+   * once, the way it is when the dock is closed, and never closed. It is shown again when the
+   * window shown is this workspace's.
+   */
+  parked?: boolean;
   inStage: boolean;
   tabDrag: boolean;
   /**
@@ -48,7 +54,9 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
   /** Dialogs, menus, a tab drag and the app selection cover the window: it is hidden and a still frame stands in. */
   const covered = overlay || tabDrag || Boolean(selection);
 
-  const shown = visibleHere && !covered;
+  /** The window may be drawn here: its dock or stage box is there and the window is this workspace's. */
+  const here = visibleHere && !parked;
+  const shown = here && !covered;
   shownRef.current = shown;
   /** The selection is drawn in the window's own box: read when the window hides, not a reason to hide again. */
   const selectionHereRef = useRef(false);
@@ -86,7 +94,7 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
         // The app selection in the window's own box stands in for the content: no still frame is
         // drawn under it, so none is taken, and the window goes at once (a slow or failing capture
         // must not keep it over the selection).
-        if (!visibleHere || selectionHereRef.current) {
+        if (!here || selectionHereRef.current) {
           setSnapshot(null);
           await setVisible(false);
           return;
@@ -119,13 +127,13 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
     };
     sync().catch(() => undefined);
     return () => { cancelled = true; };
-  }, [shown, visibleHere, inStage, currentRect]);
+  }, [shown, here, inStage, currentRect]);
 
   // The hosted window follows its box: measured again when the box resizes, when the placement changes
   // (a card move, a divider or edge change), and when the stage is hidden or drawn again.
   useEffect(() => {
     const element = hostElement();
-    if (!visibleHere || !element || !isTauri()) return;
+    if (!here || !element || !isTauri()) return;
     // At most one request per frame, measured when the frame comes (a drag fires far more often).
     let frame: number | null = null;
     const place = () => {
@@ -165,7 +173,7 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
       if (frame !== null) window.cancelAnimationFrame(frame);
       placeHook.current = null;
     };
-  }, [visibleHere, currentRect, hostElement, stageElement, placementKey]);
+  }, [here, currentRect, hostElement, stageElement, placementKey]);
 
   return { overlay, covered, snapshot, placeHook };
 }
