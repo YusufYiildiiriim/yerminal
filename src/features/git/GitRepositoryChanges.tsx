@@ -318,7 +318,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
             <footer><button type="button" onClick={() => setDiscardTarget(null)}>Cancel</button><button className="git-confirm-danger" type="button" disabled={Boolean(fileAction)} onClick={() => { const target = discardTarget; setDiscardTarget(null); void runDiscard(target); }}>Discard changes</button></footer>
           </section>
         </div>,
-        document.body,
+        document.querySelector<HTMLElement>(".app-shell") ?? document.body, // theme tokens live on .app-shell[data-theme]
       )}
     </div>
   </section>;
