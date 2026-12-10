@@ -31,6 +31,24 @@ pub(crate) fn a_window_that_shrinks_itself_after_the_placement_is_fitted_once() 
 }
 
 #[test]
+pub(crate) fn a_window_shown_again_after_a_dialog_that_shrinks_is_placed_over_the_box_not_fitted() {
+    // The window was hidden while an HTML dialog was open and is shown again: a late size from
+    // that hide is repaired at the full dock box, and fit mode is not turned on.
+    let (screen, outer, clip) = (
+        rect(700, 250, 900, 600),
+        rect(692, 219, 916, 639),
+        rect(8, 31, 900, 600),
+    );
+    let shrunk = live_at(rect(740, 260, 700, 500), clip);
+    let wanted = Wanted {
+        settling: true,
+        ..seen(screen, shrunk)
+    };
+    let plan = plan_follow(&settled(screen, outer, clip), &wanted);
+    assert_eq!((plan.place, plan.fit), (Some(screen), false));
+}
+
+#[test]
 pub(crate) fn a_window_that_is_only_moved_or_loses_its_clip_is_not_taken_for_a_locked_ratio() {
     let (screen, outer, clip) = (
         rect(10, 20, 300, 400),

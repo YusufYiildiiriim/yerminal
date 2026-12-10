@@ -24,10 +24,14 @@ export function resetDock(invoke: Mock) {
   mockLayout();
 }
 
-export function frame(width: number, height: number): ArrayBuffer {
-  const bytes = new Uint8Array(8 + width * height * 4).fill(120);
-  new DataView(bytes.buffer).setUint32(0, width, true);
-  new DataView(bytes.buffer).setUint32(4, height, true);
+/** A native still frame: size, offset inside the dock box (device pixels), then BGRA rows. */
+export function frame(width: number, height: number, x = 0, y = 0): ArrayBuffer {
+  const bytes = new Uint8Array(16 + width * height * 4).fill(120);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, width, true);
+  view.setUint32(4, height, true);
+  view.setInt32(8, x, true);
+  view.setInt32(12, y, true);
   return bytes.buffer;
 }
 

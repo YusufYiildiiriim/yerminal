@@ -43,6 +43,9 @@ pub(crate) fn execute(i: &Inputs, d: &mut Driver) {
         free,
         moving,
         drag_ended: moving_before && !moving,
+        settling: d.applied.hwnd == active
+            && d.reshown_at
+                .is_some_and(|at| at.elapsed() < Duration::from_millis(SHOW_SETTLE_MS)),
     };
     let mut plan = plan_follow(&forget_for_replace(d.applied, i.replace), &wanted);
     // A repair that only came from drift is rate limited: a window that keeps changing itself
@@ -104,6 +107,19 @@ pub(crate) fn execute(i: &Inputs, d: &mut Driver) {
     if let (Some(hwnd), true, Some(rect)) = (active, plan.restore, plan.place) {
         restore_without_focus(hwnd, plan.free.unwrap_or(rect));
     }
+    // The same window coming back after yerminal hid it (an HTML dialog or menu needed the area)
+    // is shown before it is placed: a hidden Chromium window answers a move/size late, so a
+    // size read back from it is not the size it ends up with.
+    let shown_first = plan.show
+        && !plan.restore
+        && !wanted.fullscreen
+        && !wanted.app_minimized
+        && d.applied.hwnd == active
+        && !d.applied.visible;
+    if let (Some(hwnd), true) = (active, shown_first) {
+        unsafe { ShowWindow(hwnd_of(hwnd), SW_SHOWNOACTIVATE) };
+        d.reshown_at = Some(Instant::now());
+    }
     let mut placed = d.applied.placed;
     if let (Some(hwnd), Some(rect)) = (active, plan.place) {
         match plan.free {
@@ -119,7 +135,7 @@ pub(crate) fn execute(i: &Inputs, d: &mut Driver) {
     if let (Some(hwnd), Some(rel)) = (active, plan.remember) {
         d.remembered.push((hwnd, rel));
     }
-    if let (Some(hwnd), true) = (active, plan.show) {
+    if let (Some(hwnd), true, false) = (active, plan.show, shown_first) {
         unsafe { ShowWindow(hwnd_of(hwnd), SW_SHOWNOACTIVATE) };
     }
     let visible = !plan.hide && (plan.show || d.applied.visible && wanted.hwnd == d.applied.hwnd);

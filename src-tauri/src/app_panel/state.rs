@@ -111,6 +111,9 @@ pub(crate) struct Driver {
     pub(crate) remembered: Vec<(isize, PhysicalRect)>,
     /// The free window whose move/size loop ran on the last pass.
     pub(crate) dragging: Option<isize>,
+    /// When the hosted window was last shown again after yerminal had hidden it (an HTML dialog
+    /// or menu needed the area): it may still settle its size for a moment.
+    pub(crate) reshown_at: Option<std::time::Instant>,
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -131,6 +134,7 @@ pub(crate) static DRIVER: Mutex<Driver> = Mutex::new(Driver {
     ticks: 0,
     remembered: Vec::new(),
     dragging: None,
+    reshown_at: None,
 });
 
 #[cfg_attr(not(windows), allow(dead_code))]

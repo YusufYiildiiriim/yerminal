@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
-import { dialogAt, frame, resetDock, setup, settle } from "./AppPanelDock.helpers";
+import { dialogAt, frame, RECT, resetDock, setup, settle } from "./AppPanelDock.helpers";
 
 describe("AppPanelDock", () => {
   beforeEach(() => {
@@ -112,6 +112,38 @@ describe("AppPanelDock", () => {
       expect(calls("app_panel_set_visible").some(([, args]) => (args as { visible: boolean }).visible === true)).toBe(true);
       expect(document.querySelector("[data-app-snapshot]")).toBeNull();
       expect(calls("app_panel_snapshot")).toHaveLength(1);
+    });
+
+    it("draws the frame at the window's own rectangle inside the dock, not stretched over it", async () => {
+      await hosted({ app_panel_snapshot: frame(300, 500, 40, 100) });
+      await act(async () => { document.body.appendChild(dialogAt("800,100,600,500")); await settle(); });
+      const canvas = document.querySelector<HTMLCanvasElement>("[data-app-snapshot] canvas");
+      expect(canvas).not.toBeNull();
+      const ratio = window.devicePixelRatio || 1;
+      expect(canvas?.style.left).toBe(`${40 / ratio}px`);
+      expect(canvas?.style.top).toBe(`${100 / ratio}px`);
+      expect(canvas?.style.width).toBe(`${300 / ratio}px`);
+      expect(canvas?.style.height).toBe(`${500 / ratio}px`);
+    });
+
+    it("puts the window back on the whole dock content box after it is shown again", async () => {
+      await hosted({ app_panel_snapshot: frame(4, 4) });
+      const dialog = dialogAt("800,100,600,500");
+      await act(async () => { document.body.appendChild(dialog); await settle(); });
+      await act(async () => { dialog.remove(); await settle(); });
+
+      const order = tauri.invoke.mock.calls.map(([command, args]) => ({ command, args: args as Record<string, unknown> }));
+      const shown = order.findLastIndex(({ command, args }) => command === "app_panel_set_visible" && args.visible === true);
+      expect(shown).toBeGreaterThan(-1);
+      const placed = order.slice(shown + 1).filter(({ command }) => command === "app_panel_place");
+      expect(placed.length).toBeGreaterThan(0);
+      const ratio = window.devicePixelRatio || 1;
+      expect(placed.at(-1)?.args.rect).toEqual({
+        x: RECT.x * ratio,
+        y: RECT.y * ratio,
+        width: RECT.width * ratio,
+        height: RECT.height * ratio,
+      });
     });
 
     it("falls back to a plain note when the frame could not be taken", async () => {

@@ -103,11 +103,28 @@ pub(crate) fn an_all_black_capture_counts_as_failed() {
 }
 
 #[test]
-pub(crate) fn snapshot_payload_starts_with_little_endian_size() {
-    let bytes = snapshot_bytes(3, 2, &[9u8; 24]);
+pub(crate) fn snapshot_payload_starts_with_little_endian_size_and_offset() {
+    let bytes = snapshot_bytes(3, 2, (40, -5), &[9u8; 24]);
     assert_eq!(&bytes[0..4], &3u32.to_le_bytes());
     assert_eq!(&bytes[4..8], &2u32.to_le_bytes());
-    assert_eq!(bytes.len(), 8 + 24);
+    assert_eq!(&bytes[8..12], &40i32.to_le_bytes());
+    assert_eq!(&bytes[12..16], &(-5i32).to_le_bytes());
+    assert_eq!(bytes.len(), 16 + 24);
+    assert_eq!(bytes[16], 9);
+}
+
+#[test]
+pub(crate) fn the_still_frame_sits_where_the_visible_window_is_inside_the_dock() {
+    let dock = rect(1000, 200, 900, 600);
+    // A fitted window: centred in the dock, its visible box starts 8 px in and 31 px down.
+    let outer = rect(1092, 219, 716, 639);
+    let clip = rect(8, 31, 700, 600);
+    assert_eq!(snapshot_offset(outer, clip, dock), (100, 50));
+    // A window that fills the dock: the frame starts at the dock's corner.
+    assert_eq!(
+        snapshot_offset(rect(992, 169, 916, 639), clip, dock),
+        (0, 0)
+    );
 }
 
 // --- lock discipline (A-2): no foreign window call under the panel lock, bounded waits on exit ---

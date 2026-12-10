@@ -86,6 +86,9 @@ pub struct Wanted {
     /// The user's move or resize of this window ended since the last pass: only then is its new
     /// rectangle the user's choice (a size the window picked itself is never stored).
     pub drag_ended: bool,
+    /// The window was shown again a moment ago after yerminal had hidden it: a size it still
+    /// changes on its own is a late resize from that hide, not a sign it keeps its aspect ratio.
+    pub settling: bool,
 }
 
 /// What a hosted window looks like right now.
@@ -243,7 +246,9 @@ pub fn plan_follow(applied: &Applied, wanted: &Wanted) -> Plan {
         };
     // A window that answers a placement by shrinking itself keeps its own aspect ratio: fit it
     // once. Fit mode then stays for this window, so there is no flip back and no repair loop.
+    // Right after yerminal showed it again it is only catching up with that hide: no fit then.
     let resists = drifted
+        && !wanted.settling
         && match (applied.placed, wanted.live) {
             (Some(placed), Some(live)) => !live.zoomed && resisted(placed.outer, live.outer),
             _ => false,

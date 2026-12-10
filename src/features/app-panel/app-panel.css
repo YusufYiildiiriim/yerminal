@@ -89,7 +89,7 @@
 .app-shell[data-theme] .app-panel-content { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 12px 12px; border-radius: 8px; background: var(--theme-terminal); }
 .app-shell[data-theme] .app-panel-content[data-empty="true"] { margin: 0; border-radius: 0 0 15px 15px; background: transparent; }
 .app-shell[data-theme] .app-panel-snapshot { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; pointer-events: none; }
-.app-shell[data-theme] .app-panel-snapshot canvas { display: block; width: 100%; height: 100%; }
+.app-shell[data-theme] .app-panel-snapshot canvas { position: absolute; display: block; }
 .app-shell[data-theme] .app-panel-hidden-note { margin: 0; padding: 20px; color: var(--text-muted); font-size: var(--fs-xs); line-height: 1.6; text-align: center; }
 
 /* Launcher and app selection: search, groups as 2-column cards, then Add app at the bottom. The selection
