@@ -56,7 +56,9 @@ import { folderChoices, readRecentTerminalFolders } from "./features/terminal/te
 import { useTerminalWorkspaces } from "./features/terminal/useTerminalWorkspaces";
 import { useTerminalSessions } from "./features/terminal/useTerminalSessions";
 import { useWorkspaceFileActions } from "./features/workspace/useWorkspaceFileActions";
-import { readTerminalWorkspaceState, updateActiveTerminalGroup, type TerminalWorkspaceState } from "./features/terminal/terminalWorkspaceState";
+import { readTerminalWorkspaceState, syncTerminalGroups, updateActiveTerminalGroup, type TerminalWorkspaceState } from "./features/terminal/terminalWorkspaceState";
+import { useTerminalAttention } from "./features/terminal/useTerminalAttention";
+import { attentionSettingsOf, findTerminalOwner } from "./features/terminal/terminalAttention";
 import { createEmptyEditorWorkspaceState, type EditorWorkspaceState } from "./features/editor/editorWorkspaceState";
 
 import { useEditorFiles } from "./features/editor/useEditorFiles";
@@ -217,6 +219,18 @@ function App() {
     setTerminalViews((current) => ({ ...current, [key]: terminalId }));
     focusTerminal(terminalId);
   };
+  // Agent attention (issue #154): a clicked toast brings its terminal forward from any workspace or group.
+  const revealTerminal = (terminalId: string) => {
+    const owner = findTerminalOwner(terminalWorkspaceState.workspaces, terminalId);
+    if (!owner) return;
+    if (owner.workspaceId !== activeTerminalWorkspace?.id) activateWorkspace(owner.workspaceId);
+    setActiveMainView("terminals");
+    updateTerminalWorkspace(owner.workspaceId, (workspace) => workspace.activeGroupId === owner.groupId ? workspace : syncTerminalGroups(workspace, workspace.groups, owner.groupId));
+    setTerminalViews((current) => ({ ...current, [terminalViewKey(owner.workspaceId, owner.groupId)]: terminalId }));
+    focusTerminal(terminalId);
+  };
+  const groupFocusedTerminalId = focusedTerminalView && activeGroupTerminalIds.includes(focusedTerminalView) ? focusedTerminalView : null;
+  useTerminalAttention({ settings: attentionSettingsOf(settings), mainView: activeMainView, visibleTerminalIds: activeGroupTerminalIds, focusedTerminalId: groupFocusedTerminalId, terminals, onReveal: revealTerminal });
   useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews, exitTerminalFocus: () => selectTerminalView(null) });
 
   const activeTerminal = useMemo(

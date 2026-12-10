@@ -5,6 +5,7 @@ import type { TerminalGroup } from "./terminalWorkspaceActions";
 import type { TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSidebarName";
 import { TerminalResourceStat } from "./TerminalResourceStat";
+import { TerminalAttentionBadge } from "./TerminalAttentionBadge";
 import { TerminalResourceSummary } from "./TerminalResourceSummary";
 import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
 import { ActionMenu, type ActionMenuItem } from "../workspace/ActionMenu";
@@ -91,6 +92,7 @@ export function TerminalsSidebar(props: Props) {
         {renaming
           ? <TerminalSidebarNameEditor name={terminal.name} onRename={(name) => props.onRenameTerminalName(terminal.id, name)} onDone={() => setRenamingTerminalId(null)} />
           : <TerminalSidebarName name={terminal.name} onEdit={() => setRenamingTerminalId(terminal.id)} />}
+        <TerminalAttentionBadge sessionId={terminal.id} />
         {!renaming && <TerminalResourceStat sessionId={terminal.id} />}
       </span>
       {!renaming && <span className="ts-card-line" title={displayPath(terminal.workingDirectory) ?? undefined}><bdo dir="ltr">{workingDirectoryLine(terminal)}</bdo></span>}
