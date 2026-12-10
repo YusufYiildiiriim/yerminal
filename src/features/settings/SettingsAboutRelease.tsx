@@ -1,5 +1,6 @@
 import { useState, type RefObject } from "react";
 import { APP_LICENSE, buildDiagnostics, channelLabel, newIssueUrl, openProjectUrl, platformLabel, releasesPageUrl, webviewLabel, whatsNewTitle } from "./aboutInfo";
+import { BrandMark } from "../../brand/BrandMark";
 import { CURRENT_VERSION, RELEASES, issueUrl, whatsNewRelease } from "../releaseNotes/releaseNotes";
 
 const OPEN_FAILED = "Could not open the link in the browser.";
@@ -24,7 +25,7 @@ export function AboutSection() {
   return <section className="settings-section settings-about" aria-labelledby="settings-section-about">
     <h3 id="settings-section-about" className="settings-sr-only">About</h3>
     <div className="settings-about-head">
-      <span className="settings-app-mark" aria-hidden="true">&gt;_</span>
+      <BrandMark className="settings-app-mark" />
       <div className="settings-about-id">
         <h4>Yerminal</h4>
         <span>{`v${CURRENT_VERSION} · ${channelLabel(CURRENT_VERSION)}`}</span>
