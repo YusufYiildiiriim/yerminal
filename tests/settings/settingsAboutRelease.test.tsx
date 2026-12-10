@@ -15,7 +15,7 @@ const settings: AppSettings = {
   terminalFontFamily: "Consolas, monospace",
   terminalFontSize: 13,
   quickOpenScope: "active",
-  collapseOtherFolders: false,
+  rootFolderExpansion: "independent",
   autoSave: true,
   agentUsageEnabled: false,
 };

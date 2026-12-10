@@ -10,7 +10,7 @@ const settings: AppSettings = {
   terminalFontFamily: "Consolas, monospace",
   terminalFontSize: 13,
   quickOpenScope: "active",
-  collapseOtherFolders: false,
+  rootFolderExpansion: "independent",
   autoSave: true,
   agentUsageEnabled: false,
 };
@@ -45,8 +45,8 @@ describe("SettingsDialog", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, quickOpenScope: "all" });
 
     await user.click(screen.getByRole("button", { name: /Explorer/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Collapse other folders/ }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, collapseOtherFolders: true });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Root folders" }), "single");
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, rootFolderExpansion: "single" });
   });
 });
 
@@ -129,8 +129,8 @@ describe("SettingsDialog layout", () => {
     render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
     const search = screen.getByRole("searchbox", { name: "Search settings" });
 
-    await user.type(search, "collapse");
-    expect(screen.getByRole("checkbox", { name: /Collapse other folders/ })).toBeInTheDocument();
+    await user.type(search, "root folders");
+    expect(screen.getByRole("combobox", { name: "Root folders" })).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton", { name: "Editor font size" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Editor" })).not.toBeInTheDocument();
 
