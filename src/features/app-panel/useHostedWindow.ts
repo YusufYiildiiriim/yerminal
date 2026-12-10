@@ -18,10 +18,12 @@ const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: 
  * The hosted native window and its still frame: it is placed over its box, hidden while a dialog or a
  * tab drag covers the box, and hidden while the stage is not drawn. Returns what the dock renders.
  */
-export function useHostedWindow({ visibleHere, inStage, tabDrag, width, placementKey, hostElement, stageElement, currentRect }: {
+export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, width, placementKey, hostElement, stageElement, currentRect }: {
   visibleHere: boolean;
   inStage: boolean;
   tabDrag: boolean;
+  /** The app selection is drawn over the content: the window hides and a still frame stands in. */
+  selection?: boolean;
   width: number;
   /** The stage host while the app is in it: a card clamped by a shrinking stage moves without resizing the content. */
   stageElement?: () => HTMLElement | null;
@@ -35,8 +37,8 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, width, placemen
   const hiddenByStage = useRef(false);
   /** Measures and places the window now (the stage slot calls it while a card or divider moves). */
   const placeHook = useRef<(() => void) | null>(null);
-  /** Dialogs, menus and a tab drag cover the window: it is hidden and a still frame stands in. */
-  const covered = overlay || tabDrag;
+  /** Dialogs, menus, a tab drag and the app selection cover the window: it is hidden and a still frame stands in. */
+  const covered = overlay || tabDrag || Boolean(selection);
 
   // Dialogs and menus are HTML: the native window would be drawn over them. It is hidden only
   // while one of them actually reaches the content area, and a still frame stands in meanwhile.

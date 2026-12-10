@@ -114,7 +114,7 @@ describe("app panel dock in the stage", () => {
   });
 });
 
-describe("split divider and Add menu row in the stage", () => {
+describe("split divider and selection row in the stage", () => {
   let host: HTMLDivElement;
 
   beforeEach(() => {
@@ -146,18 +146,17 @@ describe("split divider and Add menu row in the stage", () => {
     expect(committed.ratio).toBeCloseTo(397 / 994, 5);
   });
 
-  it("dragging the hosted app's row in the Add menu onto the stage edge splits the stage there", async () => {
+  it("dragging the hosted app's selection row onto the stage edge splits the stage there", async () => {
     const onPlacementChange = vi.fn();
-    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={host} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
+    render(<AppPanelDock open browse onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={host} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
-    const row = screen.getByRole("menuitem", { name: "YouTube" });
+    const row = screen.getByRole("button", { name: "Open YouTube" });
     fireEvent.pointerDown(row, { clientX: 300, clientY: 20, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 990, clientY: 300, pointerId: 1 });
     expect(host.querySelector('[data-zone="right"]')).toHaveAttribute("data-active", "true");
     fireEvent.pointerUp(window, { clientX: 990, clientY: 300, pointerId: 1 });
     expect(onPlacementChange).toHaveBeenCalledWith({ mode: "split", edge: "right", ratio: 0.5 });
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("group", { name: "Apps" })).toBeTruthy();
   });
 });

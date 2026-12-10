@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react";
+import { useState } from "react";
 import { vi, type Mock } from "vitest";
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
 
@@ -40,8 +41,13 @@ export function dialogAt(box: string) {
 
 export const settle = () => new Promise((r) => setTimeout(r, 120));
 
-export function setup(props: Partial<{ open: boolean; onClose: () => void }> = {}) {
+export function setup(props: Partial<{ open: boolean; browse: boolean; onClose: () => void; onAppIconChange: (id: string, iconId: string | null) => void }> = {}) {
   const onClose = props.onClose ?? vi.fn();
-  render(<AppPanelDock open={props.open ?? true} onClose={onClose} />);
+  /** The selection state is kept here, the way App keeps it: a launch closes the selection. */
+  function Dock() {
+    const [browse, setBrowse] = useState(props.browse ?? false);
+    return <AppPanelDock open={props.open ?? true} browse={browse} onBrowseChange={setBrowse} onClose={onClose} onAppIconChange={props.onAppIconChange} />;
+  }
+  render(<Dock />);
   return { onClose };
 }

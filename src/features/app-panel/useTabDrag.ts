@@ -12,8 +12,8 @@ const TAB_DRAG_PX = 4;
 export function useTabDrag({ stageHost, onPlacementChange, onDragStart }: {
   stageHost: HTMLElement | null;
   onPlacementChange?: (placement: AppPlacement) => void;
-  /** Called once the press has travelled far enough to be a drag (the Add menu closes then). */
-  onDragStart: () => void;
+  /** Called once the press has travelled far enough to be a drag (optional; no menu to close any more). */
+  onDragStart?: () => void;
 }) {
   const [tabPress, setTabPress] = useState<{ x: number; y: number } | null>(null);
   const [tabDrag, setTabDrag] = useState(false);
@@ -42,8 +42,8 @@ export function useTabDrag({ stageHost, onPlacementChange, onDragStart }: {
         if (Math.hypot(event.clientX - tabPress.x, event.clientY - tabPress.y) < TAB_DRAG_PX) return;
         dragged = true;
         setTabDrag(true);
-        // A row dragged out of the Add menu leaves the menu; the drop is the only thing left to do.
-        onDragStart();
+        // A row dragged out of a menu leaves the menu; the drop is the only thing left to do.
+        onDragStart?.();
       }
       setDropZone(dropZoneAt({ x: event.clientX, y: event.clientY }, boxOf()));
     };

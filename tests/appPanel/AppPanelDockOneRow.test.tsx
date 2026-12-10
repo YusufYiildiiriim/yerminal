@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }));
@@ -14,7 +14,7 @@ function withState(state: { apps: string[]; active: string | null }) {
   });
 }
 
-describe("AppPanelDock single row (shown app, add, collapse)", () => {
+describe("AppPanelDock single row (shown app, placement, window mode)", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = "";
@@ -29,16 +29,16 @@ describe("AppPanelDock single row (shown app, add, collapse)", () => {
 
   const mount = () => render(<AppPanelDock open onClose={() => undefined} />);
 
-  it("has one header row holding the shown app, the placement menu, the window mode, the add button and the collapse button, in that order", async () => {
+  it("has one header row holding the shown app, the placement menu and the window mode, in that order", async () => {
     withState({ apps: ["x", "youtube"], active: "x" });
     mount();
     await screen.findByRole("heading", { name: "X" });
     const header = document.querySelector(".app-panel-header") as HTMLElement;
-    const order = [...header.children].map((el) => el.classList.contains("app-panel-title") ? "title" : el.classList.contains("app-placement") ? "placement" : el.classList.contains("app-panel-add") ? "add" : (el as HTMLElement).getAttribute("aria-label"));
-    expect(order).toEqual(["title", "placement", "Free window", "add", "Collapse app panel"]);
+    const order = [...header.children].map((el) => el.classList.contains("app-panel-title") ? "title" : el.classList.contains("app-placement") ? "placement" : (el as HTMLElement).getAttribute("aria-label"));
+    expect(order).toEqual(["title", "placement", "Free window"]);
   });
 
-  it("has no tab strip: the right rail switches apps", async () => {
+  it("has no tab strip: the selection switches apps", async () => {
     withState({ apps: ["x", "youtube"], active: "x" });
     mount();
     await screen.findByRole("heading", { name: "X" });
@@ -52,7 +52,7 @@ describe("AppPanelDock single row (shown app, add, collapse)", () => {
     const first = mount();
     expect(screen.getByRole("heading", { name: "Apps" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Close / })).toBeNull();
-    expect(screen.getByRole("button", { name: "Add app" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add app…" })).toBeTruthy();
     first.unmount();
 
     withState({ apps: ["x"], active: "x" });
@@ -66,16 +66,27 @@ describe("AppPanelDock single row (shown app, add, collapse)", () => {
     expect(await screen.findByRole("heading", { name: "YouTube" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Apps" })).toBeNull();
     expect(screen.getAllByRole("button", { name: /^Close / })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Collapse app panel" })).toBeTruthy();
   });
 
-  it("keeps the plus menu opening from the add button inside the header", async () => {
+  it("has no add or collapse button in the header: the selection and the rail handle both", async () => {
     withState({ apps: ["x"], active: "x" });
     mount();
     await screen.findByRole("heading", { name: "X" });
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
-    const menu = screen.getByRole("menu", { name: "Apps" });
-    expect(menu.closest(".app-panel-add")).toBe(document.querySelector(".app-panel-header > .app-panel-add"));
-    expect(within(menu).getAllByRole("menuitem").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Add app" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Collapse app panel" })).toBeNull();
+  });
+
+  it("draws the selection over the shown app while browse is open, and returns to the app after a pick", async () => {
+    tauri.invoke.mockImplementation(async (command: string, args?: { id?: string }) => {
+      if (command === "app_panel_state") return { apps: ["x"], active: "x" };
+      if (command === "app_panel_activate") return { apps: ["x"], active: args?.id ?? null };
+      return undefined;
+    });
+    const view = render(<AppPanelDock open browse onClose={() => undefined} />);
+    expect(await screen.findByRole("heading", { name: "Apps" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show X" })).toBeTruthy();
+    view.rerender(<AppPanelDock open browse={false} onClose={() => undefined} />);
+    expect(await screen.findByRole("heading", { name: "X" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Apps" })).toBeNull();
   });
 });

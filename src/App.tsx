@@ -4,7 +4,7 @@ import { GitGraphPanel } from "./features/git/GitGraphPanel";
 import { GitChanges } from "./features/git/GitChanges";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
-import { RightActivityRail, type RailApp } from "./shell/RightActivityRail";
+import { RightActivityRail } from "./shell/RightActivityRail";
 import { readAppIcons, writeAppIcon } from "./features/app-panel/appIcons";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
@@ -96,17 +96,19 @@ function App() {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [appPanelOpen, setAppPanelOpen] = useState(() => readDockPrefs().open);
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
-  const { visible: appPanelVisible, autoHide: appPanelAutoHide, toggleAutoHide: toggleAppPanelAutoHide, toggleOpen: toggleAppPanel } = useAppPanelAutoHide({ open: appPanelOpen, setOpen: setAppPanel });
-  const [railApps, setRailApps] = useState<{ apps: RailApp[]; active: string | null }>({ apps: [], active: null });
-  const handleAppsChange = useCallback((apps: RailApp[], active: string | null) => setRailApps({ apps, active }), []);
+  const { visible: appPanelVisible, autoHide: appPanelAutoHide, toggleAutoHide: toggleAppPanelAutoHide } = useAppPanelAutoHide({ open: appPanelOpen, setOpen: setAppPanel });
+  /** The app selection drawn inside the panel; the rail's Apps button toggles it, launching an app leaves it. */
+  const [appBrowse, setAppBrowse] = useState(false);
+  const toggleAppBrowse = useCallback(() => {
+    if (!appPanelVisible) {
+      setAppPanel(true);
+      setAppBrowse(true);
+      return;
+    }
+    setAppBrowse((open) => !open);
+  }, [appPanelVisible, setAppPanel]);
   const [appIcons, setAppIcons] = useState(() => readAppIcons());
-  const setRailAppIcon = useCallback((id: string, iconId: string | null) => setAppIcons(writeAppIcon(id, iconId)), []);
-  const railAppsWithIcons = useMemo(() => railApps.apps.map((app) => ({ ...app, icon: appIcons[app.id] ?? null })), [railApps.apps, appIcons]);
-  const [appActivateRequest, setAppActivateRequest] = useState<{ id: string; seq: number } | null>(null);
-  const selectRailApp = useCallback((id: string) => {
-    setAppPanel(true);
-    setAppActivateRequest((previous) => ({ id, seq: (previous?.seq ?? 0) + 1 }));
-  }, [setAppPanel]);
+  const setAppIcon = useCallback((id: string, iconId: string | null) => setAppIcons(writeAppIcon(id, iconId)), []);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>("appearance");
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [openWorkspaceOpen, setOpenWorkspaceOpen] = useState(false);
@@ -307,8 +309,8 @@ function App() {
           </div>
         </Panel>
       </PanelGroup>
-      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} onAppsChange={handleAppsChange} activateRequest={appActivateRequest} appIcons={appIcons} />
-      <RightActivityRail appsOpen={appPanelVisible} onToggleApps={toggleAppPanel} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} apps={railAppsWithIcons} activeApp={railApps.active} onSelectApp={selectRailApp} onSetAppIcon={setRailAppIcon} />
+      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} />
+      <RightActivityRail appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} />
       </div>
       {quickOpenOpen && <QuickOpenDialog
         workspaces={terminalWorkspaceState.workspaces}

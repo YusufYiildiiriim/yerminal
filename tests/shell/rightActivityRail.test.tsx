@@ -5,7 +5,7 @@ import { RightActivityRail } from "../../src/shell/RightActivityRail";
 afterEach(cleanup);
 
 describe("RightActivityRail", () => {
-  it("is a navigation landmark with exactly the Apps and auto-hide buttons, no UI or Code buttons", () => {
+  it("is a navigation landmark with exactly the Apps and auto-hide buttons", () => {
     render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} />);
     const rail = screen.getByRole("navigation", { name: "Right activity rail" });
     expect(within(rail).getAllByRole("button")).toHaveLength(2);
@@ -21,7 +21,7 @@ describe("RightActivityRail", () => {
     }
   });
 
-  it("shows the Apps button pressed while the panel is open and reports clicks", () => {
+  it("shows the Apps button pressed while the selection is open and reports clicks", () => {
     const onToggleApps = vi.fn();
     const { rerender } = render(<RightActivityRail appsOpen={false} onToggleApps={onToggleApps} autoHide={false} onToggleAutoHide={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Apps" }).getAttribute("aria-pressed")).toBe("false");
@@ -31,49 +31,9 @@ describe("RightActivityRail", () => {
     expect(screen.getByRole("button", { name: "Apps" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("lists open apps as initials squares named after the app and reports the clicked app", () => {
-    const onSelectApp = vi.fn();
-    render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube" }, { id: "x", name: "X" }]} activeApp="x" onSelectApp={onSelectApp} />);
-    const list = screen.getByRole("list", { name: "Open apps" });
-    expect(list.querySelector("svg")).toBeNull();
-    const items = within(list).getAllByRole("listitem");
-    expect(items.map((item) => item.textContent)).toEqual(["Y", "X"]);
-    expect(items.map((item) => item.getAttribute("aria-label"))).toEqual(["YouTube", "X"]);
-    expect(items[1].getAttribute("aria-current")).toBe("true");
-    fireEvent.click(items[0]);
-    expect(onSelectApp).toHaveBeenCalledWith("yt");
-  });
-
-  it("keeps the initials on the squares even when an icon is chosen; the icon shows in the app panel header instead", () => {
-    render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube Music", icon: "music" }, { id: "gh", name: "GitHub Desktop", icon: "missing" }]} />);
-    const [music, desktop] = within(screen.getByRole("list", { name: "Open apps" })).getAllByRole("listitem");
-    expect(music.querySelector("svg")).toBeNull();
-    expect(music.textContent).toBe("YM");
-    expect(desktop.textContent).toBe("GD");
-  });
-
-  it("opens an icon picker on right-click and reports the picked mark", () => {
-    const onSetAppIcon = vi.fn();
-    render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube", icon: "play" }]} onSetAppIcon={onSetAppIcon} />);
-    fireEvent.contextMenu(screen.getByRole("listitem", { name: "YouTube" }));
-    const picker = screen.getByRole("menu", { name: "Icon for YouTube" });
-    expect(within(picker).getByRole("menuitemradio", { name: "Video" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(picker).getByRole("menuitemradio", { name: "Music" }));
-    expect(onSetAppIcon).toHaveBeenCalledWith("yt", "music");
-    expect(screen.queryByRole("menu")).toBeNull();
-    fireEvent.contextMenu(screen.getByRole("listitem", { name: "YouTube" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Initials" }));
-    expect(onSetAppIcon).toHaveBeenLastCalledWith("yt", null);
-  });
-
-  it("closes the icon picker on Escape and offers no picker without a handler", () => {
-    const { rerender } = render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube" }]} onSetAppIcon={vi.fn()} />);
-    fireEvent.contextMenu(screen.getByRole("listitem", { name: "YouTube" }));
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    rerender(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} apps={[{ id: "yt", name: "YouTube" }]} />);
-    fireEvent.contextMenu(screen.getByRole("listitem", { name: "YouTube" }));
-    expect(screen.queryByRole("menu")).toBeNull();
+  it("lists no apps: the open apps live in the app selection, so the rail stays short", () => {
+    render(<RightActivityRail appsOpen={false} onToggleApps={vi.fn()} autoHide={false} onToggleAutoHide={vi.fn()} />);
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("reports the auto-hide state and toggles it", () => {

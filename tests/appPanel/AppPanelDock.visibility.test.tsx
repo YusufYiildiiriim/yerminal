@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({
@@ -44,16 +44,16 @@ describe("AppPanelDock", () => {
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true }));
   });
 
-  it("hides the hosted window while its own plus menu is open", async () => {
+  it("hides the hosted window while the app selection is open", async () => {
     tauri.invoke.mockImplementation(async (command: string) =>
       command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
-    setup();
+    const view = render(<AppPanelDock open onClose={() => {}} />);
     await screen.findByRole("heading", { name: "X" });
     tauri.invoke.mockClear();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
+    view.rerender(<AppPanelDock open browse onClose={() => {}} />);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
-    fireEvent.keyDown(screen.getByRole("menu", { name: "Apps" }), { key: "Escape" });
+    view.rerender(<AppPanelDock open onClose={() => {}} />);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true }));
   });
 

@@ -22,8 +22,8 @@ describe("app panel single row uses the Stitch chip language", () => {
     expect(() => body(".app-panel-tabs-row")).toThrow();
   });
 
-  it("keeps the add and collapse buttons fixed while the active app name shrinks with an ellipsis", () => {
-    expect(body(".app-panel-add")).toMatch(/flex:\s*none/);
+  it("keeps the icon button fixed while the active app name shrinks with an ellipsis", () => {
+    expect(() => body(".app-panel-add")).toThrow();
     expect(body(".app-panel-icon-button")).toMatch(/flex:\s*none/);
     expect(body(".app-panel-header h2.app-panel-current")).toMatch(/min-width:\s*0/);
     expect(body(".app-panel-current-select")).toMatch(/min-width:\s*0/);

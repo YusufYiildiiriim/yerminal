@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { READY_MADE_APPS, nameOf, splitApps, type AppInfo } from "./apps";
@@ -16,6 +16,7 @@ import {
   type TerminalLayoutKind,
 } from "./appPlacement";
 import { AppPlacementMenu } from "./AppPlacementMenu";
+import { AppIconPicker } from "./AppIconPicker";
 import { AppStageSlot } from "./AppStageSlot";
 import { AppDropGuide } from "./AppDropGuide";
 import { useTabDrag } from "./useTabDrag";
@@ -49,11 +50,14 @@ const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false 
  * Right dock. The hosted app window (the user's own browser, default profile) is placed
  * over `.app-panel-content` only; the header row (shown app, add, collapse) and menus sit above it.
  */
-export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null, appIcons = NO_ICONS }: {
+export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, onBrowseChange, placement = PANEL_PLACEMENT, layout = "tiled", stageHost = null, onPlacementChange, onHostedChange, onAppsChange, activateRequest = null, appIcons = NO_ICONS, onAppIconChange }: {
   open: boolean;
   onClose: () => void;
   /** Opens the dock when the app moves back to the panel while the dock is closed. */
   onOpen?: () => void;
+  /** The app selection is drawn over the content (the rail's Apps button toggles it); launching an app closes it. */
+  browse?: boolean;
+  onBrowseChange?: (next: boolean) => void;
   /** Where the hosted app is wanted; the panel when the stage is not there (see `stageHost`). */
   placement?: AppPlacement;
   layout?: TerminalLayoutKind;
@@ -65,16 +69,16 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   onAppsChange?: (apps: { id: string; name: string }[], active: string | null) => void;
   /** A rail click asking to show an app; `seq` makes repeated clicks on one app count. */
   activateRequest?: { id: string; seq: number } | null;
-  /** Icon chosen per app id (right-click its square on the right rail); the header shows it above the app (initials without one). */
+  /** Icon chosen per app id (right-click its row in the selection); the header shows it above the app (initials without one). */
   appIcons?: Record<string, string>;
+  /** Stores the icon choice of one app (right-click its row in the selection). */
+  onAppIconChange?: (id: string, iconId: string | null) => void;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(() => readDockPrefs().width);
   const [state, setState] = useState<PanelState>(EMPTY_STATE);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [apps, setApps] = useState<AppInfo[]>([...READY_MADE_APPS]);
   const seenNames = useRef(new Map<string, string>());
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -82,16 +86,20 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   const [draftArgs, setDraftArgs] = useState("");
   const [confirming, setConfirming] = useState<AppInfo | null>(null);
   const [picking, setPicking] = useState(false);
-  const [opening, setOpening] = useState<AppInfo | null>(null);
+  const [opening, setOpening] = useState<{ name: string } | null>(null);
   const [message, setMessage] = useState("");
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
+  /** The icon picker opened from a selection row (right-click); anchored near the row. */
+  const [picker, setPicker] = useState<{ id: string; top: number; left: number } | null>(null);
   /** Focus goes to the hosted app's tab once the app is back in the panel (the slot that had focus is gone). */
   const pendingTabFocus = useRef(false);
 
   // The hosted window is shown in the stage when the placement asks for it and the stage is there.
   const effective = effectivePlacement(placement, layout);
   const inStage = effective.mode !== "panel" && stageHost !== null && state.active !== null;
+  /** The selection view (search, app lists) stands in for the content: it is the launcher when nothing is open. */
+  const launcher = browse || (state.apps.length === 0 && !opening);
   /** Dialogs, menus and a tab drag cover the window: it is hidden and a still frame stands in. */
   const visibleHere = open || inStage;
 
@@ -104,10 +112,10 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     return isDockRectUsable(rect) ? toDeviceRect(rect, window.devicePixelRatio) : null;
   }, [hostElement]);
 
-  const { tabDrag, dropZone, beginTabPress, suppressTabClick } = useTabDrag({ stageHost, onPlacementChange, onDragStart: () => setMenuOpen(false) });
+  const { tabDrag, dropZone, beginTabPress, suppressTabClick } = useTabDrag({ stageHost, onPlacementChange });
   const placementKey = JSON.stringify(effective);
   const stageElement = useCallback((): HTMLElement | null => (inStage ? stageHost : null), [inStage, stageHost]);
-  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, inStage, tabDrag, width, placementKey, hostElement, stageElement, currentRect });
+  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, inStage, tabDrag, selection: launcher && state.active !== null, width, placementKey, hostElement, stageElement, currentRect });
 
   // Windows already hosted (for example after a webview reload) come back as tabs.
   useEffect(() => {
@@ -161,17 +169,7 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     }
   });
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && !menuRef.current?.contains(target)) setMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [menuOpen]);
-
-  const run = async (command: string, args: Record<string, unknown>, busy?: AppInfo) => {
+  const run = async (command: string, args: Record<string, unknown>, busy?: { name: string }) => {
     setMessage("");
     setOpening(busy ?? null);
     try {
@@ -183,24 +181,25 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     }
   };
 
-  const launch = (app: AppInfo) => {
-    setMenuOpen(false);
+  /** Launches (or brings forward) one app by id and returns from the selection to the shown app. */
+  const launch = (appId: string, name?: string) => {
+    // A launch or activation returns from the selection to the shown app.
+    onBrowseChange?.(false);
     // One launch at a time (a second would see the first one's new window), and an app that is
     // already open is brought forward instead of started again.
     if (opening) return;
     const rect = currentRect();
     if (!rect) return;
-    if (state.apps.includes(app.id)) {
-      void run("app_panel_activate", { id: app.id, rect });
+    if (state.apps.includes(appId)) {
+      void run("app_panel_activate", { id: appId, rect }, name ? { name } : undefined);
       return;
     }
     // The backend knows what an id launches; the page sends the id and the dock box only.
-    void run("app_panel_open", { id: app.id, rect }, app);
+    void run("app_panel_open", { id: appId, rect }, name ? { name } : undefined);
   };
 
   /** The native file picker is opened by the backend; the page only gets a suggested name back. */
   const addApp = async () => {
-    setMenuOpen(false);
     if (opening || picking) return;
     setMessage("");
     setConfirming(null);
@@ -220,7 +219,6 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   };
 
   const startEdit = (app: AppInfo) => {
-    setMenuOpen(false);
     setMessage("");
     setConfirming(null);
     setDraft(app.name);
@@ -229,7 +227,6 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   };
 
   const startRemove = (app: AppInfo) => {
-    setMenuOpen(false);
     setMessage("");
     setEditor(null);
     setConfirming(app);
@@ -311,13 +308,22 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
     changePlacement(placementForOption(id, stageBox(), placement));
   };
 
-  /** A menu row: a click launches (or brings forward) the app, unless the press was the start of a drag. */
-  const chooseRow = (app: AppInfo) => {
-    if (suppressTabClick.current) {
-      suppressTabClick.current = false;
-      return;
-    }
-    launch(app);
+  /** Right-click a selection row: the icon picker for that app opens near it. */
+  const openRowPicker = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (!onAppIconChange) return;
+    event.preventDefault();
+    const id = event.currentTarget.dataset.appId ?? "";
+    if (!id) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    setPicker({ id, top: rect.top, left: rect.left });
+  };
+
+  /** A row mark in the selection: the chosen icon, or the app's initials. */
+  const RowMark = ({ id, name }: { id: string; name: string }) => {
+    const icon = appIconById(appIcons[id]);
+    return icon
+      ? <svg {...iconProps}>{icon.paths.map((d) => <path key={d} d={d} />)}</svg>
+      : <>{railInitialsOf(name)}</>;
   };
 
   const onTabPointerDown = (id: string, event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -355,13 +361,14 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
   };
 
   const { ready, own } = splitApps(apps);
-  const launcher = state.apps.length === 0 && !opening;
   const needle = query.trim().toLowerCase();
   const matches = (app: AppInfo) => needle === "" || app.name.toLowerCase().includes(needle);
   const shownReady = ready.filter(matches);
   const shownOwn = own.filter(matches);
+  // The selection lists the open apps at the top (each with its icon), then the catalog.
+  const openApps = state.apps.map((id) => ({ id, name: nameOf(id, apps, seenNames.current) }));
   const activeFree = state.active !== null && (state.free ?? []).includes(state.active);
-  // The header names the shown app (its rail mark and name); the rail switches between open apps.
+  // The header names the shown app (its rail mark and name); the selection switches between open apps.
   const activeId = state.active;
   const activeName = activeId !== null ? nameOf(activeId, apps, seenNames.current) : "";
   const activeIcon = activeId !== null ? appIconById(appIcons[activeId]) : undefined;
@@ -403,7 +410,7 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
       />
       <header className="app-panel-header">
         <div className="app-panel-title" ref={titleRef}>
-          {activeId !== null ? (
+          {activeId !== null && !launcher ? (
             <>
               <h2 className="app-panel-current">
                 <button
@@ -432,54 +439,23 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
           ) : <h2>Apps</h2>}
           {opening && <span className="app-panel-opening">Opening {opening.name}…</span>}
         </div>
-        {state.active !== null && (
+        {activeId !== null && !launcher && (
           <AppPlacementMenu layout={layout} current={effective} onSelect={choosePlacement} />
         )}
-        {state.active !== null && (
+        {activeId !== null && !launcher && (
           <button
             className="app-panel-icon-button app-panel-mode"
             type="button"
             aria-label="Free window"
             title={activeFree ? "Free window: on" : "Free window: off"}
             aria-pressed={activeFree}
-            onClick={() => toggleMode(state.active as string, activeFree)}
+            onClick={() => toggleMode(activeId, activeFree)}
           >
             {activeFree
               ? <svg {...iconProps}><rect x="7" y="7" width="10" height="10" rx="1.5" strokeDasharray="2.5 2" /><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>
               : <svg {...iconProps}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>}
           </button>
         )}
-        <div className="app-panel-add" ref={menuRef}>
-          <button className="app-panel-icon-button" type="button" aria-label="Add app" title="Add app" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
-            <svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          {menuOpen && (
-            <div className="app-panel-menu" role="menu" aria-label="Apps" onKeyDown={(event) => { if (event.key === "Escape") setMenuOpen(false); }}>
-              {ready.length > 0 && <div className="app-panel-menu-label" role="presentation">Ready-made</div>}
-              {ready.map((app) => (
-                <button key={app.id} className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
-              ))}
-              <div className="app-panel-menu-separator" role="separator" />
-              {own.length > 0 && <div className="app-panel-menu-label" role="presentation">Your apps</div>}
-              {own.map((app) => (
-                <div key={app.id} className="app-panel-menu-row" role="none">
-                  <button className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => chooseRow(app)}>{app.name}</button>
-                  <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
-                    <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
-                  </button>
-                  <button className="app-panel-menu-action" type="button" role="menuitem" aria-label={`Remove ${app.name}`} title="Remove" onClick={() => startRemove(app)}>
-                    <svg {...iconProps}><path d="M7 7l10 10M17 7L7 17" /></svg>
-                  </button>
-                </div>
-              ))}
-              {own.length > 0 && <div className="app-panel-menu-separator" role="separator" />}
-              <button className="app-panel-menu-item" type="button" role="menuitem" disabled={opening !== null || picking} onClick={() => void addApp()}>Add app…</button>
-            </div>
-          )}
-        </div>
-        <button className="app-panel-icon-button" type="button" aria-label="Collapse app panel" title="Collapse" onClick={onClose}>
-          <svg {...iconProps}><path d="M9 6l6 6-6 6" /></svg>
-        </button>
       </header>
       {editor && (
         <AppNameForm
@@ -506,18 +482,44 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
           ? <SnapshotView image={snapshot} />
           : <p className="app-panel-hidden-note">Hidden while a dialog is open</p>)}
         {launcher && (
-          <div className="app-panel-empty">
+          <div className="app-panel-empty" role="group" aria-label="Apps">
             <div className="app-panel-search">
               <svg {...iconProps}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
               <input className="app-panel-search-input" type="search" aria-label="Search apps" placeholder="Search apps" autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.target.value)} />
             </div>
             <div className="app-panel-groups">
+              {openApps.length > 0 && (
+                <section className="app-panel-group" aria-label="Open apps">
+                  <div className="app-panel-group-head"><span>Open apps</span><span className="app-panel-group-count">{openApps.length}</span></div>
+                  <div className="app-panel-empty-list">
+                    {openApps.map((app) => (
+                      <button key={app.id} className="app-panel-empty-item app-panel-empty-open" data-sub={app.id === state.active ? "shown" : undefined} type="button" aria-label={`Show ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => launch(app.id, app.name)}>
+                        <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
+                        <span className="app-panel-empty-name">{app.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               {[["Ready-made", shownReady], ["Your apps", shownOwn]].map(([label, group]) => (group as AppInfo[]).length > 0 && (
                 <section className="app-panel-group" key={label as string} aria-label={label as string}>
                   <div className="app-panel-group-head"><span>{label as string}</span><span className="app-panel-group-count">{(group as AppInfo[]).length}</span></div>
                   <div className="app-panel-empty-list">
                     {(group as AppInfo[]).map((app) => (
-                      <button key={app.id} className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onClick={() => launch(app)}><span className="app-panel-empty-name">{app.name}</span></button>
+                      <div key={app.id} className="app-panel-empty-row" role="presentation">
+                        <button className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={openRowPicker} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
+                          <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
+                          <span className="app-panel-empty-name">{app.name}</span>
+                        </button>
+                        {label === "Your apps" && <>
+                          <button className="app-panel-menu-action" type="button" aria-label={`Edit ${app.name}`} title="Edit" onClick={() => startEdit(app)}>
+                            <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                          </button>
+                          <button className="app-panel-menu-action" type="button" aria-label={`Remove ${app.name}`} title="Remove" onClick={() => startRemove(app)}>
+                            <svg {...iconProps}><path d="M7 7l10 10M17 7L7 17" /></svg>
+                          </button>
+                        </>}
+                      </div>
                     ))}
                   </div>
                 </section>
@@ -531,6 +533,12 @@ export function AppPanelDock({ open, onClose, onOpen, placement = PANEL_PLACEMEN
         )}
       </div>
     </aside>}
+    {picker && onAppIconChange && <AppIconPicker
+      app={{ id: picker.id, name: nameOf(picker.id, apps, seenNames.current), icon: appIcons[picker.id] ?? null }}
+      anchor={picker}
+      onClose={() => setPicker(null)}
+      onPick={(iconId) => { onAppIconChange(picker.id, iconId); setPicker(null); }}
+    />}
     {stageNode}
     {guideNode}
     </>

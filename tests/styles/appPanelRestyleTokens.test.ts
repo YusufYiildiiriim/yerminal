@@ -91,13 +91,10 @@ function ruleBody(css: string, selector: string): string {
 }
 
 describe("Apps panel restyle", () => {
-  it("menu section labels use the muted small type, the menu is 260 px wide like the reference", () => {
-    const label = ruleBody(panelCss, ".app-shell[data-theme] .app-panel-menu-label");
-    expect(label).toMatch(/color:\s*var\(--text-muted\)/);
-    expect(label).toMatch(/font-size:\s*var\(--fs-xs\)/);
-    expect(ruleBody(panelCss, ".app-shell[data-theme] .app-panel-menu")).toMatch(/min-width:\s*260px/);
-    // The menu floats over the hosted app: a see-through fill lets the app show through it.
-    expect(ruleBody(panelCss, ".app-shell[data-theme] .app-panel-menu")).toMatch(/background:\s*var\(--theme-raised\)/);
+  it("the icon picker floats over the app with the raised fill", () => {
+    const picker = ruleBody(panelCss, ".app-shell[data-theme] .app-icon-picker");
+    expect(picker).toMatch(/position:\s*fixed/);
+    expect(picker).toMatch(/background:\s*var\(--theme-raised\)/);
   });
 
   it("the Apps title uses the 15 px line of the reference", () => {

@@ -61,7 +61,7 @@ describe("AppPanelDock window mode (free window on/off)", () => {
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect(button.classList.contains("app-panel-icon-button")).toBe(true);
     expect(button.querySelector("svg")).toBeTruthy();
-    expect(button.nextElementSibling?.classList.contains("app-panel-add")).toBe(true);
+    expect(button.nextElementSibling).toBeNull();
   });
 
   it("switches the active tab to a free window and back, sending the dock rect", async () => {

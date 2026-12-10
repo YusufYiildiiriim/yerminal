@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
@@ -9,7 +9,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefi
 
 const invokeMock = vi.mocked(invoke);
 
-describe("Apps panel add menu sections", () => {
+describe("App panel selection sections", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = "";
@@ -28,11 +28,10 @@ describe("Apps panel add menu sections", () => {
 
   afterEach(() => cleanup());
 
-  it("labels the ready-made apps and the user's apps, in that order, in the Add menu", async () => {
-    render(<AppPanelDock open onClose={vi.fn()} />);
+  it("labels the ready-made apps and the user's apps, in that order, in the selection", async () => {
+    render(<AppPanelDock open browse onClose={vi.fn()} />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
-    const labels = Array.from(document.querySelectorAll(".app-panel-menu-label")).map((element) => element.textContent);
+    const labels = Array.from(document.querySelectorAll(".app-panel-group-head > span:first-child")).map((element) => element.textContent);
     expect(labels).toEqual(["Ready-made", "Your apps"]);
   });
 });

@@ -42,12 +42,6 @@ describe("AppPanelDock", () => {
     expect(screen.queryByLabelText("App panel")).toBeNull();
   });
 
-  it("collapses through the header button", () => {
-    const { onClose } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Collapse app panel" }));
-    expect(onClose).toHaveBeenCalled();
-  });
-
   it("resizes with the keyboard and remembers the width", () => {
     setup();
     const handle = screen.getByRole("separator", { name: "Resize app panel" });
