@@ -76,3 +76,7 @@ pub fn state() -> PanelState {
 pub fn rescue_orphans(_app: &AppHandle) {}
 
 pub fn release_all(_non_blocking: bool) {}
+
+pub fn app_icon(_id: &str) -> Option<String> {
+    None
+}

@@ -133,3 +133,10 @@ pub fn debug_autoopen(app: tauri::AppHandle) {
         }
     });
 }
+
+/// The hosted app's own icon as a PNG data URL (see `icon` for where it is read from); None when
+/// the app is not hosted or no icon could be read. The page falls back to its own mark then.
+#[tauri::command(async)]
+pub fn app_panel_app_icon(id: String) -> Result<Option<String>, String> {
+    Ok(imp::app_icon(&id))
+}

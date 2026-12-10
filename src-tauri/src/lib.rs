@@ -52,6 +52,7 @@ pub fn run() {
             app_panel::app_panel_set_mode,
             app_panel::app_panel_snapshot,
             app_panel::app_panel_state,
+            app_panel::app_panel_app_icon,
             attach_terminal_output,
             detach_terminal_output,
             ack_terminal_output,

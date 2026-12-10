@@ -5077,9 +5077,11 @@ dependencies = [
 name = "yerminal"
 version = "0.4.4"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "git2",
  "notify",
+ "png",
  "portable-pty",
  "serde",
  "serde_json",

@@ -16,13 +16,14 @@ import {
   type TerminalLayoutKind,
 } from "./appPlacement";
 import { AppPlacementMenu } from "./AppPlacementMenu";
-import { AppIconPicker } from "./AppIconPicker";
+import { AppIconPicker, AppMarkGlyph } from "./AppIconPicker";
 import { AppStageSlot } from "./AppStageSlot";
 import { AppDropGuide } from "./AppDropGuide";
 import { useTabDrag } from "./useTabDrag";
 import { useHostedWindow } from "./useHostedWindow";
 import { AppNameForm } from "./AppNameForm";
-import { appIconById, railInitialsOf } from "./appIcons";
+import { resolveAppMark } from "./appIcons";
+import { useRealAppIcons } from "./realAppIcons";
 
 const PANEL_PLACEMENT: AppPlacement = { mode: "panel" };
 const NO_ICONS: Record<string, string> = {};
@@ -94,6 +95,8 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const [dragging, setDragging] = useState(false);
   /** The icon picker opened from an app row or the header title (right-click); anchored near it. */
   const [picker, setPicker] = useState<{ id: string; top: number; left: number } | null>(null);
+  /** The open apps' own icons, shown when no icon was chosen for them. */
+  const realIcons = useRealAppIcons(state.apps);
   /** Focus goes to the hosted app's tab once the app is back in the panel (the slot that had focus is gone). */
   const pendingTabFocus = useRef(false);
 
@@ -324,13 +327,9 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     setPicker({ id, top: below ? rect.bottom + 4 : rect.top, left });
   };
 
-  /** A row mark in the selection: the chosen icon, or the app's initials. */
-  const RowMark = ({ id, name }: { id: string; name: string }) => {
-    const icon = appIconById(appIcons[id]);
-    return icon
-      ? <svg {...iconProps}>{icon.paths.map((d) => <path key={d} d={d} />)}</svg>
-      : <>{railInitialsOf(name)}</>;
-  };
+  /** An app's mark: the chosen icon, else the app's own icon, else its initials. */
+  const RowMark = ({ id, name }: { id: string; name: string }) =>
+    <AppMarkGlyph mark={resolveAppMark(appIcons[id], realIcons[id])} name={name} />;
 
   const onTabPointerDown = (id: string, event: ReactPointerEvent<HTMLButtonElement>) => {
     // Only the hosted app can go to the stage; its tab is the source of the drag.
@@ -377,7 +376,6 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   // The header names the shown app (its rail mark and name); the selection switches between open apps.
   const activeId = state.active;
   const activeName = activeId !== null ? nameOf(activeId, apps, seenNames.current) : "";
-  const activeIcon = activeId !== null ? appIconById(appIcons[activeId]) : undefined;
 
   const stageNode = inStage && stageHost && state.active !== null
     ? createPortal(
@@ -433,9 +431,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                   }}
                 >
                   <span className="app-panel-current-icon" aria-hidden="true">
-                    {activeIcon
-                      ? <svg {...iconProps}>{activeIcon.paths.map((d) => <path key={d} d={d} />)}</svg>
-                      : railInitialsOf(activeName)}
+                    <RowMark id={activeId} name={activeName} />
                   </span>
                   <span className="app-panel-current-name">{activeName}</span>
                 </button>
@@ -543,7 +539,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       </div>
     </aside>}
     {picker && onAppIconChange && <AppIconPicker
-      app={{ id: picker.id, name: nameOf(picker.id, apps, seenNames.current), icon: appIcons[picker.id] ?? null }}
+      app={{ id: picker.id, name: nameOf(picker.id, apps, seenNames.current), icon: appIcons[picker.id] ?? null, realIcon: realIcons[picker.id] ?? null }}
       anchor={picker}
       onClose={() => setPicker(null)}
       onPick={(iconId) => { onAppIconChange(picker.id, iconId); setPicker(null); }}

@@ -1,7 +1,8 @@
 /**
- * Marks for the apps. The app panel header shows the picked icon above the app (the initials when
- * none is picked); the right rail squares always show the initials, so the mark is not drawn twice.
- * The choice is kept per app id in local storage.
+ * Marks for the apps. The app panel header and the open app rows show the picked mark; without a
+ * choice they show the app's own icon (read from its window), and the initials when there is none.
+ * "Initials" is a choice of its own; clearing the choice goes back to the app's icon. The right rail
+ * squares always show the initials. The choice is kept per app id in local storage.
  */
 export interface AppIcon {
   id: string;
@@ -36,26 +37,45 @@ export function railInitialsOf(name: string): string {
   return words.slice(0, 3).map((word) => [...word][0]).join("").toLocaleUpperCase();
 }
 
-/** The stored choices; ids of icons that no longer exist are dropped. */
+/** The stored choice that keeps the initials even when the app has an icon of its own. */
+export const INITIALS_CHOICE = "initials";
+
+/** What an app's mark shows: a picked mark, the app's own icon (a data URL) or its initials. */
+export type AppMark = { kind: "icon"; icon: AppIcon } | { kind: "image"; src: string } | { kind: "initials" };
+
+/**
+ * The mark of one app: a picked mark wins, "Initials" keeps the initials, and without a choice the
+ * app's own icon is shown when it could be read (the initials otherwise).
+ */
+export function resolveAppMark(choice: string | null | undefined, realIcon: string | null | undefined): AppMark {
+  const icon = appIconById(choice);
+  if (icon) return { kind: "icon", icon };
+  if (choice !== INITIALS_CHOICE && realIcon) return { kind: "image", src: realIcon };
+  return { kind: "initials" };
+}
+
+const isChoice = (id: unknown): id is string => typeof id === "string" && (id === INITIALS_CHOICE || appIconById(id) !== undefined);
+
+/** The stored choices (a mark id or "initials"); ids of icons that no longer exist are dropped. */
 export function readAppIcons(storage: Pick<Storage, "getItem"> = localStorage): Record<string, string> {
   try {
     const raw: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? "{}");
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
-    return Object.fromEntries(Object.entries(raw).filter(([, icon]) => typeof icon === "string" && appIconById(icon)));
+    return Object.fromEntries(Object.entries(raw).filter(([, icon]) => isChoice(icon)));
   } catch {
     return {};
   }
 }
 
-/** Sets (or with null clears) the icon of one app and returns the new map. */
+/** Sets the mark of one app (a mark id or "initials"; null clears it, back to the app's own icon) and returns the new map. */
 export function writeAppIcon(appId: string, iconId: string | null, storage: Pick<Storage, "getItem" | "setItem"> = localStorage): Record<string, string> {
   const next = { ...readAppIcons(storage) };
-  if (iconId && appIconById(iconId)) next[appId] = iconId;
+  if (isChoice(iconId)) next[appId] = iconId;
   else delete next[appId];
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // A preference only; the rail falls back to initials without persistence.
+    // A preference only; without persistence the app shows its own icon or its initials.
   }
   return next;
 }
