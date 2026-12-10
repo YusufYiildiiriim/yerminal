@@ -13,13 +13,14 @@ function lastValue(selector: string, property: string): string | undefined {
 }
 
 describe("workspace menu size", () => {
-  it("keeps one width and height whatever the workspace is called", () => {
+  it("keeps one width and sizes to its content so no blank space is left", () => {
     expect(lastValue(".app-shell[data-theme] .wfm-menu", "width")).toBe("320px");
-    expect(lastValue(".app-shell[data-theme] .wfm-menu", "height")).toBe("min(640px, calc(100vh - 16px))");
+    expect(lastValue(".app-shell[data-theme] .wfm-menu", "height")).toBeUndefined();
+    expect(lastValue(".app-shell[data-theme] .wfm-workspace-list", "height")).toBeUndefined();
   });
 
-  it("lets the folder list fill the fixed height and keeps the folder count from shrinking", () => {
-    expect(lastValue(".app-shell[data-theme] .wfm-folder-list", "flex")).toBe("1 1 160px");
+  it("lets the folder list shrink with the window and keeps the folder count from shrinking", () => {
+    expect(lastValue(".app-shell[data-theme] .wfm-folder-list", "flex")).toBe("0 1 auto");
     expect(lastValue(".app-shell[data-theme] .wfm-selector-side", "flex")).toBe("none");
   });
 });

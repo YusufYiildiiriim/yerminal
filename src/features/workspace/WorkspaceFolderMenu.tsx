@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import type { RepositoryInfo } from "../git/repositoryEntries";
@@ -60,17 +60,6 @@ export function WorkspaceFolderMenu({ workspaces, activeId, folders, activePath,
   const menuRef = useRef<HTMLDivElement>(null);
   const dismiss = useCallback(() => setOpen(false), []);
   useAnchoredMenu(open, triggerRef, menuRef, dismiss);
-  // Stitch switcher: the open menu sits over the top of the sidebar, below a WORKSPACE heading and the selector.
-  useLayoutEffect(() => {
-    const menu = menuRef.current;
-    const body = triggerRef.current?.closest<HTMLElement>(".ts-body");
-    if (!open || !menu || !body) return;
-    const rect = body.getBoundingClientRect();
-    menu.style.left = `${rect.left + 8}px`;
-    menu.style.top = `${rect.top + 8}px`;
-    menu.style.width = `${rect.width - 16}px`;
-    menu.style.maxHeight = `${window.innerHeight - rect.top - 16}px`;
-  }, [open]);
   const branches = useFolderBranches(folders, open);
   const active = workspaces.find((workspace) => workspace.id === activeId) ?? workspaces[0];
 

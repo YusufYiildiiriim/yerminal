@@ -44,8 +44,8 @@
 }
 .app-shell[data-theme] .wfm-add:hover { background: var(--theme-hover); color: var(--theme-text); }
 /* Stitch switcher (open state): heading, selector card, then the menu panel. */
-/* One size whatever the workspace is called: 320 px wide and a fixed height, so a long name is cut short instead of growing the menu. */
-.app-shell[data-theme] .wfm-menu { display: flex; flex-direction: column; gap: 8px; width: 320px; height: min(640px, calc(100vh - 16px)); padding: 12px; background: var(--theme-surface); }
+/* A popover under the trigger: 320 px wide, as tall as its content up to the window; it floats over the sidebar and never pushes it. */
+.app-shell[data-theme] .wfm-menu { display: flex; flex-direction: column; gap: 8px; width: 320px; max-height: calc(100vh - 16px); padding: 12px; background: var(--theme-surface); }
 .app-shell[data-theme] .wfm-menu .wfm-heading { padding: 0 4px; font: 500 var(--fs-sm)/16px var(--font-text); text-transform: uppercase; letter-spacing: .05em; }
 .app-shell[data-theme] .wfm-selector {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-accent); border-radius: 12px;
@@ -67,9 +67,9 @@
 .app-shell[data-theme] .wfm-action:hover:not(:disabled) { color: var(--theme-text); }
 .app-shell[data-theme] .wfm-panel .wfm-separator { margin: 4px 0; }
 
-/* Fixed-height lists: the menu keeps one size however many workspaces or folders there are; each list scrolls inside. */
+/* Lists size to their rows and scroll inside once they pass their cap. */
 .app-shell[data-theme] .wfm-list { display: flex; flex-direction: column; gap: 2px; flex: none; overflow-y: auto; overscroll-behavior: contain; }
-.app-shell[data-theme] .wfm-workspace-list { height: 158px; }
-/* The folder list takes what the fixed menu height leaves, so the menu never grows with its content. */
-.app-shell[data-theme] .wfm-folder-list { flex: 1 1 160px; min-height: 48px; }
+.app-shell[data-theme] .wfm-workspace-list { max-height: 158px; }
+/* The folder list shrinks and scrolls when the window is short. */
+.app-shell[data-theme] .wfm-folder-list { flex: 0 1 auto; min-height: 48px; }
 .app-shell[data-theme] .wfm-folder-list .wfm-folder { flex: none; }
