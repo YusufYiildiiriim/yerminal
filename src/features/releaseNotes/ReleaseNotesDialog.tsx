@@ -3,6 +3,8 @@ import "./releaseNotes.css";
 import { openProjectUrl } from "../settings/aboutInfo";
 import { CURRENT_VERSION, openIssueUrl, issueUrl, RELEASES, type ReleaseNote } from "./releaseNotes";
 
+import { BrandMark } from "../../brand/BrandMark";
+
 type Props = { releases?: ReleaseNote[]; onClose: () => void };
 
 const longDate = (date: string) => new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -56,7 +58,7 @@ export function ReleaseNotesDialog({ releases = RELEASES.releases, onClose }: Pr
       </header>
       <div className="release-notes-body">
         <div className="release-notes-product">
-          <span className="release-notes-mark" aria-hidden="true">&gt;_</span>
+          <BrandMark className="release-notes-mark" />
           <div className="release-notes-product-id">
             <span className="release-notes-product-name">Yerminal</span>
             <span className="release-notes-product-meta">{"v" + CURRENT_VERSION + (installed ? " · " + when(installed) : "")}</span>
