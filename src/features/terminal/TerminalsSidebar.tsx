@@ -1,3 +1,4 @@
+import { displayPath } from "./displayPath";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { terminalMenuItems } from "./terminalLayoutTree";
 import type { TerminalGroup } from "./terminalWorkspaceActions";
@@ -24,8 +25,9 @@ type Props = {
 };
 
 function workingDirectoryLine(terminal: TerminalSession): string {
-  if (!terminal.exited) return terminal.workingDirectory ?? "";
-  return terminal.workingDirectory ? `${terminal.workingDirectory} · exited` : "exited";
+  const directory = displayPath(terminal.workingDirectory);
+  if (!terminal.exited) return directory ?? "";
+  return directory ? `${directory} · exited` : "exited";
 }
 
 /** The terminals-mode sidebar body: group selector, the selected group's terminal cards and the folder + add buttons. */
@@ -91,7 +93,7 @@ export function TerminalsSidebar(props: Props) {
           : <TerminalSidebarName name={terminal.name} onEdit={() => setRenamingTerminalId(terminal.id)} />}
         {!renaming && <TerminalResourceStat sessionId={terminal.id} />}
       </span>
-      {!renaming && <span className="ts-card-line" title={terminal.workingDirectory ?? undefined}><bdo dir="ltr">{workingDirectoryLine(terminal)}</bdo></span>}
+      {!renaming && <span className="ts-card-line" title={displayPath(terminal.workingDirectory) ?? undefined}><bdo dir="ltr">{workingDirectoryLine(terminal)}</bdo></span>}
     </>;
     const className = "ts-card" + (selected ? " selected" : "");
     // While a name is being edited the card is a plain div: a button must not contain the input.

@@ -1,3 +1,4 @@
+import { displayPath } from "./displayPath";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -101,7 +102,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
         name: nameOverride ?? (activeWorkspaceTerminalIds.length === 0 ? (shell === "powershell" ? "PowerShell" : shell) : nextTerminalName(terminals.filter((item) => activeWorkspaceTerminalIds.includes(item.id)).map((item) => item.name), activeWorkspaceTerminalIds.length + 1)),
         shell,
         shellLabel: shell === "powershell" ? "PowerShell" : shell,
-        workingDirectory: workingDirectory ?? (repoPath || null),
+        workingDirectory: displayPath(workingDirectory ?? (repoPath || null)),
         ...(options.startCommand ? { startCommand: options.startCommand } : {}),
         ...(options.focusOnStart === false ? { focusOnStart: false } : {}),
       };

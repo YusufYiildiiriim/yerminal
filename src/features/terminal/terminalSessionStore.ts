@@ -3,6 +3,8 @@
  * Only the metadata is kept: name, group, order, start folder, shell and the active one.
  * Scrollback and running processes are not saved.
  */
+import { displayPath } from "./displayPath";
+
 
 export const TERMINAL_SESSIONS_KEY = "yerminal.terminal-sessions.v1";
 /** Pause between two restored terminals, so twelve of them start without freezing the UI. */
@@ -38,7 +40,7 @@ export function readTerminalSessions(storage: Storage = localStorage): Persisted
     const workspaces: Record<string, PersistedTerminalSession[]> = {};
     for (const [workspaceId, list] of Object.entries(rows as Record<string, unknown>)) {
       if (!Array.isArray(list)) continue;
-      workspaces[workspaceId] = list.filter(isSession);
+      workspaces[workspaceId] = list.filter(isSession).map((session) => ({ ...session, workingDirectory: displayPath(session.workingDirectory) }));
     }
     return { workspaces };
   } catch {

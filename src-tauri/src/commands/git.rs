@@ -12,7 +12,7 @@ const GIT_READ_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// The gate key for a repository path: its canonical form when it exists, so two spellings share a gate.
 /// Runs on the blocking worker, since canonicalizing can stall on a network or removed drive.
 fn repo_key(path: &str) -> String {
-    std::fs::canonicalize(path)
+    crate::display_path::canonicalize(std::path::Path::new(path))
         .map(|resolved| resolved.to_string_lossy().into_owned())
         .unwrap_or_else(|_| path.to_owned())
 }

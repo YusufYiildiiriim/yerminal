@@ -2,6 +2,7 @@ pub mod agent_usage;
 pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
+pub mod display_path;
 pub mod git;
 pub mod git_gate;
 pub mod git_remote;

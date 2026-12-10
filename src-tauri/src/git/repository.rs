@@ -3,8 +3,7 @@ use std::path::Path;
 use super::types::RepositoryInfo;
 
 pub(crate) fn open_repository(path: &str) -> Result<Repository, String> {
-    let path = Path::new(path)
-        .canonicalize()
+    let path = crate::display_path::canonicalize(Path::new(path))
         .map_err(|error| format!("Cannot open folder: {error}"))?;
     Repository::discover(path).map_err(|error| format!("No Git repository found: {error}"))
 }
