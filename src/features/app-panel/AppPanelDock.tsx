@@ -28,6 +28,8 @@ const PANEL_PLACEMENT: AppPlacement = { mode: "panel" };
 const NO_ICONS: Record<string, string> = {};
 /** Stage size used for a menu choice when the stage is not in the DOM (never drawn then). */
 const FALLBACK_STAGE: Box = { x: 0, y: 0, width: 1000, height: 600 };
+/** Width of the icon picker (see `.app-icon-picker`), kept inside the window when it opens. */
+const PICKER_WIDTH = 168;
 
 interface PanelState {
   apps: string[];
@@ -69,9 +71,9 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   onAppsChange?: (apps: { id: string; name: string }[], active: string | null) => void;
   /** A rail click asking to show an app; `seq` makes repeated clicks on one app count. */
   activateRequest?: { id: string; seq: number } | null;
-  /** Icon chosen per app id (right-click its row in the selection); the header shows it above the app (initials without one). */
+  /** Icon chosen per app id (right-click its row in the selection or its header title); the header shows it above the app (initials without one). */
   appIcons?: Record<string, string>;
-  /** Stores the icon choice of one app (right-click its row in the selection). */
+  /** Stores the icon choice of one app (right-click its row in the selection or its header title). */
   onAppIconChange?: (id: string, iconId: string | null) => void;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -90,7 +92,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const [message, setMessage] = useState("");
   const [query, setQuery] = useState("");
   const [dragging, setDragging] = useState(false);
-  /** The icon picker opened from a selection row (right-click); anchored near the row. */
+  /** The icon picker opened from an app row or the header title (right-click); anchored near it. */
   const [picker, setPicker] = useState<{ id: string; top: number; left: number } | null>(null);
   /** Focus goes to the hosted app's tab once the app is back in the panel (the slot that had focus is gone). */
   const pendingTabFocus = useRef(false);
@@ -308,14 +310,18 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     changePlacement(placementForOption(id, stageBox(), placement));
   };
 
-  /** Right-click a selection row: the icon picker for that app opens near it. */
-  const openRowPicker = (event: ReactMouseEvent<HTMLButtonElement>) => {
+  /**
+   * Right-click an app (a catalog row, an open app row or the header title, each carrying
+   * `data-app-id`): the icon picker for that app opens near it. The header opens it below the title.
+   */
+  const openIconPicker = (event: ReactMouseEvent<HTMLButtonElement>, below = false) => {
     if (!onAppIconChange) return;
-    event.preventDefault();
     const id = event.currentTarget.dataset.appId ?? "";
     if (!id) return;
+    event.preventDefault();
     const rect = event.currentTarget.getBoundingClientRect();
-    setPicker({ id, top: rect.top, left: rect.left });
+    const left = Math.max(0, Math.min(rect.left, window.innerWidth - PICKER_WIDTH));
+    setPicker({ id, top: below ? rect.bottom + 4 : rect.top, left });
   };
 
   /** A row mark in the selection: the chosen icon, or the app's initials. */
@@ -416,8 +422,10 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                 <button
                   className="app-panel-current-select"
                   type="button"
-                  title={`${activeName} (drag onto the editor area to move it)`}
+                  title={`${activeName} (drag onto the editor area to move it, right-click to change its icon)`}
+                  data-app-id={activeId}
                   onPointerDown={(event) => onTabPointerDown(activeId, event)}
+                  onContextMenu={(event) => openIconPicker(event, true)}
                   onClick={() => {
                     // The release of a drag onto the stage is not a click on the title.
                     if (suppressTabClick.current) { suppressTabClick.current = false; return; }
@@ -494,7 +502,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                   <div className="app-panel-group-head"><span>Open apps</span><span className="app-panel-group-count">{openApps.length}</span></div>
                   <div className="app-panel-empty-list">
                     {openApps.map((app) => (
-                      <button key={app.id} className="app-panel-empty-item app-panel-empty-open" data-sub={app.id === state.active ? "shown" : undefined} type="button" aria-label={`Show ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onClick={() => launch(app.id, app.name)}>
+                      <button key={app.id} className="app-panel-empty-item app-panel-empty-open" data-sub={app.id === state.active ? "shown" : undefined} type="button" aria-label={`Show ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={(event) => openIconPicker(event)} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
                         <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
                         <span className="app-panel-empty-name">{app.name}</span>
                       </button>
@@ -508,7 +516,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                   <div className="app-panel-empty-list">
                     {(group as AppInfo[]).map((app) => (
                       <div key={app.id} className="app-panel-empty-row" role="presentation">
-                        <button className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={openRowPicker} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
+                        <button className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={(event) => openIconPicker(event)} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
                           <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
                           <span className="app-panel-empty-name">{app.name}</span>
                         </button>
