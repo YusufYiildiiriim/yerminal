@@ -144,4 +144,78 @@ describe("AppPanelDock", () => {
       expect(hides()).toHaveLength(0);
     });
   });
+
+  describe("app selection races", () => {
+    const deferred = <T,>() => {
+      let resolve!: (value: T) => void;
+      let reject!: (error: unknown) => void;
+      const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+      return { promise, resolve, reject };
+    };
+    const visibleCalls = () => tauri.invoke.mock.calls
+      .filter(([command]) => command === "app_panel_set_visible")
+      .map(([, args]) => (args as { visible: boolean }).visible);
+
+    /** An active app in the panel, laid out, with the mount traffic cleared and a drawable canvas. */
+    const activeDock = async (routes: (command: string, args: Record<string, unknown>) => unknown) => {
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+        putImageData: () => undefined,
+      } as unknown as CanvasRenderingContext2D);
+      tauri.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) =>
+        command === "app_panel_state" ? { apps: ["x"], active: "x" } : routes(command, args ?? {}));
+      const view = render(<AppPanelDock open onClose={() => {}} />);
+      await screen.findByRole("heading", { name: "X" });
+      await settle();
+      tauri.invoke.mockClear();
+      return view;
+    };
+
+    it("hides the window before the slow snapshot comes back and stands the frame in later", async () => {
+      const capture = deferred<ArrayBuffer>();
+      const view = await activeDock((command) => (command === "app_panel_snapshot" ? capture.promise : undefined));
+
+      view.rerender(<AppPanelDock open browse onClose={() => {}} />);
+      await waitFor(() => expect(visibleCalls()).toContain(false));
+      expect(document.querySelector("[data-app-snapshot]")).toBeNull();
+      expect(screen.getByText("Hidden while a dialog is open")).toBeTruthy();
+
+      await act(async () => { capture.resolve(frame(4, 4)); });
+      await waitFor(() => expect(document.querySelector("[data-app-snapshot] canvas")).not.toBeNull());
+      expect(visibleCalls()).not.toContain(true);
+    });
+
+    it("hides the window even when the snapshot fails", async () => {
+      const capture = deferred<never>();
+      const view = await activeDock((command) => (command === "app_panel_snapshot" ? capture.promise : undefined));
+
+      view.rerender(<AppPanelDock open browse onClose={() => {}} />);
+      await waitFor(() => expect(visibleCalls()).toContain(false));
+
+      await act(async () => { capture.reject(new Error("capture failed")); await settle(); });
+      expect(screen.getByText("Hidden while a dialog is open")).toBeTruthy();
+      expect(document.querySelector("canvas")).toBeNull();
+      expect(visibleCalls()).not.toContain(true);
+    });
+
+    it("drops a placement request from a show that was still in flight when the selection opened", async () => {
+      let releaseShow: (() => void) | null = null;
+      let held = false;
+      const view = await activeDock(async (command, args) => {
+        if (command === "app_panel_set_visible" && args.visible === true && !held) {
+          held = true;
+          await new Promise<null>((resolve) => { releaseShow = () => resolve(null); });
+          return null;
+        }
+        return undefined;
+      });
+
+      view.rerender(<AppPanelDock open browse onClose={() => {}} />);
+      await waitFor(() => expect(visibleCalls()).toContain(false));
+      await act(async () => { releaseShow?.(); await settle(); });
+
+      expect(tauri.invoke.mock.calls.some(([command]) => command === "app_panel_place")).toBe(false);
+      expect(visibleCalls()).not.toContain(true);
+    });
+  });
 });
