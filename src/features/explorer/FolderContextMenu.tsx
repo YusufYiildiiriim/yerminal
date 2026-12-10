@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./folder-context-menu.css";
+import "./explorer-ember.css";
 
 export type FolderContextMenuAction =
   | "new-file"

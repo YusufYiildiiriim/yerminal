@@ -307,30 +307,34 @@ impl SessionManager {
         if session_ids.len() > 128 {
             return Err("Too many terminal sessions requested".to_owned());
         }
-        Ok(session_ids
-            .iter()
-            .map(|id| {
-                let Some(session) = self.sessions.get(id) else {
-                    return TerminalProcessRoot {
-                        session_id: id.clone(),
-                        process_id: None,
-                        process_start_time: None,
-                        running: false,
-                    };
-                };
-                let running = session
-                    .child
-                    .lock()
-                    .map(|mut child| matches!(child.try_wait(), Ok(None)))
-                    .unwrap_or(false);
-                TerminalProcessRoot {
-                    session_id: id.clone(),
-                    process_id: session.process_id,
-                    process_start_time: session.process_start_time,
-                    running,
-                }
-            })
-            .collect())
+        Ok(session_ids.iter().map(|id| self.process_root(id)).collect())
+    }
+
+    /// Process roots of every session this manager owns, for the all-terminals total.
+    pub(crate) fn all_process_roots(&self) -> Vec<TerminalProcessRoot> {
+        self.sessions.keys().map(|id| self.process_root(id)).collect()
+    }
+
+    fn process_root(&self, id: &str) -> TerminalProcessRoot {
+        let Some(session) = self.sessions.get(id) else {
+            return TerminalProcessRoot {
+                session_id: id.to_owned(),
+                process_id: None,
+                process_start_time: None,
+                running: false,
+            };
+        };
+        let running = session
+            .child
+            .lock()
+            .map(|mut child| matches!(child.try_wait(), Ok(None)))
+            .unwrap_or(false);
+        TerminalProcessRoot {
+            session_id: id.to_owned(),
+            process_id: session.process_id,
+            process_start_time: session.process_start_time,
+            running,
+        }
     }
 
     /// Looks up a session's input handle so callers can release the manager

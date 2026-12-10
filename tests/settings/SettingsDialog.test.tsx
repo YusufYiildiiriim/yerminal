@@ -10,7 +10,7 @@ const settings: AppSettings = {
   terminalFontFamily: "Consolas, monospace",
   terminalFontSize: 13,
   quickOpenScope: "active",
-  collapseOtherFolders: false,
+  rootFolderExpansion: "independent",
   autoSave: true,
   agentUsageEnabled: false,
 };
@@ -45,8 +45,8 @@ describe("SettingsDialog", () => {
     expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, quickOpenScope: "all" });
 
     await user.click(screen.getByRole("button", { name: /Explorer/ }));
-    await user.click(screen.getByRole("checkbox", { name: /Collapse other folders/ }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, collapseOtherFolders: true });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Root folders" }), "single");
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ ...settings, rootFolderExpansion: "single" });
   });
 });
 
@@ -98,7 +98,7 @@ describe("SettingsDialog layout", () => {
     const user = userEvent.setup();
     render(<SettingsDialog settings={settings} shortcuts={[{ keys: "Ctrl+P", label: "Quick Open" }]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
     const nav = screen.getByRole("navigation", { name: "Settings sections" });
-    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Editor", "Languages", "Explorer", "Terminal", "Keyboard shortcuts"]);
+    expect(within(nav).getAllByRole("button").map((button) => button.textContent)).toEqual(["Appearance", "Editor", "Languages", "Explorer", "Terminal", "Apps", "Keyboard shortcuts", "Release", "About"]);
     expect(within(nav).getByRole("button", { name: "Appearance" })).toHaveAttribute("aria-current", "true");
 
     await user.click(within(nav).getByRole("button", { name: "Terminal" }));
@@ -111,17 +111,31 @@ describe("SettingsDialog layout", () => {
     expect(screen.getByText("Quick Open")).toBeInTheDocument();
   });
 
+  it("shows one section page at a time and swaps the page when another nav item is picked", async () => {
+    const user = userEvent.setup();
+    render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Editor" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Terminal" })).not.toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("button", { name: "Editor" }));
+    expect(screen.getByRole("heading", { name: "Editor" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Appearance" })).not.toBeInTheDocument();
+  });
+
   it("filters setting rows by label text with the search field and restores them when cleared", async () => {
     const user = userEvent.setup();
     render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={vi.fn()} onClose={vi.fn()} />);
     const search = screen.getByRole("searchbox", { name: "Search settings" });
 
-    await user.type(search, "collapse");
-    expect(screen.getByRole("checkbox", { name: /Collapse other folders/ })).toBeInTheDocument();
+    await user.type(search, "root folders");
+    expect(screen.getByRole("combobox", { name: "Root folders" })).toBeInTheDocument();
     expect(screen.queryByRole("spinbutton", { name: "Editor font size" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Editor" })).not.toBeInTheDocument();
 
     await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "Editor" }));
     expect(screen.getByRole("spinbutton", { name: "Editor font size" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Auto Save" })).toBeInTheDocument();
   });
@@ -130,7 +144,7 @@ describe("SettingsDialog layout", () => {
 it("offers language toggles with defaults, plain-text fallback and persistent changes", () => {
   const onSettingsChange = vi.fn();
   render(<SettingsDialog settings={settings} shortcuts={[]} onSettingsChange={onSettingsChange} onClose={vi.fn()} />);
-  expect(screen.getByRole("button", { name: "Languages" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Languages" }));
   expect(screen.getByRole("checkbox", { name: "Enable C#" })).toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Enable Python" })).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Enable Python" }));

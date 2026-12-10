@@ -1,12 +1,18 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { joinRepoPath } from "./features/git/gitPaths";
 import { GitGraphPanel } from "./features/git/GitGraphPanel";
 import { GitChanges } from "./features/git/GitChanges";
-import { TerminalResourceGraph } from "./features/terminal/TerminalResourceGraph";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
+import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
+import { RightActivityRail } from "./shell/RightActivityRail";
+import { useWorkspaceApps } from "./features/app-panel/useWorkspaceApps";
+import { useRepositoryEntries } from "./features/git/repositoryEntries";
+import { LeftActivityRail } from "./shell/LeftActivityRail";
+import { AgentUsageIndicator } from "./features/agent-usage/AgentUsageIndicator";
 import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
 import "./features/app-panel/app-panel.css";
 import { readDockPrefs, writeDockPrefs } from "./features/app-panel/dockPrefs";
+import { effectivePlacement } from "./features/app-panel/appPlacement";
 import { CodeWorkspace } from "./features/editor/CodeWorkspace";
 import { QuickOpenDialog, type QuickOpenFile } from "./features/editor/QuickOpenDialog";
 import { type TerminalLayoutMode } from "./features/terminal/floatingTerminalLayout";
@@ -19,10 +25,14 @@ import { CURRENT_VERSION } from "./features/releaseNotes/releaseNotes";
 import { useAppSettings } from "./features/settings/useAppSettings";
 import { WorkspaceViewLayout } from "./features/workspace/WorkspaceViewLayout";
 import { WorkspacePanel } from "./features/workspace/WorkspacePanel";
+import { WorkspaceFolderMenu } from "./features/workspace/WorkspaceFolderMenu";
+import { WelcomeScreen } from "./features/workspace/WelcomeScreen";
+import { OpenWorkspaceDialog } from "./features/workspace/OpenWorkspaceDialog";
+import { WorkspaceNameDialog } from "./features/workspace/WorkspaceNameDialog";
 import { PrimaryToolSwitch } from "./features/workspace/PrimaryToolSwitch";
 import { tools, TOOL_GROUPS, type ToolId, type ToolGroupId } from "./features/workspace/toolDefinitions";
 import { useToolPanel, SIDEBAR_POPUP_SELECTOR } from "./features/workspace/useToolPanel";
-import { SIDEBAR_DEFAULT_PERCENT, SIDEBAR_MAX_PX, SIDEBAR_MIN_PX, sidebarLimitPercent } from "./features/workspace/sidebarWidth";
+import { SIDEBAR_CENTER_MIN_PERCENT, sidebarDefaultPercent, sidebarMaxPercent, sidebarMinPercent } from "./features/workspace/sidebarWidth";
 import { WindowTitleBar } from "./shell/WindowTitleBar";
 import { useToast } from "./shell/useToast";
 import { ToastNotice } from "./shell/ToastNotice";
@@ -33,12 +43,15 @@ import "@fontsource-variable/geist/index.css";
 import "@fontsource-variable/geist-mono/index.css";
 import "./styles/typography.css";
 import { TerminalOpenDialog } from "./features/terminal/TerminalOpenDialog";
+import { TerminalConfirmDialog } from "./features/terminal/TerminalConfirmDialog";
 import "./styles/app.css";
 import "./styles/themes.css";
 import "./styles/workbench-ux.css";
 import "./styles/git-ux.css";
 import "./styles/shell-ux.css";
 import "./styles/main-ux.css";
+import "./styles/ember-shell.css";
+import "./features/terminal/terminal-ember.css";
 import { folderChoices, readRecentTerminalFolders } from "./features/terminal/terminalOpenTarget";
 import { useTerminalWorkspaces } from "./features/terminal/useTerminalWorkspaces";
 import { useTerminalSessions } from "./features/terminal/useTerminalSessions";
@@ -59,6 +72,8 @@ function App() {
   const lastToolByGroupRef = useRef<Record<ToolGroupId, ToolId>>({ workspace: "terminal", git: "changes" });
   const [activeMainView, setActiveMainView] = useState<"code" | "terminals">("terminals");
   const [terminalLayoutMode, setTerminalLayoutMode] = useState<TerminalLayoutMode>("tiled");
+  const [appHosted, setAppHosted] = useState(false);
+  const [stageHost, setStageHost] = useState<HTMLDivElement | null>(null);
   const [terminalViews, setTerminalViews] = useState<Record<string, string | null>>({});
   const [terminalWorkspaceState, setTerminalWorkspaceState] = useState<TerminalWorkspaceState>(() => readTerminalWorkspaceState());
   const [editorWorkspaces, setEditorWorkspaces] = useState<Record<string, EditorWorkspaceState>>({});
@@ -74,9 +89,20 @@ function App() {
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [appPanelOpen, setAppPanelOpen] = useState(() => readDockPrefs().open);
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
+  const { visible: appPanelVisible, autoHide: appPanelAutoHide, toggleAutoHide: toggleAppPanelAutoHide } = useAppPanelAutoHide({ open: appPanelOpen, setOpen: setAppPanel });
+  /** The app selection drawn inside the panel; the rail's Apps button toggles it, launching an app leaves it. */
+  const [appBrowse, setAppBrowse] = useState(false);
+  const toggleAppBrowse = useCallback(() => {
+    if (!appPanelVisible) {
+      setAppPanel(true);
+      setAppBrowse(true);
+      return;
+    }
+    setAppBrowse((open) => !open);
+  }, [appPanelVisible, setAppPanel]);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>("appearance");
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
-  const [terminalUsageOpen, setTerminalUsageOpen] = useState(false);
+  const [openWorkspaceOpen, setOpenWorkspaceOpen] = useState(false);
 
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [settings, setSettings] = useAppSettings();
@@ -84,11 +110,19 @@ function App() {
   const {
     activeTerminalWorkspace, updateTerminalWorkspace, addTerminalGroup, chooseTerminalGroup, moveTerminalToGroup, closeTerminalGroup,
     dockTerminalToTiledLayout, renameTerminalGroup, focusTerminal, moveTerminal, resizeLayoutSplit, activateWorkspace, createWorkspace,
-    renameWorkspace, deleteWorkspace, addWorkspaceFolders, activateWorkspaceFolder, removeWorkspaceFolder,
+    renameWorkspace, deleteWorkspace, addWorkspaceFolders, activateWorkspaceFolder, removeWorkspaceFolder, openFolderWorkspace,
   } = useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorkspaceState, terminals, setTerminals, setEditingTerminalId, setTerminalViews, editorWorkspaces, setEditorWorkspaces, editorOperationIdsRef, showToast, dismissToast });
+  // Where the hosted app is shown (issue #106) and the app marks: global, or per workspace with the
+  // "Apps per workspace" setting (issue #137), which also gives each workspace its own hosted apps.
+  const { icons: appIcons, setIcon: setAppIcon, placement: appPlacement, setPlacement: changeAppPlacement, scope: appScope } = useWorkspaceApps({
+    enabled: settings.appsPerWorkspace === true,
+    workspaceId: activeTerminalWorkspace?.id ?? null,
+    workspaceIds: terminalWorkspaceState.workspaces.map((workspace) => workspace.id),
+  });
+  const stageMode = appHosted && stageHost ? effectivePlacement(appPlacement, terminalLayoutMode) : null;
   const {
     handleTerminalExit, terminalOpenPrompt, finishTerminalOpenPrompt, browseTerminalFolder, automaticTerminalName, startTerminal, lastTerminalGroupRef,
-    closeTerminal, deleteTerminalGroup, splitActiveTerminal, addTerminalToGroup, addTerminalToWorkspace, addTerminalToActiveGroup,
+    closeTerminal, deleteTerminalGroup, splitActiveTerminal, addTerminalToWorkspace, addTerminalToActiveGroup, addTerminalToGroupDirectly,
     renameTerminalName, beginRenameTerminal, saveTerminalName, cancelTerminalRename, terminalNameDraft, setTerminalNameDraft, terminalNameInputRef,
   } = useTerminalSessions({ terminals, setTerminals, terminalsRef, terminalWorkspaceState, setTerminalWorkspaceState, updateTerminalWorkspace, activeTerminalWorkspace, setTerminalViews, editingTerminalId, setEditingTerminalId, closeTerminalGroup, settings, showToast, dismissToast });
   const { handleFolderContextAction } = useWorkspaceFileActions({ activeTerminalWorkspace, setWorkspaceFolderRefresh, showToast, startTerminal, setTerminalViews, lastTerminalGroupRef, setActiveMainView, removeWorkspaceFolder });
@@ -112,6 +146,9 @@ function App() {
   const activeWorkspaceTerminals = terminals.filter((terminal) => activeWorkspaceTerminalIds.includes(terminal.id));
   const activeGroupTerminals = activeWorkspaceTerminals.filter((terminal) => activeGroupTerminalIds.includes(terminal.id));
   const repoPath = activeTerminalWorkspace?.rootPath ?? "";
+  // One repository read per opened folder, used by the Git Changes view.
+  const [repositoryNonce, setRepositoryNonce] = useState(0);
+  const repositoryEntries = useRepositoryEntries(workspaceFolders, repositoryNonce);
   const activeTerminalId = activeTerminalWorkspace?.activeTerminalId ?? null;
   const layout = activeTerminalWorkspace?.layout ?? null;
   const activeEditorWorkspace = editorWorkspaces[activeTerminalWorkspace?.id ?? ""] ?? createEmptyEditorWorkspaceState();
@@ -123,7 +160,8 @@ function App() {
 
   const handleToolClick = (toolId: ToolId, clickCount: number) => {
     setActiveTool(toolId);
-    setActiveMainView(toolId === "terminal" ? "terminals" : "code");
+    // Editor/Terminal only swap the side panel; the main area changes when a file or terminal is opened.
+    if (toolId === "changes" || toolId === "graph") setActiveMainView("code");
     const firstClick = toolClickRef.current;
     if (clickCount >= 2 && firstClick?.toolId === toolId) {
       if (firstClick.initiallyCollapsed) {
@@ -145,7 +183,7 @@ function App() {
 
   const primaryToolSwitch = <PrimaryToolSwitch group={activeToolGroup} activeTool={activeTool} onToolClick={handleToolClick} />;
 
-  const { closePrompt } = useWindowCloseGuard({ editorWorkspacesRef, terminalsRef });
+  const { closePrompt } = useWindowCloseGuard({ editorWorkspacesRef, terminalsRef, saveEditorFile });
   const changeTerminalLayoutMode = useCallback((mode: TerminalLayoutMode) => {
     const workspace = activeTerminalWorkspace;
     if (mode === "floating" && workspace) {
@@ -179,7 +217,7 @@ function App() {
     setTerminalViews((current) => ({ ...current, [key]: terminalId }));
     focusTerminal(terminalId);
   };
-  useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews });
+  useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews, exitTerminalFocus: () => selectTerminalView(null) });
 
   const activeTerminal = useMemo(
     () => terminals.find((terminal) => terminal.id === activeTerminalId),
@@ -190,50 +228,43 @@ function App() {
   const activeEditorTab = activeEditorWorkspace.tabs.find((tab) => tab.id === activeEditorGroup?.activeTabId);
   const titlebarBreadcrumb = activeMainView === "terminals"
     ? `Terminal · ${activeTerminalGroup?.name ?? "Terminal"}`
-    : activeEditorTab ? `Editor · ${activeEditorTab.name}` : "Editor";
+    : activeTool === "changes" || activeTool === "graph"
+      ? [activeTool === "changes" ? "Git Changes" : "Git Graph", ...(activeTool === "graph" && activeEditorTab?.sourceCommitId ? [activeEditorTab.sourceCommitId.slice(0, 7)] : []), ...(activeEditorTab ? [activeEditorTab.name] : [])].join(" · ")
+      : activeEditorTab ? `Editor · ${activeEditorTab.name}` : "Editor";
+
+  // Focus leaving the sidebar (the rail or the panel) for something outside it collapses the auto-hidden panel.
+  // Focus moving within the rail, the panel or a popup keeps it open; so does a focus change caused by a press inside.
+  const handleSidebarFocusLeave = (event: { currentTarget: Element; relatedTarget: EventTarget | null }) => {
+    const next = event.relatedTarget as Element | null;
+    if (!toolPanelAutoHide || sidebarPointerRef.current) return;
+    if (next && (event.currentTarget.contains(next) || next.closest(".tools-panel, .left-rail") || next.closest(SIDEBAR_POPUP_SELECTOR))) return;
+    toolsPanelRef.current?.collapse();
+    setToolsPanelCollapsed(true);
+  };
 
   return (
     <main className="app-shell" data-theme={settings.theme} style={{ "--editor-font-family": settings.editorFontFamily, "--editor-font-size": settings.editorFontSize + "px", "--terminal-font-family": settings.terminalFontFamily, "--terminal-font-size": settings.terminalFontSize + "px", "--terminal-scrollback": String(settings.terminalScrollback ?? DEFAULT_TERMINAL_SCROLLBACK), "--terminal-gpu-rendering": normalizeTerminalGpuRendering(settings.terminalGpuRendering) ? "on" : "off" } as CSSProperties}>
-      <WindowTitleBar breadcrumb={titlebarBreadcrumb} appsOpen={appPanelOpen} onToggleApps={() => setAppPanel(!appPanelOpen)} />
+      <WindowTitleBar breadcrumb={titlebarBreadcrumb} workspace={<WorkspaceFolderMenu workspaces={terminalWorkspaceState.workspaces} activeId={activeTerminalWorkspace?.id ?? ""} folders={workspaceFolders} activePath={repoPath} onActivateWorkspace={activateWorkspace} onCreateWorkspace={createWorkspace} onOpenFolder={() => void openFolderWorkspace()} onOpenWorkspace={() => setOpenWorkspaceOpen(true)} onRenameWorkspace={renameWorkspace} onDeleteWorkspace={() => void deleteWorkspace()} onAddFolder={() => void addWorkspaceFolders()} onActivateFolder={(path) => void activateWorkspaceFolder(path, [], { changeTerminalDirectory: false })} onRemoveFolder={removeWorkspaceFolder} onOpenTerminalHere={(path) => handleFolderContextAction("open-terminal", { root: path, path, isWorkspaceRoot: true })} />} usage={<AgentUsageIndicator enabled={settings.agentUsageEnabled} />} />
 
       <div className="shell-body" ref={shellBodyRef}>
+      <LeftActivityRail
+        activeTool={activeTool}
+        workspaceTool={lastToolByGroupRef.current.workspace}
+        gitTool={lastToolByGroupRef.current.git}
+        onToolClick={handleToolClick}
+        onOpenSettings={(section) => { setSettingsInitialSection(section ?? "appearance"); setSettingsOpen(true); }}
+        autoHide={toolPanelAutoHide}
+        onToggleAutoHide={() => setToolPanelAutoHide((enabled) => !enabled)}
+        onPointerDownCapture={(event) => { sidebarPressEventRef.current = event.nativeEvent; }} onBlurCapture={handleSidebarFocusLeave}
+      />
       <PanelGroup direction="horizontal" className="workspace">
-        <Panel ref={toolsPanelRef} defaultSize={SIDEBAR_DEFAULT_PERCENT} onResize={(size) => { sidebarPercentRef.current = size; sidebarReadyRef.current = true; }} onCollapse={() => { sidebarCollapsedRef.current = true; }} onExpand={() => { sidebarCollapsedRef.current = false; }} minSize={sidebarLimitPercent(SIDEBAR_MIN_PX, workspaceWidth)} maxSize={sidebarLimitPercent(SIDEBAR_MAX_PX, workspaceWidth)} collapsible collapsedSize={5000 / Math.max(920, workspaceWidth)} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onPointerDownCapture={(event) => {
+        <Panel ref={toolsPanelRef} defaultSize={sidebarDefaultPercent(workspaceWidth)} onResize={(size) => { sidebarPercentRef.current = size; sidebarReadyRef.current = true; }} onCollapse={() => { sidebarCollapsedRef.current = true; setToolsPanelCollapsed(true); }} onExpand={() => { sidebarCollapsedRef.current = false; setToolsPanelCollapsed(false); }} minSize={sidebarMinPercent(workspaceWidth)} maxSize={sidebarMaxPercent(workspaceWidth)} collapsible collapsedSize={0} className="tools-panel" data-autohide-collapsed={toolsPanelCollapsed ? "true" : "false"} onPointerDownCapture={(event) => {
           sidebarPressEventRef.current = event.nativeEvent;
-        }} onBlurCapture={(event) => {
-          // Focus moving to another sidebar control or popup keeps it open; so does a focus change caused by a press inside.
-          const next = event.relatedTarget as Element | null;
-          if (!toolPanelAutoHide || sidebarPointerRef.current) return;
-          if (next && (event.currentTarget.contains(next) || next.closest(SIDEBAR_POPUP_SELECTOR))) return;
-          toolsPanelRef.current?.collapse();
-          setToolsPanelCollapsed(true);
-        }}>
+        }} onBlurCapture={handleSidebarFocusLeave}>
           <div className="workspace-tool-layout">
-            <nav className="tool-sidebar" aria-label="Workspace tools">
-              {TOOL_GROUPS.map((group) => <Fragment key={group.id}>
-                {group.id === "git" && <div className="tool-sidebar-separator" aria-hidden="true" />}
-                <button className={`tool-sidebar-item main-btn ${activeToolGroup.id === group.id ? "selected" : ""}`} onClick={(event) => handleToolClick(lastToolByGroupRef.current[group.id], event.detail)} type="button" aria-label={group.label} aria-pressed={activeToolGroup.id === group.id} title={`${group.label} · Double-click to toggle panel`}>
-                  <span className="tool-sidebar-icon" aria-hidden="true">{tools.find((tool) => tool.id === group.toolIds[0])?.icon}</span>
-                  <span className="tool-sidebar-label">{group.label}</span>
-                </button>
-              </Fragment>)}
-              <button className="tool-sidebar-settings" type="button" aria-label="Help & Settings" title="Help & Settings" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
-                <span className="tool-sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" focusable="false"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg></span>
-              </button>
-              <button className="tool-sidebar-autohide" type="button" aria-label={toolPanelAutoHide ? "Disable automatic hiding of workspace panel" : "Automatically hide workspace panel"} aria-pressed={toolPanelAutoHide} title={toolPanelAutoHide ? "Keep workspace panel visible" : "Automatically hide workspace panel"} onClick={() => setToolPanelAutoHide((enabled) => !enabled)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></svg>
-              </button>
-              <button className="tool-sidebar-version" type="button" aria-label={`Version v${CURRENT_VERSION}`} title="Version notes" aria-haspopup="dialog" onClick={() => setReleaseNotesOpen(true)}>v{CURRENT_VERSION}</button>
-            </nav>
-            <div className="workspace-sidebar-content">
+            <div className="workspace-sidebar-content" inert={toolsPanelCollapsed}>
             <section className="tool-content" aria-label={tools.find((tool) => tool.id === activeTool)?.label}>
-              {activeTool === "terminal" || activeTool === "explorer" ? <WorkspacePanel key={activeTerminalWorkspace?.id ?? ""} toolSwitch={primaryToolSwitch} mode={activeTool === "terminal" ? "terminal" : "files"} terminalLayoutMode={terminalLayoutMode} onChangeTerminalLayoutMode={changeTerminalLayoutMode} activeTerminalGroupName={activeTerminalGroup?.name ?? "Terminal"} editorLayoutMode={editorLayoutMode} onChangeEditorLayoutMode={changeEditorLayoutMode} onGoToFile={() => { if (!settingsOpen) setQuickOpenOpen(true); }} onCreateEditorGroup={createEditorGroup} workspaces={terminalWorkspaceState.workspaces} activeWorkspaceId={activeTerminalWorkspace?.id ?? ""} onActivateWorkspace={activateWorkspace} onCreateWorkspace={createWorkspace} onRenameWorkspace={renameWorkspace} onDeleteWorkspace={() => void deleteWorkspace()} folders={workspaceFolders} activePath={repoPath} onAdd={() => void addWorkspaceFolders()} onActivate={(path) => void activateWorkspaceFolder(path, [], { changeTerminalDirectory: false })} onRemove={removeWorkspaceFolder} collapseOtherFolders={settings.collapseOtherFolders} onOpenFile={(root, entry) => void openEditorFile({ id: `workspace:${root}:${entry.path}`, root, path: entry.path, name: entry.name, size: entry.size ?? undefined })} onFolderContextAction={handleFolderContextAction} refreshRequest={workspaceFolderRefresh} terminalGroups={activeTerminalWorkspace?.groups ?? []} activeTerminalGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} activeTerminalId={activeTerminalId ?? ""} terminals={activeWorkspaceTerminals} onCreateTerminalGroup={addTerminalGroup} onCloseTerminalGroup={closeTerminalGroup} onDeleteTerminalGroup={deleteTerminalGroup} onRenameTerminalGroup={renameTerminalGroup} onSelectTerminalGroup={(groupId) => { chooseTerminalGroup(groupId); setActiveMainView("terminals"); }} onSelectTerminal={selectTerminalFromSidebar} onAddTerminal={() => { setActiveMainView("terminals"); selectTerminalView(null); void addTerminalToWorkspace(); }} onAddTerminalToGroup={(groupId) => {
-          // Defaults on: unchanged (the selected row adds with the defaults, another row only selects).
-          // Defaults off: the row's group is known, so only the folder is asked and the terminal lands in that group.
-          if (settings.terminalUseDefaults !== true) { setActiveMainView("terminals"); selectTerminalView(null); void addTerminalToGroup(groupId); return; }
-          if (groupId === activeTerminalWorkspace?.activeGroupId) { setActiveMainView("terminals"); selectTerminalView(null); void addTerminalToWorkspace(); return; }
-          chooseTerminalGroup(groupId);
-        }} agentUsageEnabled={settings.agentUsageEnabled} terminalUsageOpen={terminalUsageOpen} onToggleTerminalUsage={() => { setActiveMainView("terminals"); setTerminalUsageOpen((open) => !open); }} onRenameTerminal={(groupId, terminal) => { selectTerminalFromSidebar(groupId, terminal.id); beginRenameTerminal(terminal); }} onRenameTerminalName={renameTerminalName} onMoveTerminal={moveTerminalToGroup} onCloseTerminal={(terminalId) => void closeTerminal(terminalId)} /> : activeTool === "changes" ? <><div className="git-tool-switch">{primaryToolSwitch}</div><GitChanges key={activeTerminalWorkspace?.id ?? ""} repoPaths={workspaceFolders} onOpenRepository={() => void addWorkspaceFolders()} onOpenFile={(root, relativePath) => { const absolute = joinRepoPath(root, relativePath); void openEditorFile({ id: `workspace:${root}:${absolute}`, root, path: absolute, name: relativePath.split("/").pop() ?? relativePath }); }} onOpenDiff={(root, change, staged) => void openEditorFile({ id: `gitdiff:${root}:${staged ? "index" : "worktree"}:${change.path}`, root, path: change.path, name: change.path.split(/[\\/]/).pop() ?? change.path, view: "diff", diffStaged: staged })} onOpenCommitFile={(root, commit, file) => openCommitFileInEditor(commit, file, root)} onError={showToast} /></> : <><div className="git-tool-switch">{primaryToolSwitch}</div><GitGraphPanel key={activeTerminalWorkspace?.id ?? ""} repoPaths={workspaceFolders} onOpenRepository={() => void addWorkspaceFolders()} onError={showToast} onOpenFile={openCommitFileInEditor} /></>}
+              {activeTool === "terminal" || activeTool === "explorer" ? <WorkspacePanel key={activeTerminalWorkspace?.id ?? ""} version={CURRENT_VERSION} onOpenVersion={() => setReleaseNotesOpen(true)} toolSwitch={primaryToolSwitch} mode={activeTool === "terminal" ? "terminal" : "files"} terminalLayoutMode={terminalLayoutMode} onChangeTerminalLayoutMode={changeTerminalLayoutMode} activeTerminalGroupName={activeTerminalGroup?.name ?? "Terminal"} editorLayoutMode={editorLayoutMode} onChangeEditorLayoutMode={changeEditorLayoutMode} onGoToFile={() => { if (!settingsOpen) setQuickOpenOpen(true); }} onCreateEditorGroup={createEditorGroup} workspaces={terminalWorkspaceState.workspaces} activeWorkspaceId={activeTerminalWorkspace?.id ?? ""} onActivateWorkspace={activateWorkspace} onCreateWorkspace={createWorkspace} onOpenWorkspace={() => setOpenWorkspaceOpen(true)} onOpenFolder={() => void openFolderWorkspace()} onRenameWorkspace={renameWorkspace} onDeleteWorkspace={() => void deleteWorkspace()} folders={workspaceFolders} activePath={repoPath} onAdd={() => void addWorkspaceFolders()} onActivate={(path) => void activateWorkspaceFolder(path, [], { changeTerminalDirectory: false })} onRemove={removeWorkspaceFolder} collapseOtherFolders={settings.rootFolderExpansion !== "independent"} onOpenFile={(root, entry) => void openEditorFile({ id: `workspace:${root}:${entry.path}`, root, path: entry.path, name: entry.name, size: entry.size ?? undefined })} onFolderContextAction={handleFolderContextAction} refreshRequest={workspaceFolderRefresh} terminalGroups={activeTerminalWorkspace?.groups ?? []} activeTerminalGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} activeTerminalId={activeTerminalId ?? ""} terminals={activeWorkspaceTerminals} onCreateTerminalGroup={addTerminalGroup} onCloseTerminalGroup={closeTerminalGroup} onDeleteTerminalGroup={deleteTerminalGroup} onRenameTerminalGroup={renameTerminalGroup} onSelectTerminalGroup={(groupId) => { chooseTerminalGroup(groupId); setActiveMainView("terminals"); }} onSelectTerminal={selectTerminalFromSidebar} onAddTerminal={() => { setActiveMainView("terminals"); selectTerminalView(null); void addTerminalToWorkspace(); }} onAddTerminalToGroup={(groupId) => { setActiveMainView("terminals"); selectTerminalView(null); void addTerminalToGroupDirectly(groupId); }} onRenameTerminal={(groupId, terminal) => { selectTerminalFromSidebar(groupId, terminal.id); beginRenameTerminal(terminal); }} onRenameTerminalName={renameTerminalName} onMoveTerminal={moveTerminalToGroup} onCloseTerminal={(terminalId) => void closeTerminal(terminalId)} /> : activeTool === "changes" ? <><div className="git-tool-switch">{primaryToolSwitch}</div><GitChanges key={activeTerminalWorkspace?.id ?? ""} repoPaths={workspaceFolders} shared={{ entries: repositoryEntries, refresh: () => setRepositoryNonce((value) => value + 1) }} onOpenRepository={() => void addWorkspaceFolders()} onOpenFile={(root, relativePath) => { const absolute = joinRepoPath(root, relativePath); void openEditorFile({ id: `workspace:${root}:${absolute}`, root, path: absolute, name: relativePath.split("/").pop() ?? relativePath }); }} onOpenDiff={(root, change, staged, summary) => void openEditorFile({ id: `gitdiff:${root}:${staged ? "index" : "worktree"}:${change.path}`, root, path: change.path, name: change.path.split(/[\\/]/).pop() ?? change.path, view: "diff", diffStaged: staged, diffSummary: summary })} onOpenCommitFile={(root, commit, file) => openCommitFileInEditor(commit, file, root)} onError={showToast} /></> : <><div className="git-tool-switch">{primaryToolSwitch}</div><GitGraphPanel key={activeTerminalWorkspace?.id ?? ""} repoPaths={workspaceFolders} onOpenRepository={() => void addWorkspaceFolders()} onError={showToast} onOpenFile={openCommitFileInEditor} /></>}
             </section>
             </div>
           </div>
@@ -243,7 +274,8 @@ function App() {
           if (dragging || sidebarCollapsedRef.current) return;
           sidebarPxRef.current = sidebarPercentRef.current * workspaceWidthRef.current / 100;
         }} />
-        <Panel minSize={35} className="terminal-panel">
+        <Panel minSize={SIDEBAR_CENTER_MIN_PERCENT} className="terminal-panel">
+          <div className="stage">
           <WorkspaceViewLayout activeView={activeMainView} code={<CodeWorkspace
             settings={settings}
             onChooseLanguages={() => { setSettingsInitialSection("languages"); setSettingsOpen(true); }}
@@ -260,24 +292,24 @@ function App() {
             onMoveTab={moveEditorTab}
             onCloseGroup={closeEditorGroup}
             onModeState={registerEditorLayoutControl}
-          />} terminal={<div className={`terminal-workspace-view${terminalUsageOpen ? " has-terminal-usage" : ""}`}>
+          />} terminal={<div className="terminal-workspace-view" ref={setStageHost} data-app-stage={stageMode?.mode ?? "panel"} data-app-edge={stageMode?.mode === "split" ? stageMode.edge : undefined}>
+          {/* Full stage: the terminals stay mounted and running, only hidden. */}
+          <div className="app-stage-terminals" hidden={stageMode?.mode === "full"}>
           <section className="terminal-surface" aria-label="Terminal workspace">
-            <TerminalWorkspaceLayout layout={layout} focusedTerminalId={focusedTerminalView && activeGroupTerminalIds.includes(focusedTerminalView) ? focusedTerminalView : null} terminals={activeWorkspaceTerminals} visibleTerminalIds={activeGroupTerminalIds} workspaceId={`${activeTerminalWorkspace?.id ?? ""}:${activeTerminalGroup?.id ?? ""}`} onDockToTiledLayout={dockTerminalToTiledLayout} onModeState={registerFloatingLayoutControl} activeTerminalId={activeTerminalId} onLinkHint={showToast} onFocus={focusTerminal} onExit={handleTerminalExit} onClose={closeTerminal} onMove={moveTerminal} onResize={resizeLayoutSplit} groups={activeTerminalWorkspace?.groups ?? []} activeGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} editingTerminalId={editingTerminalId} terminalNameDraft={terminalNameDraft} nameInputRef={terminalNameInputRef} onBeginRename={beginRenameTerminal} onChangeRenameDraft={setTerminalNameDraft} onSaveRename={saveTerminalName} onCancelRename={cancelTerminalRename} onMoveToGroup={moveTerminalToGroup} onSplit={(terminalId) => void splitActiveTerminal("horizontal", terminalId)} onShowAll={() => selectTerminalView(null)} />
-            {activeGroupTerminalIds.length === 0 && <div className="terminal-placeholder"><div className="welcome-title">Terminal group is empty</div><p>Add a terminal to get started.</p><button className="primary-button" onClick={() => void addTerminalToActiveGroup()} type="button">New Terminal</button></div>}
+            <TerminalWorkspaceLayout layout={layout} focusedTerminalId={focusedTerminalView && activeGroupTerminalIds.includes(focusedTerminalView) ? focusedTerminalView : null} terminals={activeWorkspaceTerminals} visibleTerminalIds={activeGroupTerminalIds} workspaceId={`${activeTerminalWorkspace?.id ?? ""}:${activeTerminalGroup?.id ?? ""}`} onDockToTiledLayout={dockTerminalToTiledLayout} onModeState={registerFloatingLayoutControl} activeTerminalId={activeTerminalId} onLinkHint={showToast} onFocus={focusTerminal} onExit={handleTerminalExit} onClose={closeTerminal} onMove={moveTerminal} onResize={resizeLayoutSplit} groups={activeTerminalWorkspace?.groups ?? []} activeGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} editingTerminalId={editingTerminalId} terminalNameDraft={terminalNameDraft} nameInputRef={terminalNameInputRef} onBeginRename={beginRenameTerminal} onChangeRenameDraft={setTerminalNameDraft} onSaveRename={saveTerminalName} onCancelRename={cancelTerminalRename} onMoveToGroup={moveTerminalToGroup} onSplit={(terminalId) => void splitActiveTerminal("horizontal", terminalId)} onToggleFocus={(id) => selectTerminalView(focusedTerminalView === id ? null : id)} />
+            {activeGroupTerminalIds.length === 0 && (workspaceFolders.length === 0 && activeWorkspaceTerminalIds.length === 0
+              ? <WelcomeScreen onOpenFolder={() => void openFolderWorkspace()} onOpenWorkspace={() => setOpenWorkspaceOpen(true)} onNewTerminal={() => void addTerminalToActiveGroup()} recent={terminalWorkspaceState.workspaces.filter((workspace) => workspace.id !== activeTerminalWorkspace?.id && workspace.folderPaths.length > 0).sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).slice(0, 3).map((workspace) => ({ id: workspace.id, name: workspace.name, path: workspace.rootPath, lastUsedAt: workspace.lastUsedAt }))} onOpenRecent={activateWorkspace} />
+              : <div className="terminal-placeholder"><div className="welcome-title">Terminal group is empty</div><p>Add a terminal to get started.</p><button className="primary-button" onClick={() => void addTerminalToActiveGroup()} type="button">New Terminal</button></div>)}
 
             <div className="pane-live-status" aria-live="polite" aria-atomic="true">{activeTerminal ? activeTerminal.name + ", " + activeTerminal.shellLabel : "No terminal"}</div>
           </section>
-          {terminalUsageOpen && <div id="terminal-resource-panel" className="terminal-resource-panel">
-            <TerminalResourceGraph enabled={true} workspaceName={activeTerminalWorkspace?.name ?? "Workspace"} terminals={activeWorkspaceTerminals} activeTerminalId={activeTerminalId} onFocusTerminal={(id) => {
-              if (activeMainView !== "terminals") setActiveMainView("terminals");
-              if (focusedTerminalView && focusedTerminalView !== id) selectTerminalView(id);
-              else if (id !== activeTerminalId) focusTerminal(id);
-            }} />
-          </div>}
+          </div>
           </div>} />
+          </div>
         </Panel>
       </PanelGroup>
-      <AppPanelDock open={appPanelOpen} onClose={() => setAppPanel(false)} />
+      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />
+      <RightActivityRail appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} />
       </div>
       {quickOpenOpen && <QuickOpenDialog
         workspaces={terminalWorkspaceState.workspaces}
@@ -293,7 +325,10 @@ function App() {
         }}
       />}
       {terminalOpenPrompt && <TerminalOpenDialog ask={terminalOpenPrompt.ask} folders={folderChoices(activeTerminalWorkspace?.rootPath ?? "", activeTerminalWorkspace?.folderPaths ?? [], readRecentTerminalFolders())} initialFolder={terminalOpenPrompt.folder ?? activeTerminalWorkspace?.rootPath ?? null} groups={activeTerminalWorkspace?.groups ?? []} activeGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} fixedGroupId={terminalOpenPrompt.groupId} automaticNameFor={(groupId) => groupId === null ? automaticTerminalName([]) : automaticTerminalName(activeTerminalWorkspace?.groups.find((group) => group.id === groupId)?.terminalIds ?? [])} onBrowse={browseTerminalFolder} onConfirm={finishTerminalOpenPrompt} onCancel={() => finishTerminalOpenPrompt(null)} />}
-      {closePrompt && <CloseAppsDialog text={closePrompt.text} onChoose={closePrompt.answer} />}
+      {openWorkspaceOpen && <OpenWorkspaceDialog workspaces={terminalWorkspaceState.workspaces} activeId={activeTerminalWorkspace?.id ?? ""} onOpen={(id) => { activateWorkspace(id); setOpenWorkspaceOpen(false); }} onClose={() => setOpenWorkspaceOpen(false)} onCreate={() => { setOpenWorkspaceOpen(false); createWorkspace(); }} onRename={(id) => { setOpenWorkspaceOpen(false); renameWorkspace(id); }} onDelete={(id) => { setOpenWorkspaceOpen(false); void deleteWorkspace(id); }} />}
+      <TerminalConfirmDialog />
+      <WorkspaceNameDialog />
+      {closePrompt && <CloseAppsDialog terminals={closePrompt.terminals} apps={closePrompt.apps} unsaved={closePrompt.unsaved} onChoose={closePrompt.answer} onSave={(tabId) => void closePrompt.save(tabId)} onSaveAll={() => void closePrompt.saveAll()} />}
       {releaseNotesOpen && <ReleaseNotesDialog onClose={() => setReleaseNotesOpen(false)} />}
       {settingsOpen && <SettingsDialog initialSection={settingsInitialSection} settings={settings} shortcuts={HELP_SHORTCUTS} onSettingsChange={setSettings} onClose={closeSettings} />}
       {toast && <ToastNotice toast={toast} onDismiss={dismissToast} />}
@@ -301,4 +336,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;

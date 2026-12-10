@@ -29,36 +29,30 @@ function renderDialog(overrides: Partial<Parameters<typeof TerminalOpenDialog>[0
 }
 
 describe("TerminalOpenDialog", () => {
-  it("asks for the folder and the group with the initial folder and active group selected", () => {
+  it("asks for the folder, with Open in a new group off and no group list", () => {
     renderDialog();
-
-    expect(screen.getByRole("dialog", { name: "Open terminal" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New terminal" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "C:\\repo" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "C:\\recent" })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: /Terminal 1/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "API" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Open in a new group" })).not.toBeChecked();
+    expect(screen.queryByRole("radio", { name: "API" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "New group name" })).toBeNull();
   });
 
-  it("confirms the chosen folder and an existing group", async () => {
+  it("confirms the chosen folder; with the box off the active group is used", async () => {
     const user = userEvent.setup();
     const props = renderDialog();
-
     await user.click(screen.getByRole("radio", { name: "C:\\recent" }));
-    await user.click(screen.getByRole("radio", { name: "API" }));
     await user.click(screen.getByRole("button", { name: "Open terminal" }));
-
-    expect(props.onConfirm).toHaveBeenCalledWith({ folder: "C:\\recent", group: { kind: "existing", id: "g-api" } });
+    expect(props.onConfirm).toHaveBeenCalledWith({ folder: "C:\\recent", group: null });
   });
 
-  it("confirms a new group with the typed name", async () => {
+  it("confirms a new group when Open in a new group is checked", async () => {
     const user = userEvent.setup();
     const props = renderDialog();
-
-    await user.click(screen.getByRole("radio", { name: "New group" }));
-    await user.type(screen.getByRole("textbox", { name: "New group name" }), "Logs");
+    await user.click(screen.getByRole("checkbox", { name: "Open in a new group" }));
     await user.click(screen.getByRole("button", { name: "Open terminal" }));
-
-    expect(props.onConfirm).toHaveBeenCalledWith({ folder: "C:\\repo", group: { kind: "new", name: "Logs" } });
+    expect(props.onConfirm).toHaveBeenCalledWith({ folder: "C:\\repo", group: { kind: "new", name: "" } });
   });
 
   it("cancel and Escape close without opening a terminal", async () => {
@@ -92,14 +86,13 @@ describe("TerminalOpenDialog", () => {
     expect(screen.getByRole("radio", { name: "C:\\repo" })).toBeChecked();
   });
 
-  it("asks only for the group when the folder is already known", async () => {
+  it("asks only for the group box when the folder is already known", async () => {
     const user = userEvent.setup();
     const props = renderDialog({ ask: { folder: false, group: true } });
-
     expect(screen.queryByRole("radio", { name: "C:\\recent" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Browse for a folder" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open terminal" }));
-    expect(props.onConfirm).toHaveBeenCalledWith({ folder: null, group: { kind: "existing", id: "g-default" } });
+    expect(props.onConfirm).toHaveBeenCalledWith({ folder: null, group: null });
   });
 
   it("asks only for the folder when the group is not chosen here (split)", async () => {
@@ -107,11 +100,58 @@ describe("TerminalOpenDialog", () => {
     const props = renderDialog({ ask: { folder: true, group: false } });
 
     // Folder-only prompts (split, group row add button) are titled for the folder and show no group choice.
-    expect(screen.getByRole("dialog", { name: "Terminal Folder" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "New terminal" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Group" })).toBeNull();
     expect(screen.queryByRole("radio", { name: "API" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open terminal" }));
     expect(props.onConfirm).toHaveBeenCalledWith({ folder: "C:\\repo", group: null });
+  });
+});
+
+describe("TerminalOpenDialog reference layout", () => {
+  it("is titled New terminal, names the group, has a close button and Focus after opening on", () => {
+    renderDialog();
+    expect(screen.getByRole("dialog", { name: "New terminal" })).toBeInTheDocument();
+    expect(screen.getByText("in group Terminal 1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Focus after opening" })).toBeChecked();
+  });
+
+  it("shows Start in as a read-only field with the chosen folder", () => {
+    renderDialog();
+    const field = screen.getByRole("textbox", { name: "Start in" });
+    expect(field).toHaveValue("C:\\repo");
+    expect(field).toHaveAttribute("readonly");
+  });
+
+  it("fills the run command from a quick chip", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(screen.getByRole("button", { name: "claude" }));
+    expect(screen.getByRole("textbox", { name: "Run command" })).toHaveValue("claude");
+  });
+
+  it("sends the run command and turns focus off when the box is cleared", async () => {
+    const user = userEvent.setup();
+    const props = renderDialog();
+    await user.type(screen.getByRole("textbox", { name: "Run command" }), "npm test");
+    await user.click(screen.getByRole("checkbox", { name: "Focus after opening" }));
+    await user.click(screen.getByRole("button", { name: "Open terminal" }));
+    expect(props.onConfirm).toHaveBeenCalledWith(expect.objectContaining({ command: "npm test", focus: false }));
+  });
+
+  it("the Open in a new group checkbox asks for a new group named automatically", async () => {
+    const user = userEvent.setup();
+    const props = renderDialog();
+    await user.click(screen.getByRole("checkbox", { name: "Open in a new group" }));
+    expect(screen.queryByRole("radio", { name: "New group" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Open terminal" }));
+    expect(props.onConfirm).toHaveBeenCalledWith(expect.objectContaining({ group: { kind: "new", name: "" } }));
+  });
+
+  it("shows the reference footer hint", () => {
+    renderDialog();
+    expect(screen.getByText("Enter to open · Esc to cancel")).toBeInTheDocument();
   });
 });
 
@@ -121,8 +161,8 @@ describe("TerminalOpenDialog optional name (#45)", () => {
   function renderNamed(ask = { folder: true, group: true }) {
     const props = {
       ask,
-      folders: ["C:\repo"],
-      initialFolder: "C:\repo",
+      folders: ["C:\\repo"],
+      initialFolder: "C:\\repo",
       groups,
       activeGroupId: "g-default",
       fixedGroupId: null,
@@ -175,12 +215,11 @@ describe("TerminalOpenDialog optional name (#45)", () => {
     expect(props.onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "logs" }));
   });
 
-  it("the placeholder follows the chosen group and falls back to the new-group name", async () => {
+  it("the placeholder follows Open in a new group", async () => {
     const user = userEvent.setup();
     renderNamed();
-    await user.click(screen.getByRole("radio", { name: "API" }));
-    expect(screen.getByRole("textbox", { name: "Terminal name" })).toHaveAttribute("placeholder", "Auto g-api");
-    await user.click(screen.getByRole("radio", { name: "New group" }));
+    expect(screen.getByRole("textbox", { name: "Terminal name" })).toHaveAttribute("placeholder", "Auto g-default");
+    await user.click(screen.getByRole("checkbox", { name: "Open in a new group" }));
     expect(screen.getByRole("textbox", { name: "Terminal name" })).toHaveAttribute("placeholder", "PowerShell");
   });
 

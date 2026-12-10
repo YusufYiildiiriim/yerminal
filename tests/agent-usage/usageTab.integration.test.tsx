@@ -63,6 +63,7 @@ function mockBackend() {
 }
 
 beforeEach(() => {
+  localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({ workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "C:/repo", folderPaths: ["C:/repo"] }], activeId: "workspace-1" }));
   tauri.invoke.mockReset();
   mockBackend();
 });
@@ -72,32 +73,21 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("sidebar agent usage", () => {
-  it("keeps the resources strip independent and reads usage only when expanded", async () => {
+describe("title bar agent usage", () => {
+  it("shows no usage control while the setting is off and reads no logs", async () => {
+    render(<App />);
+    await screen.findByRole("button", { name: / group actions$/ });
+    expect(screen.queryByRole("button", { name: /Agent usage/ })).toBeNull();
+    expect(usageCalls()).toHaveLength(0);
+  });
+
+  it("shows the busiest 5-hour limit in the title bar and opens the usage list on click", async () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ agentUsageEnabled: true }));
     const user = userEvent.setup(); render(<App />);
-    await user.click(within(screen.getByRole("region", { name: "Terminal groups" })).getByRole("button", { name: "Resource usage" }));
-    expect(document.getElementById("terminal-resource-panel")).toBeInTheDocument();
-    expect(usageCalls()).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: "Agent usage" }));
+    await user.click(await screen.findByRole("button", { name: /Agent usage/ }));
     expect(await screen.findByRole("region", { name: "Codex CLI usage" })).toBeInTheDocument();
-    expect(document.getElementById("terminal-resource-panel")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Agent usage" }));
+    await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Codex CLI usage" })).not.toBeInTheDocument();
   });
-  it("shows the disabled message when the setting is off", async () => {
-    const user = userEvent.setup(); render(<App />);
-    await user.click(screen.getByRole("button", { name: "Agent usage" }));
-    expect(await screen.findByText("Agent usage is off. Turn it on in Settings > Terminal.")).toBeInTheDocument();
-    expect(usageCalls().at(-1)?.[1]).toEqual({ enabled: false });
-  });
-  it("resizes agent usage with the keyboard without resizing resources", async () => {
-    const user = userEvent.setup(); render(<App />);
-    await user.click(screen.getByRole("button", { name: "Agent usage" }));
-    const handle = screen.getByRole("separator", { name: "Resize agent usage" });
-    const before = Number(handle.getAttribute("aria-valuenow"));
-    handle.focus(); await user.keyboard("{ArrowUp}");
-    expect(Number(handle.getAttribute("aria-valuenow"))).toBeGreaterThan(before);
-    expect(document.getElementById("terminal-resource-panel")).not.toBeInTheDocument();
-  });
+
 });

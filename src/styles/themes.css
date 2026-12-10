@@ -10,7 +10,11 @@
   --theme-muted: #85848e;
   --theme-border: #23232a;
   --theme-accent: #f59e0b;
+  /* Text on accent fills: the accent tokens are light, so the on-accent text is dark (the Commit staged button
+     used to fall back to inherited light text and vanish on the light fill). */
+  --theme-on-accent: #0c0c10;
   --theme-success: #34d399;
+  --theme-error: #F87171;
   /* Text tokens pass 4.5:1 on every surface of the theme (tests/styles/textContrast.test.ts).
      Fill tokens are dark tones for backgrounds and lines only; never use them as text. */
   --text-muted: #808290;
@@ -61,15 +65,40 @@
   --theme-success: #9dc8a1;
   --text-muted: #a29ba0;
 }
-.app-shell[data-theme] :is(.titlebar, .statusbar) {
+/* Ember: the default preset (issue #100). Flat: no shadows or gradients, see ember-shell.css. */
+.app-shell[data-theme="ember"] {
+  --theme-background: #120D07;
+  --theme-surface: #201B13;
+  --theme-raised: #241F17;
+  --theme-chrome: #201B13;
+  --theme-editor: #120D07;
+  --theme-terminal: #120D07;
+  --theme-text: #ECE1D4;
+  --theme-muted: #D4C4B0;
+  --theme-border: #504535;
+  --theme-accent: #FFC665;
+  --theme-on-accent: #432C00;
+  --theme-secondary: #E5A93C;
+  --theme-success: #22C55E;
+  --theme-error: #FFB4AB;
+  --theme-hover: #2F2921;
+  --theme-selected: #3A342B;
+  --text-muted: #D4C4B0;
+  --text-amber: #E5A93C;
+  --text-green: #22C55E;
+  --hover: var(--theme-hover);
+  --shell-hover: var(--theme-hover);
+  --shell-pressed: var(--theme-selected);
+}
+.app-shell[data-theme] .statusbar {
   background: var(--theme-chrome);
   border-color: var(--theme-border);
 }
-.app-shell[data-theme] :is(.tools-panel, .tool-sidebar, .tool-content, .workspace-navigation, .workspace-explorer-tree, .change-list) {
+.app-shell[data-theme] :is(.workspace-navigation, .workspace-explorer-tree, .change-list) {
   background: var(--theme-surface);
   border-color: var(--theme-border);
 }
-.app-shell[data-theme] :is(.terminal-panel, .terminal-layout-surface, .code-workspace, .editor-groups-layout, .editor-group-pane) {
+.app-shell[data-theme] :is(.terminal-layout-surface, .code-workspace, .editor-groups-layout, .editor-group-pane) {
   background: var(--theme-background);
   border-color: var(--theme-border);
 }
@@ -85,7 +114,7 @@
   background: var(--theme-terminal);
   border-color: var(--theme-border);
 }
-.app-shell[data-theme] :is(.editor-file-tab.selected, .tool-sidebar-item.selected, .tool-sidebar-item.active) { color: var(--theme-text); }
+.app-shell[data-theme] :is(.editor-file-tab.selected) { color: var(--theme-text); }
 .app-shell[data-theme] :is(.editor-groups-title > span:first-child, .read-only-mark) { color: var(--theme-accent); }
 .app-shell[data-theme] .editor-file-tab.selected { box-shadow: inset 0 2px var(--theme-accent); }
 .app-shell[data-theme] .editor-group-pane.active .editor-group-indicator { background: var(--theme-accent); }
@@ -115,21 +144,7 @@
   font-family: var(--font-ui);
   letter-spacing: .005em;
 }
-.app-shell[data-theme] .titlebar {
-  gap: 12px;
-  padding-inline: 15px;
-}
-.app-shell[data-theme] .tool-sidebar { padding: 10px 5px; gap: 5px; }
-.app-shell[data-theme] .tool-sidebar-item {
-  border-radius: 9px;
-  min-height: 48px;
-}
-.app-shell[data-theme] .tool-sidebar-item.selected {
-  background: color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface));
-  color: var(--theme-text);
-  border-left-color: var(--theme-accent);
-}
-.app-shell[data-theme] :is(.tool-sidebar-item:hover, .workspace-tree-row:hover, .workspace-root-row:hover, .change-row:hover) {
+.app-shell[data-theme] :is(.workspace-tree-row:hover, .workspace-root-row:hover, .change-row:hover) {
   background: color-mix(in srgb, var(--theme-accent) 7%, var(--theme-surface));
   color: var(--theme-text);
 }
@@ -188,13 +203,6 @@
 }
 
 /* Stitch structure is shared; its palette follows the selected theme tokens. */
-.app-shell[data-theme] .titlebar {
-  position: relative;
-  height: 44px;
-  flex-basis: 44px;
-  background: var(--theme-background);
-  border-color: var(--theme-border);
-}
 .app-shell[data-theme] .titlebar-resource-button {
   min-height: 28px;
   padding: 0 9px;
@@ -210,21 +218,6 @@
   border-color: color-mix(in srgb, var(--theme-accent) 38%, var(--theme-border));
   background: color-mix(in srgb, var(--theme-accent) 9%, var(--theme-surface));
 }
-.app-shell[data-theme] :is(.tools-panel, .tool-content, .workspace-sidebar-content) { background: var(--theme-surface); }
-.app-shell[data-theme] .tool-sidebar {
-  width: 48px;
-  flex-basis: 48px;
-  padding: 8px 4px;
-  background: var(--theme-chrome);
-}
-.app-shell[data-theme] .tool-sidebar-item { min-height: 38px; height: 38px; border-radius: 4px; }
-.app-shell[data-theme] .tool-sidebar-label { display: none; }
-.app-shell[data-theme] .tool-sidebar-item.selected {
-  border-left-color: var(--theme-accent);
-  background: color-mix(in srgb, var(--theme-accent) 12%, var(--theme-surface));
-  color: var(--theme-accent);
-}
-.app-shell[data-theme] .tool-sidebar-autohide { min-height: 34px; border-color: var(--theme-border); }
 .app-shell[data-theme] .workspace-navigation-controls { padding: 7px 8px; gap: 0; background: var(--theme-surface); }
 .app-shell[data-theme] .workspace-root-picker,
 .app-shell[data-theme] .workspace-root-picker select { background: var(--theme-surface); border-color: transparent; }
@@ -257,12 +250,6 @@
   color: var(--theme-accent);
   font-weight: 650;
 }
-.app-shell[data-theme] .terminal-resource-strip { border: 0; background: var(--theme-surface); }
-.app-shell[data-theme] .terminal-resource-strip-header { height: 36px; flex-basis: 36px; padding-inline: 12px; border-color: var(--theme-border); font-size: var(--fs-xs); }
-.app-shell[data-theme] .terminal-resource-strip-header > strong { font-size: var(--fs-xs); }
-.app-shell[data-theme] .terminal-resource-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 10px; }
-.app-shell[data-theme] .terminal-resource-card { min-width: 0; background: var(--theme-raised); border-color: var(--theme-border); border-radius: 5px; box-shadow: none; }
-.app-shell[data-theme] .terminal-resource-card.active { border-color: color-mix(in srgb, var(--theme-accent) 45%, var(--theme-border)); box-shadow: inset 0 1px color-mix(in srgb, var(--theme-accent) 15%, transparent); }
 .app-shell[data-theme] .terminal-resource-terminal-icon,
 .app-shell[data-theme] .terminal-resource-bar span.memory { color: var(--theme-accent); background: var(--theme-accent); }
 .app-shell[data-theme] :is(.terminal-usage-toggle, .statusbar) { display: none; }

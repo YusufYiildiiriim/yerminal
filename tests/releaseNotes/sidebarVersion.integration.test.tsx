@@ -33,16 +33,16 @@ afterEach(() => {
 });
 
 describe("sidebar version entry", () => {
-  it("shows the app version below Auto-hide in the workspace rail", () => {
+  it("shows the app version in the sidebar footer, not in the workspace rail", () => {
     render(<App />);
     const rail = screen.getByRole("navigation", { name: "Workspace tools" });
-    const version = within(rail).getByRole("button", { name: `Version v${CURRENT_VERSION}` });
+    expect(within(rail).queryByRole("button", { name: `Version v${CURRENT_VERSION}` })).not.toBeInTheDocument();
+    const footer = document.querySelector(".tools-panel .workspace-layout-block") as HTMLElement;
+    const version = within(footer).getByRole("button", { name: `Version v${CURRENT_VERSION}` });
     expect(version).toHaveTextContent(`v${CURRENT_VERSION}`);
-    const autoHide = within(rail).getByRole("button", { name: /hide workspace panel/i });
-    expect(autoHide.compareDocumentPosition(version) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("opens the version notes dialog from the rail entry", async () => {
+  it("opens the version notes dialog from the sidebar footer entry", async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: `Version v${CURRENT_VERSION}` }));

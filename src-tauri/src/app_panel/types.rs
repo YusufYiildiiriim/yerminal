@@ -9,6 +9,10 @@ pub(crate) const FOLLOW_INTERVAL_MS: u64 = 40;
 /// Shortest time between two repairs of a window that changed behind our back.
 #[cfg(windows)]
 pub(crate) const DRIFT_REPAIR_MIN_MS: u64 = 200;
+/// How long a window shown again after a hide may still change its own size without that being
+/// read as keeping its own aspect ratio (fit mode).
+#[cfg(windows)]
+pub(crate) const SHOW_SETTLE_MS: u64 = 1000;
 
 /// Window class of Chromium-based browsers (Chrome, Edge, Brave).
 pub const CHROMIUM_WINDOW_CLASS: &str = "Chrome_WidgetWin_1";

@@ -271,7 +271,7 @@ pub(crate) fn print_window(hwnd: isize, width: i32, height: i32) -> Option<Vec<u
 pub fn snapshot() -> Result<Vec<u8>, String> {
     #[cfg(debug_assertions)]
     let started = Instant::now();
-    let (hwnd, clip) = {
+    let (hwnd, clip, dock, main) = {
         let panel = lock_panel();
         let active = panel
             .registry
@@ -283,12 +283,16 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
             panel.applied.visible,
             panel.applied.placed,
             panel.applied.suspended,
+            panel.dock,
         ) {
-            (Some(hwnd), true, Some(placed), false) => (hwnd, placed.clip),
+            (Some(hwnd), true, Some(placed), false, Some(dock)) => {
+                (hwnd, placed.clip, dock, panel.main)
+            }
             _ => return Err("No visible hosted window to capture".to_owned()),
         }
     };
     let live = live_state(hwnd).ok_or("Hosted window is gone")?;
+    let origin = client_origin(main).ok_or("Main window is gone")?;
     let full = print_window(hwnd, live.outer.width, live.outer.height).ok_or("Capture failed")?;
     let (w, h, pixels) =
         crop_bgra(&full, live.outer.width, live.outer.height, clip).ok_or("Nothing to capture")?;
@@ -303,11 +307,18 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
             started.elapsed()
         );
     }
-    Ok(snapshot_bytes(w as u32, h as u32, &pixels))
+    let offset = snapshot_offset(live.outer, clip, to_screen(dock, origin));
+    Ok(snapshot_bytes(w as u32, h as u32, offset, &pixels))
 }
 
-pub fn set_visible(visible: bool) -> Result<(), String> {
-    lock_panel().shown = visible;
+pub fn set_visible(visible: bool, seq: u64) -> Result<(), String> {
+    {
+        let mut panel = lock_panel();
+        let panel = &mut *panel;
+        if !accept_visible(&mut panel.shown, &mut panel.visible_seq, visible, seq) {
+            return Ok(());
+        }
+    }
     apply_now();
     Ok(())
 }

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { ChevronGlyph } from "../../components/ChevronGlyph";
 import { formatFileSize, type ExplorerMessageTone, type WorkspaceEntry } from "./workspaceTree";
+import "./explorer-ember.css";
 
 /** One tree entry. Rows are flat: children are sibling rows, not nested inside this node. */
 export function WorkspaceTreeNode({ entry, depth, expanded, onToggle, onOpen, onContextMenu }: {

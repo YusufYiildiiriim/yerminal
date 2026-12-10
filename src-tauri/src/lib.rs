@@ -2,6 +2,7 @@ pub mod agent_usage;
 pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
+pub mod display_path;
 pub mod git;
 pub mod git_gate;
 pub mod git_remote;
@@ -52,6 +53,7 @@ pub fn run() {
             app_panel::app_panel_set_mode,
             app_panel::app_panel_snapshot,
             app_panel::app_panel_state,
+            app_panel::app_panel_app_icon,
             attach_terminal_output,
             detach_terminal_output,
             ack_terminal_output,
@@ -77,6 +79,7 @@ pub fn run() {
             git_github_status,
             git_create_github_repo,
             git_checkout_branch,
+            git_checkout_commit,
             git_create_branch,
             git_delete_branch,
             git_rename_branch,

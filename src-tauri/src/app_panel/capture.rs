@@ -40,11 +40,24 @@ pub fn looks_blank(pixels: &[u8]) -> bool {
         .any(|i| pixels[i * 4] != 0 || pixels[i * 4 + 1] != 0 || pixels[i * 4 + 2] != 0)
 }
 
-/// Payload for the page: width and height as little-endian u32, then raw BGRA rows.
-pub fn snapshot_bytes(width: u32, height: u32, pixels: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(8 + pixels.len());
+/// Where the captured area (the window's clip box, clamped the way `crop_bgra` clamps it) lies
+/// relative to the dock box, in device pixels. The page draws the still frame there, at its own
+/// size, so it covers exactly what the window covered (a fitted or free window does not fill the box).
+pub fn snapshot_offset(outer: PhysicalRect, clip: PhysicalRect, dock: PhysicalRect) -> (i32, i32) {
+    (
+        outer.x + clip.x.max(0) - dock.x,
+        outer.y + clip.y.max(0) - dock.y,
+    )
+}
+
+/// Payload for the page: width and height as little-endian u32, the offset from the dock box as
+/// little-endian i32 (see `snapshot_offset`), then raw BGRA rows.
+pub fn snapshot_bytes(width: u32, height: u32, offset: (i32, i32), pixels: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(16 + pixels.len());
     out.extend_from_slice(&width.to_le_bytes());
     out.extend_from_slice(&height.to_le_bytes());
+    out.extend_from_slice(&offset.0.to_le_bytes());
+    out.extend_from_slice(&offset.1.to_le_bytes());
     out.extend_from_slice(pixels);
     out
 }

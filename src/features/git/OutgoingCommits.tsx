@@ -6,11 +6,16 @@ import { GitCard } from "./GitCard";
 import { LoadingState } from "../../components/LoadingState";
 import "./git-graph.css";
 
+/** Commits shown per page. The list is not virtualised; a page at a time keeps the Git Changes list bounded. */
+export const OUTGOING_PAGE_SIZE = 50;
+
 type Props = {
   repoPath: string;
   refreshKey?: number;
   onError: (message: string) => void;
   onOpenFile: (commit: CommitInfo, file: CommitFileChange) => void;
+  /** Shown instead of nothing when the branch has no commits ahead (the Outgoing section keeps its fixed box). */
+  emptyLabel?: string;
 };
 
 type CommitDetails = { files: CommitFileChange[]; loading: boolean; error: string | null };
@@ -19,8 +24,9 @@ type CommitDetails = { files: CommitFileChange[]; loading: boolean; error: strin
  * Commits the checked-out branch has not pushed yet. Renders nothing when the branch has no upstream or is in sync.
  * A commit expands to its changed files; a file opens that commit's diff in the editor, as in Git Graph.
  */
-export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile }: Props) {
+export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile, emptyLabel }: Props) {
   const [commits, setCommits] = useState<CommitInfo[]>([]);
+  const [shown, setShown] = useState(OUTGOING_PAGE_SIZE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, CommitDetails>>({});
   const onErrorRef = useRef(onError);
@@ -31,6 +37,7 @@ export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile 
   useEffect(() => {
     setOpenId(null);
     setDetails({});
+    setShown(OUTGOING_PAGE_SIZE);
   }, [repoPath]);
 
   useEffect(() => {
@@ -75,14 +82,14 @@ export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile 
     if (!known || known.error) void loadDetails(commit);
   };
 
-  if (commits.length === 0) return null;
+  if (commits.length === 0) return emptyLabel ? <div className="git-section-empty">{emptyLabel}</div> : null;
 
   const renderFiles = (commit: CommitInfo) => {
     const state = details[commit.id];
     if (!state || state.loading) return <LoadingState label="Loading changed files…" centered />;
     if (state.error) return <div className="gb-note gb-error" role="alert"><span>{state.error}</span> <button type="button" className="gb-retry" onClick={() => void loadDetails(commit)}>Retry</button></div>;
     if (state.files.length === 0) return <div className="gb-note">No files changed in this commit.</div>;
-    return <div className="gb-files-scroll"><ul className="gb-files" aria-label={`Changed files in ${commit.shortId}`}>
+    return <ul className="gb-files" aria-label={`Changed files in ${commit.shortId}`}>
       {state.files.map((file) => {
         const letter = changeKindLetter(file.kind);
         const name = file.path.split(/[\\/]/).pop() ?? file.path;
@@ -95,12 +102,12 @@ export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile 
           </button>
         </li>;
       })}
-    </ul></div>;
+    </ul>;
   };
 
   return <GitCard label="Outgoing commits" title="Outgoing commits" count={commits.length} className="outgoing-commits">
     <ul className="gb-commits" aria-label="Commits not pushed yet">
-      {commits.map((commit) => {
+      {commits.slice(0, shown).map((commit) => {
         const open = openId === commit.id;
         return <li key={commit.id} className={open ? "open" : undefined}>
           <button type="button" className={`gb-commit${open ? " on" : ""}`} aria-expanded={open} aria-description={formatFullDate(commit.timestamp)} onClick={(event) => toggleCommit(commit, event)}>
@@ -111,5 +118,6 @@ export function OutgoingCommits({ repoPath, refreshKey = 0, onError, onOpenFile 
         </li>;
       })}
     </ul>
+    {commits.length > shown && <button type="button" className="gb-more" onClick={() => setShown((value) => value + OUTGOING_PAGE_SIZE)}>Show more outgoing commits</button>}
   </GitCard>;
 }

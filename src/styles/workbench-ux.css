@@ -69,18 +69,7 @@
 .app-shell[data-theme] .terminal-tabs > .terminal-tab { flex: 0 0 auto; white-space: nowrap; padding-inline: 14px; }
 
 /* Match the approved terminal-first layout. */
-.app-shell[data-theme] .brand-name { font-size: var(--fs-lg); font-weight: 600; }
 .app-shell[data-theme] .terminal-tab-move:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
-.app-shell[data-theme] .titlebar-new-terminal {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  border-color: var(--theme-border);
-  background: var(--theme-surface);
-  color: var(--text-muted);
-  font-size: var(--fs-xl);
-}
-.app-shell[data-theme] .titlebar-new-terminal:hover { border-color: var(--theme-accent); background: var(--theme-raised); color: var(--theme-text); }
 .app-shell[data-theme] .layout-mode-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -148,8 +137,6 @@
 .app-shell[data-theme] .terminal-tab-move { width: 74px; min-width: 74px; padding: 3px 4px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-surface); color: var(--text-muted); font-size: var(--fs-xs); }
 .app-shell[data-theme] .terminal-tab-item.editing .terminal-name-editor input { min-width: 0; }
 
-/* Keep the view switcher in the title bar like the Stitch workbench. */
-.app-shell[data-theme] .titlebar { position: relative; background: var(--theme-background); }
 .app-shell[data-theme] .terminal-toolbar.editor-mode { display: none; }
 .app-shell[data-theme] .terminal-toolbar.floating-mode:not(.editor-mode) { display: none; }
 .app-shell[data-theme] .terminal-toolbar:not(.editor-mode) {
@@ -161,7 +148,6 @@
   border-bottom: 1px solid var(--theme-border);
 }
 .app-shell[data-theme] .terminal-session-toolbar { height: 49px; min-height: 49px; padding-right: 12px; }
-.app-shell[data-theme] .terminal-workspace-view.has-terminal-usage { gap: 6px; padding-bottom: 8px; }
 .app-shell[data-theme] .terminal-surface { flex: 1 1 0%; min-width: 0; min-height: 0; overflow: hidden; }
 
 /* Keep the editor information compact and reserve its footer's left side for the file path. */

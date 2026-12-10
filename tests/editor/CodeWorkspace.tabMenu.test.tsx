@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -124,5 +125,85 @@ describe("editor tab context menu", () => {
     await act(async () => { resolvers[1](); });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(3));
     expect(onClose.mock.calls[2][0]).toBe("c");
+  });
+});
+
+describe("editor tab context menu focus", () => {
+  it("Escape returns focus to the tab that opened the menu", () => {
+    renderStrip(["a", "b"]);
+
+    tabButton("b").focus();
+    fireEvent.contextMenu(tabButton("b"));
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(tabButton("b"));
+  });
+});
+
+describe("editor tab menu focus return scope", () => {
+  function openMenuOnTabB() {
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    renderStrip(["a", "b", "c"]);
+    const focus = vi.spyOn(tabButton("b"), "focus");
+    fireEvent.contextMenu(tabButton("b"));
+    return { outside, focus, cleanup: () => outside.remove() };
+  }
+
+  it("returns focus to the opening tab on Escape", () => {
+    const { focus, cleanup } = openMenuOnTabB();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(focus).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("returns focus to the opening tab when an item is chosen", () => {
+    const { focus, cleanup } = openMenuOnTabB();
+    fireEvent.click(menuItem("Close Others"));
+    expect(focus).toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("does not move focus when the menu closes on scroll", () => {
+    const { focus, cleanup } = openMenuOnTabB();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(focus).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("does not move focus when the window loses focus", () => {
+    const { focus, cleanup } = openMenuOnTabB();
+    fireEvent.blur(window);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(focus).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("does not move focus on a press outside the menu", () => {
+    const { focus, outside, cleanup } = openMenuOnTabB();
+    fireEvent.mouseDown(outside);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(focus).not.toHaveBeenCalled();
+    cleanup();
+  });
+});
+
+// Issue #108: the Escape path returns focus to the opening tab under StrictMode too (Vite dev runs with it).
+describe("editor tab context menu focus under StrictMode", () => {
+  it("Escape returns focus to the tab that opened the menu after mount effects have been replayed", () => {
+    const group = { id: "group-1", name: "Editor 1", tabIds: ["a", "b"], activeTabId: "a" };
+    render(<StrictMode><CodeWorkspace workspaceId="workspace-1" tabs={["a", "b"].map(tab)} groups={[group]} activeGroupId="group-1"
+      onSelect={vi.fn()} onActivateGroup={vi.fn()} onClose={vi.fn()} onChange={vi.fn()} onSave={vi.fn()}
+      onMoveTab={vi.fn()} onCloseGroup={vi.fn()} onModeState={vi.fn()} /></StrictMode>);
+
+    tabButton("b").focus();
+    fireEvent.contextMenu(tabButton("b"));
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(tabButton("b"));
   });
 });

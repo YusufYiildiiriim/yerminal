@@ -3,14 +3,15 @@ import { screen } from "@testing-library/react";
 
 type Scope = { getByRole: typeof screen.getByRole };
 
-// Opens the workspace "..." menu and picks one of its items.
+// Opens the workspace folder menu (the folder button in the terminals sidebar) and picks one of its items.
 export async function chooseWorkspaceAction(user: UserEvent, scope: Scope, item: string) {
-  await user.click(scope.getByRole("button", { name: "Workspace actions" }));
-  await user.click(scope.getByRole("menuitem", { name: item }));
+  await user.click(scope.getByRole("button", { name: /^Workspace / }));
+  const label = item === "Delete workspace" ? "Close workspace" : item;
+  await user.click(await screen.findByRole("menuitem", { name: label }));
 }
 
-// Opens a terminal group's "..." menu and picks one of its items.
-export async function chooseGroupAction(user: UserEvent, scope: Scope, groupName: string, item: string) {
-  await user.click(scope.getByRole("button", { name: `Group actions for ${groupName}` }));
-  await user.click(scope.getByRole("menuitem", { name: item }));
+// Opens the workspace folder menu and picks a workspace by its name.
+export async function chooseWorkspace(user: UserEvent, name: string) {
+  await user.click(screen.getByRole("button", { name: /^Workspace / }));
+  await user.click(await screen.findByRole("menuitem", { name: new RegExp("^" + name) }));
 }

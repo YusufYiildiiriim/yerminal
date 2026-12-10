@@ -52,7 +52,7 @@ describe("Git Changes repository loading", () => {
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Git" }));
 
-    expect(await screen.findByRole("heading", { name: "Git Changes" })).toBeInTheDocument();
+    // The reference has no "Git Changes" heading (the segment above the list names the panel); the list is the anchor.
     const list = await screen.findByLabelText("Git repositories");
     expect(within(list).getByText("alpha")).toBeInTheDocument();
     expect(within(list).getByText("beta")).toBeInTheDocument();

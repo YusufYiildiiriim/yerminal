@@ -38,9 +38,11 @@ function setup(folders: string[]) {
     const path = args?.path ?? "";
     if (command === "attach_terminal_output") return { events: [] };
     if (command === "git_repository_info") return removed.has(path) ? null : infos.get(path)?.promise;
-    if (command === "git_history") return [];
+    if (command === "git_history") return args?.path === rootB ? [{ id: "b".repeat(40), shortId: "bbbbbbb", message: "Beta change", author: "A", timestamp: 1_700_000_000, parents: [], branches: [] }] : [];
     if (command === "git_branches") return [{ name: "main", isRemote: false, isHead: true, ahead: null, behind: null }, { name: "develop", isRemote: false, isHead: false, ahead: null, behind: null }];
     if (command === "git_status") return [];
+    if (command === "git_checkout_commit") return undefined;
+    if (command === "git_commit_files") return [];
     if (command === "git_checkout_branch") return { root: path, branch: args?.name, state: "clean" };
     if (command === "git_remote_state") return { branch: "main", upstream: "origin/main", ahead: 0, behind: 0, hasRemote: true };
     if (command === "list_workspace_directory") return [];
@@ -51,6 +53,13 @@ function setup(folders: string[]) {
 
 afterEach(() => cleanup());
 
+/** Opens the themed repository dropdown and picks the option for `root`. */
+async function pickRepo(user: ReturnType<typeof userEvent.setup>, picker: HTMLElement, root: string) {
+  await user.click(picker);
+  const list = await screen.findByRole("listbox", { name: "Select repository" });
+  await user.click(within(list).getByTitle(root));
+}
+
 describe("Git Graph keeps the repository it first showed", () => {
   it("stays on the first shown repository when an earlier folder resolves later", async () => {
     const { infos } = setup([rootA, rootB]);
@@ -59,12 +68,12 @@ describe("Git Graph keeps the repository it first showed", () => {
     await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
 
     infos.get(rootB)!.resolve({ root: rootB, branch: "main", state: "clean" });
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("git_branches", { path: rootB }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("git_history", expect.objectContaining({ path: rootB })));
 
     infos.get(rootA)!.resolve({ root: rootA, branch: "main", state: "clean" });
-    const picker = await screen.findByRole("combobox", { name: "Select repository" });
-    await waitFor(() => expect(picker).toHaveValue(rootB));
-    expect(tauri.invoke).not.toHaveBeenCalledWith("git_branches", { path: rootA });
+    const picker = await screen.findByRole("button", { name: "Select repository" });
+    await waitFor(() => expect(picker).toHaveAttribute("title", rootB));
+    expect(tauri.invoke).not.toHaveBeenCalledWith("git_history", expect.objectContaining({ path: rootA }));
   });
 
   it("does not let a repository that resolves later override the user's choice", async () => {
@@ -75,15 +84,15 @@ describe("Git Graph keeps the repository it first showed", () => {
 
     infos.get(rootC)!.resolve({ root: rootC, branch: "main", state: "clean" });
     infos.get(rootB)!.resolve({ root: rootB, branch: "main", state: "clean" });
-    const picker = await screen.findByRole("combobox", { name: "Select repository" });
-    await user.selectOptions(picker, rootB);
-    await waitFor(() => expect(picker).toHaveValue(rootB));
+    const picker = await screen.findByRole("button", { name: "Select repository" });
+    await pickRepo(user, picker, rootB);
+    await waitFor(() => expect(picker).toHaveAttribute("title", rootB));
 
     infos.get(rootA)!.resolve({ root: rootA, branch: "main", state: "clean" });
     await act(async () => {});
     await act(async () => {});
-    expect(picker).toHaveValue(rootB);
-    expect(tauri.invoke).not.toHaveBeenCalledWith("git_branches", { path: rootA });
+    expect(picker).toHaveAttribute("title", rootB);
+    expect(tauri.invoke).not.toHaveBeenCalledWith("git_history", expect.objectContaining({ path: rootA }));
   });
 
   it("moves to the first remaining repository when the selected one is removed", async () => {
@@ -95,18 +104,18 @@ describe("Git Graph keeps the repository it first showed", () => {
     infos.get(rootA)!.resolve({ root: rootA, branch: "main", state: "clean" });
     infos.get(rootB)!.resolve({ root: rootB, branch: "main", state: "clean" });
     infos.get(rootC)!.resolve({ root: rootC, branch: "main", state: "clean" });
-    const picker = await screen.findByRole("combobox", { name: "Select repository" });
-    await user.selectOptions(picker, rootB);
-    await waitFor(() => expect(picker).toHaveValue(rootB));
+    const picker = await screen.findByRole("button", { name: "Select repository" });
+    await pickRepo(user, picker, rootB);
+    await waitFor(() => expect(picker).toHaveAttribute("title", rootB));
 
-    // Git Graph's branch switch refreshes every repository; the selected one no longer resolves.
+    // A commit checkout in Git Graph refreshes every repository; the selected one no longer resolves.
     removed.add(rootB);
     const panel = document.querySelector(".tools-panel") as HTMLElement;
-    await user.click(await within(panel).findByRole("button", { name: /^Switch branch/ }));
-    await user.click(await screen.findByRole("button", { name: "Checkout develop" }));
+    await user.click(await within(panel).findByRole("button", { name: /Beta change/ }));
+    await user.click(await within(panel).findByRole("button", { name: "Checkout" }));
 
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("git_checkout_branch", { path: rootB, name: "develop" }));
-    await waitFor(() => expect(picker).toHaveValue(rootA));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("git_checkout_commit", expect.objectContaining({ path: rootB })));
+    await waitFor(() => expect(picker).toHaveAttribute("title", rootA));
   });
 });
 

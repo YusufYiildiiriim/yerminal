@@ -27,97 +27,117 @@ vi.mock("../../src/features/terminal/TerminalPane", async () => {
 });
 
 import App from "../../src/App";
+import { activeGroup, activeGroupSelector } from "../support/terminalGroupMenu";
 import { invoke } from "@tauri-apps/api/core";
-import { chooseGroupAction, chooseWorkspaceAction } from "../shellMenus";
+
+type User = ReturnType<typeof userEvent.setup>;
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-describe("terminal groups", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
-    localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
-      workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "", folderPaths: [] }],
-      activeId: "workspace-1",
-    }));
-    vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
-  });
+const selectorName = () => activeGroupSelector().querySelector(".ts-selector-name")?.textContent;
+const cards = () => screen.queryAllByRole("button", { name: /^Select terminal / });
+const activePaneTitle = () => document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title");
 
-  it("isolates group tabs and preserves live PTYs while switching, moving, and closing groups", async () => {
+async function chooseGroup(user: User, name: string) {
+  await user.click(screen.getByRole("button", { name: `Switch to group ${name}` }));
+}
+
+async function groupAction(user: User, item: string) {
+  await user.click(within(activeGroup()).getByRole("button", { name: / group actions$/ }));
+  await user.click(screen.getByRole("menuitem", { name: item }));
+}
+
+async function addTerminal(user: User, count: number) {
+  await groupAction(user, "Add terminal");
+  await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(count));
+}
+
+function seedWorkspace(extra: Record<string, unknown> = {}) {
+  localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
+    workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "C:/repo", folderPaths: ["C:/repo"], ...extra }],
+    activeId: "workspace-1",
+  }));
+}
+
+function beforeEachSetup() {
+  localStorage.clear();
+  localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
+  seedWorkspace();
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
+}
+
+describe("terminal groups", () => {
+  beforeEach(beforeEachSetup);
+
+  it("lists every group with all its terminals and keeps live PTYs while switching, moving, and closing groups", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
     await screen.findByTestId("mock-terminal");
-    expect(screen.queryByRole("tablist", { name: "Terminal groups" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    const explorerGroups = screen.getByRole("region", { name: "Terminal groups" });
-    expect(within(explorerGroups).getByRole("button", { name: "Group actions for Terminal 2" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
+    await addTerminal(user, 2);
+    await groupAction(user, "New group");
+    expect(selectorName()).toBe("Terminal 2");
+    await addTerminal(user, 3);
+    expect(cards()).toHaveLength(3); // every group lists all its terminals
 
-    expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(1);
-    await user.click(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" }));
-    expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(2);
-    await user.click(screen.getByRole("button", { name: "More actions for Terminal 2" }));
-    const paneMenu = screen.getByRole("menu", { name: "Terminal 2 actions" });
-    await user.click(within(paneMenu).getByRole("menuitem", { name: "Move to group" }));
-    const moveTarget = within(paneMenu).getAllByRole("menuitem").find((item) => item.hasAttribute("data-group-to"));
-    expect(moveTarget).toBeDefined();
-    await user.click(moveTarget!);
+    await chooseGroup(user, "Terminal 1");
+    expect(cards()).toHaveLength(3);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Select terminal Terminal 2" }));
+    const menu = await screen.findByRole("menu", { name: "Terminal 2 actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: /^Move to / }));
+    await waitFor(() => expect(cards()).toHaveLength(3));
 
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^More actions for/ })).toHaveLength(2));
-    await chooseGroupAction(user, within(explorerGroups), "Terminal 1", "Close group");
-    expect(screen.getAllByRole("button", { name: /^More actions for/ }).length).toBeGreaterThanOrEqual(1);
+    await groupAction(user, "Close group");
+    expect(cards().length).toBeGreaterThanOrEqual(1);
     expect(invoke.mock.calls.filter(([command]) => command === "close_terminal")).toHaveLength(0);
     expect(invoke.mock.calls.filter(([command]) => command === "create_terminal")).toHaveLength(3);
   });
 
   it("keeps each registered workspace's groups independent when switching workspaces", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, "prompt").mockReturnValue("Workspace 2");
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    expect(within(screen.getByRole("region", { name: "Terminal groups" })).getAllByRole("button", { name: /Select terminal group/ })).toHaveLength(2);
-    const initialGroups = within(screen.getByRole("region", { name: "Terminal groups" }));
-    await chooseGroupAction(user, initialGroups, "Terminal 2", "Rename group");
+    await groupAction(user, "New group");
+    await groupAction(user, "Rename group");
     const renameInput = screen.getByRole("textbox", { name: "New name for terminal group Terminal 2" });
     await user.clear(renameInput);
-    await user.type(renameInput, "Build tools");
-    await user.click(screen.getByRole("button", { name: "Save name for terminal group Terminal 2" }));
-    expect(initialGroups.getByRole("button", { name: "Select terminal group Build tools" })).toBeInTheDocument();
+    await user.type(renameInput, "Build tools{Enter}");
+    expect(selectorName()).toBe("Build tools");
+    expect(screen.getByText("2 groups · 1 terminals")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "New workspace" }));
-    const explorerGroups = await screen.findByRole("region", { name: "Terminal groups" });
-    expect(within(explorerGroups).getAllByRole("button", { name: /Select terminal group/ })).toHaveLength(1);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Active terminal workspace" }), "workspace-1");
-    expect(within(screen.getByRole("region", { name: "Terminal groups" })).getAllByRole("button", { name: /Select terminal group/ })).toHaveLength(2);
-    expect(within(screen.getByRole("region", { name: "Terminal groups" })).getByRole("button", { name: "Select terminal group Build tools" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByTitle("Workspace and folders"));
+    await user.click(await screen.findByRole("menuitem", { name: "New workspace…" }));
+    const nameDialog = await screen.findByRole("dialog", { name: "New workspace" });
+    await user.clear(within(nameDialog).getByRole("textbox", { name: "Name" }));
+    await user.type(within(nameDialog).getByRole("textbox", { name: "Name" }), "Workspace 2");
+    await user.click(within(nameDialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.getByText(/^1 groups? · /)).toBeInTheDocument());
+
+    await user.click(screen.getByTitle("Workspace and folders"));
+    await user.click(await screen.findByRole("menuitem", { name: /^Workspace 1/ }));
+    await waitFor(() => expect(screen.getByText("2 groups · 1 terminals")).toBeInTheDocument());
+    expect(selectorName()).toBe("Build tools");
   });
 
-  it("renames a group from Explorer with Enter without changing its terminal sessions", async () => {
+  it("renames a group from the selector with Enter without changing its terminal sessions", async () => {
     const user = userEvent.setup();
     const app = render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
     const before = [...document.querySelectorAll<HTMLElement>("[data-testid='mock-terminal']")].map((node) => node.dataset.sessionId);
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
 
-    await chooseGroupAction(user, groups, "Terminal 1", "Rename group");
+    await groupAction(user, "Rename group");
     const input = screen.getByRole("textbox", { name: "New name for terminal group Terminal 1" });
     expect(input).toHaveFocus();
     await user.clear(input);
     await user.type(input, "  Build tools  ");
     await user.keyboard("{Enter}");
 
-    expect(groups.getByRole("button", { name: "Select terminal group Build tools" })).toBeInTheDocument();
-    expect(groups.getByRole("button", { name: "Select terminal group Build tools" })).toHaveFocus();
+    expect(selectorName()).toBe("Build tools");
     expect([...document.querySelectorAll<HTMLElement>("[data-testid='mock-terminal']")].map((node) => node.dataset.sessionId)).toEqual(before);
     expect(invoke.mock.calls.filter(([command]) => command === "close_terminal")).toHaveLength(0);
     await waitFor(() => {
@@ -129,7 +149,7 @@ describe("terminal groups", () => {
     expect(localStorage.getItem("yerminal.terminal-workspaces")).not.toContain(oldSessionId);
     app.unmount();
     render(<App />);
-    expect(await screen.findByRole("button", { name: "Select terminal group Build tools" })).toBeInTheDocument();
+    await waitFor(() => expect(selectorName()).toBe("Build tools"));
     await waitFor(() => expect(invoke.mock.calls.filter(([command]) => command === "create_terminal")).toHaveLength(2));
     const restoredSessionId = document.querySelector<HTMLElement>("[data-testid='mock-terminal']")?.dataset.sessionId;
     expect(restoredSessionId).not.toBe(oldSessionId);
@@ -139,59 +159,38 @@ describe("terminal groups", () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
 
-    await chooseGroupAction(user, groups, "Terminal 1", "Rename group");
+    await groupAction(user, "Rename group");
     const input = screen.getByRole("textbox", { name: "New name for terminal group Terminal 1" });
     await user.clear(input);
     await user.type(input, "Changed");
     await user.keyboard("{Escape}");
-    expect(groups.getByRole("button", { name: "Select terminal group Terminal 1" })).toBeInTheDocument();
-    expect(groups.getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveFocus();
+    expect(selectorName()).toBe("Terminal 1");
 
-    await chooseGroupAction(user, groups, "Terminal 1", "Rename group");
-    const cancelInput = screen.getByRole("textbox", { name: "New name for terminal group Terminal 1" });
-    await user.clear(cancelInput);
-    await user.type(cancelInput, "Canceled");
-    await user.click(screen.getByRole("button", { name: "Cancel renaming terminal group Terminal 1" }));
-    expect(groups.getByRole("button", { name: "Select terminal group Terminal 1" })).toBeInTheDocument();
-    expect(groups.getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveFocus();
-
-    await chooseGroupAction(user, groups, "Terminal 1", "Rename group");
+    await groupAction(user, "Rename group");
     const emptyInput = screen.getByRole("textbox", { name: "New name for terminal group Terminal 1" });
     await user.clear(emptyInput);
-    await user.click(screen.getByRole("button", { name: "Save name for terminal group Terminal 1" }));
-    expect(groups.getByRole("button", { name: "Select terminal group Terminal 1" })).toBeInTheDocument();
-    expect(groups.getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(selectorName()).toBe("Terminal 1");
   });
 
   it("restores persisted group names and active group without reviving old PTY IDs or layouts", async () => {
-    localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
-    localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
-      workspaces: [{
-        id: "workspace-1",
-        name: "Workspace 1",
-        rootPath: "",
-        folderPaths: [],
-        groups: [
-          { id: "group-build", name: "Build", terminalIds: ["stale-pty"], activeTerminalId: "stale-pty", layout: { type: "terminal", sessionId: "stale-pty" } },
-          { id: "group-ops", name: "Operations", terminalIds: ["stale-pty-2"], activeTerminalId: "stale-pty-2", layout: { type: "terminal", sessionId: "stale-pty-2" } },
-        ],
-        activeGroupId: "group-ops",
-      }],
-      activeId: "workspace-1",
-    }));
+    seedWorkspace({
+      groups: [
+        { id: "group-build", name: "Build", terminalIds: ["stale-pty"], activeTerminalId: "stale-pty", layout: { type: "terminal", sessionId: "stale-pty" } },
+        { id: "group-ops", name: "Operations", terminalIds: ["stale-pty-2"], activeTerminalId: "stale-pty-2", layout: { type: "terminal", sessionId: "stale-pty-2" } },
+      ],
+      activeGroupId: "group-ops",
+    });
     const user = userEvent.setup();
     render(<App />);
 
-    const groups = within(await screen.findByRole("region", { name: "Terminal groups" }));
-    expect(groups.getByRole("button", { name: "Select terminal group Build" })).toHaveAttribute("aria-pressed", "false");
-    expect(groups.getByRole("button", { name: "Select terminal group Operations" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(selectorName()).toBe("Operations"));
     expect(document.querySelector('[data-session-id="stale-pty"]')).toBeNull();
     expect(document.querySelector('[data-session-id="stale-pty-2"]')).toBeNull();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.objectContaining({ shell: "powershell" })));
 
-    await user.click(groups.getByRole("button", { name: "Select terminal group Build" }));
+    await chooseGroup(user, "Build");
     await waitFor(() => {
       const saved = JSON.parse(localStorage.getItem("yerminal.terminal-workspaces")!);
       expect(saved.workspaces[0].activeGroupId).toBe("group-build");
@@ -204,126 +203,71 @@ describe("terminal groups", () => {
   });
 
   it("falls back to the first persisted group when the active group ID is stale", async () => {
-    localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
-    localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
-      workspaces: [{
-        id: "workspace-1",
-        name: "Workspace 1",
-        rootPath: "",
-        folderPaths: [],
-        groups: [{ id: "group-first", name: "First" }, { id: "group-second", name: "Second" }],
-        activeGroupId: "deleted-group",
-      }],
-      activeId: "workspace-1",
-    }));
+    seedWorkspace({
+      rootPath: "",
+      folderPaths: [],
+      groups: [{ id: "group-first", name: "First" }, { id: "group-second", name: "Second" }],
+      activeGroupId: "deleted-group",
+    });
     render(<App />);
 
-    const groups = within(await screen.findByRole("region", { name: "Terminal groups" }));
-    expect(groups.getByRole("button", { name: "Select terminal group First" })).toHaveAttribute("aria-pressed", "true");
-    expect(groups.getByRole("button", { name: "Select terminal group Second" })).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() => expect(selectorName()).toBe("First"));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("yerminal.terminal-workspaces")!).workspaces[0].activeGroupId).toBe("group-first"));
   });
 
-  it("shows workspace groups and their terminals in the Explorer and selects them", async () => {
+  it("lists the selected group's terminals as cards and selects them", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
     await screen.findByTestId("mock-terminal");
 
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
+    await addTerminal(user, 2);
+    await groupAction(user, "New group");
+    await addTerminal(user, 3);
+    expect(screen.getByText("2 groups · 3 terminals")).toBeInTheDocument();
 
-    const explorerGroups = screen.getByRole("region", { name: "Terminal groups" });
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" })).toBeInTheDocument();
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 2" })).toBeInTheDocument();
-    await user.click(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" }));
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveAttribute("aria-pressed", "true");
-    await user.click(within(explorerGroups).getByRole("button", { name: "Select terminal Terminal 2" }));
-    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 2");
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal Terminal 2" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal Terminal 2" })).toHaveClass("selected");
-
-    const collapse = within(explorerGroups).getByRole("button", { name: "Collapse terminal groups" });
-    await user.click(collapse);
-    expect(collapse).toHaveAttribute("aria-expanded", "false");
-    expect(within(explorerGroups).queryByRole("button", { name: "Select terminal Terminal 2" })).not.toBeInTheDocument();
+    await chooseGroup(user, "Terminal 1");
+    expect(selectorName()).toBe("Terminal 1");
+    await user.click(screen.getByRole("button", { name: "Select terminal Terminal 2" }));
+    expect(activePaneTitle()).toHaveTextContent("Terminal 2");
+    expect(screen.getByRole("button", { name: "Select terminal Terminal 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Select terminal Terminal 2" })).toHaveClass("selected");
   });
-  it("opens the terminal view when a group or terminal is selected from Explorer", async () => {
+
+  it("opens the terminal view when a group or terminal is selected from the sidebar", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
     await screen.findByTestId("mock-terminal");
 
-    expect(screen.queryByRole("tablist", { name: "Terminal groups" })).not.toBeInTheDocument();
+    await addTerminal(user, 2);
+    await groupAction(user, "New group");
+    await addTerminal(user, 3);
 
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
-
-    const rail = screen.getByRole("navigation", { name: "Workspace tools" });
     await user.click(screen.getByRole("tab", { name: "Editor" }));
-    expect(screen.queryByRole("region", { name: "Terminal groups" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: / group actions$/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Terminal" }));
-    await user.click(within(screen.getByRole("region", { name: "Terminal groups" })).getByRole("button", { name: "Select terminal group Terminal 1" }));
-    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "Terminals" }));
+    await chooseGroup(user, "Terminal 1");
+    expect(screen.getByRole("tab", { name: "Terminals" })).toHaveAttribute("aria-selected", "true");
     expect(document.querySelector(".titlebar-breadcrumb")).toHaveTextContent("Terminal · Terminal 1");
 
     await user.click(screen.getByRole("tab", { name: "Editor" }));
-    await user.click(screen.getByRole("tab", { name: "Terminal" }));
-    await user.click(within(screen.getByRole("region", { name: "Terminal groups" })).getByRole("button", { name: "Select terminal Terminal 2" }));
-    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
-    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 2");
-  });
-
-  it("focuses the clicked terminal when it belongs to another group, not that group's all-terminals view (refs #94)", async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
-    await screen.findByTestId("mock-terminal");
-
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
-
-    const explorerGroups = screen.getByRole("region", { name: "Terminal groups" });
-    await user.click(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" }));
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 1" })).toHaveAttribute("aria-pressed", "true");
-
-    const secondGroup = explorerGroups.querySelectorAll<HTMLElement>(".workspace-terminal-group")[1];
-    await user.click(within(secondGroup).getByRole("button", { name: "Select terminal Terminal 1" }));
-    expect(within(explorerGroups).getByRole("button", { name: "Select terminal group Terminal 2" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(secondGroup).getByRole("button", { name: "Select terminal Terminal 1" })).toHaveAttribute("aria-pressed", "true");
-    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("Terminal 1");
-    expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Terminals" }));
+    await user.click(screen.getByRole("button", { name: "Select terminal Terminal 2" }));
+    expect(screen.getByRole("tab", { name: "Terminals" })).toHaveAttribute("aria-selected", "true");
+    expect(activePaneTitle()).toHaveTextContent("Terminal 2");
   });
 });
 
 describe("terminal right-click menus", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
-    localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
-      workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "", folderPaths: [] }],
-      activeId: "workspace-1",
-    }));
-    vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
-  });
+  beforeEach(beforeEachSetup);
 
-  async function twoGroups(user: ReturnType<typeof userEvent.setup>) {
+  async function twoGroups(user: User) {
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
+    await groupAction(user, "New group");
+    await addTerminal(user, 2);
   }
 
   it("suppresses the webview's native context menu everywhere", async () => {
@@ -349,11 +293,10 @@ describe("terminal right-click menus", () => {
     await waitFor(() => expect(screen.queryByRole("menu", { name: /actions$/ })).not.toBeInTheDocument());
   });
 
-  it("offers Rename, Move and Close when right-clicking a terminal in the left sidebar", async () => {
+  it("offers Rename, Move and Close when right-clicking a terminal card in the left sidebar", async () => {
     const user = userEvent.setup();
     await twoGroups(user);
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
-    const entry = groups.getAllByRole("button", { name: /^Select terminal (?!group)/ })[0];
+    const entry = cards()[0];
     expect(fireEvent.contextMenu(entry)).toBe(false);
     const menu = await screen.findByRole("menu", { name: /actions$/ });
     const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
@@ -366,16 +309,7 @@ describe("terminal right-click menus", () => {
 });
 
 describe("remembered terminal view per group", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
-    localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
-      workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "", folderPaths: [] }],
-      activeId: "workspace-1",
-    }));
-    vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async (command: string) => command === "attach_terminal_output" ? { events: [] } : undefined);
-  });
+  beforeEach(beforeEachSetup);
 
   const visiblePanes = () => [...document.querySelectorAll<HTMLElement>(".terminal-pane-frame")].filter((pane) => pane.style.display !== "none");
 
@@ -383,48 +317,58 @@ describe("remembered terminal view per group", () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
+    await addTerminal(user, 2);
     await waitFor(() => expect(visiblePanes()).toHaveLength(2));
 
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(3));
+    await groupAction(user, "New group");
+    await addTerminal(user, 3);
     await waitFor(() => expect(visiblePanes()).toHaveLength(1));
 
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
-    await user.click(groups.getByRole("button", { name: "Select terminal bash" }));
+    await chooseGroup(user, "Terminal 1");
+    await user.click(screen.getByRole("button", { name: "Select terminal bash" }));
     await waitFor(() => expect(visiblePanes()).toHaveLength(1));
-    expect(document.querySelector(".terminal-pane-frame[data-active=\"true\"] .terminal-pane-title")).toHaveTextContent("bash");
+    expect(activePaneTitle()).toHaveTextContent("bash");
     expect(screen.getByRole("button", { name: "Show all terminals" })).toBeInTheDocument();
+  });
+
+  it("marks the focused terminal and Escape leaves focus mode", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
+    await addTerminal(user, 2);
+    await waitFor(() => expect(visiblePanes()).toHaveLength(2));
+    await user.click(screen.getByRole("button", { name: "Select terminal bash" }));
+    await waitFor(() => expect(visiblePanes()).toHaveLength(1));
+    expect(screen.getByText("Focused")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(visiblePanes()).toHaveLength(2));
+    expect(screen.queryByText("Focused")).not.toBeInTheDocument();
   });
 
   it("remembers a group's focused terminal and restores it when coming back", async () => {
     const user = userEvent.setup();
     render(<App />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("create_terminal", expect.anything()));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+    await addTerminal(user, 2);
     await waitFor(() => expect(visiblePanes()).toHaveLength(2));
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
-    await user.click(groups.getByRole("button", { name: "Select terminal bash" }));
-    await user.click(groups.getByRole("button", { name: "Select terminal Terminal 2" }));
+    await user.click(screen.getByRole("button", { name: "Select terminal bash" }));
+    await user.click(screen.getByRole("button", { name: "Select terminal Terminal 2" }));
     await user.click(screen.getByRole("button", { name: "Show all terminals" }));
     await waitFor(() => expect(visiblePanes()).toHaveLength(2));
 
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+    await groupAction(user, "New group");
+    await addTerminal(user, 3);
     await waitFor(() => expect(visiblePanes()).toHaveLength(1));
-    await user.click(groups.getByRole("button", { name: "Select terminal group Terminal 1" }));
+    await chooseGroup(user, "Terminal 1");
     await waitFor(() => expect(visiblePanes()).toHaveLength(2));
   });
+
   it("moves the sidebar active-terminal marker when switching terminals inside the same group", async () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByTestId("mock-terminal");
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
-    const [first, second] = groups.getAllByRole("button", { name: /^Select terminal (?!group)/ });
+    await addTerminal(user, 2);
+    const [first, second] = cards();
     expect(second).toHaveAttribute("aria-pressed", "true");
     await user.click(first);
     expect(first).toHaveAttribute("aria-pressed", "true");
@@ -434,29 +378,27 @@ describe("remembered terminal view per group", () => {
     expect(second).toHaveAttribute("aria-pressed", "true");
     expect(first).toHaveAttribute("aria-pressed", "false");
   });
-  it("deletes a group with its terminals only after confirmation, from a button at the right of the group row", async () => {
+
+  it("deletes a group with its terminals only after confirmation, from the group selector menu", async () => {
     const user = userEvent.setup();
-    // Inside Tauri the dialog plugin makes window.confirm async (it resolves to a Promise), so mimic that.
-    const confirmSpy = vi.spyOn(window, "confirm").mockImplementation((async () => false) as unknown as typeof window.confirm);
     render(<App />);
     await screen.findByTestId("mock-terminal");
-    expect(screen.queryByRole("button", { name: /Delete terminal group/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "New terminal group" }));
-    await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
-    await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
-    const groups = within(screen.getByRole("region", { name: "Terminal groups" }));
+    await user.click(within(activeGroup()).getByRole("button", { name: / group actions$/ }));
+    expect(screen.queryByRole("menuitem", { name: /^Close group/ })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await groupAction(user, "New group");
+    await addTerminal(user, 2);
 
-    await user.click(groups.getByRole("button", { name: "Delete terminal group Terminal 2" }));
-    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('Delete terminal group "Terminal 2"'));
-    // A rejected confirmation resolves through promises only; one macrotask flushes that chain before the negative checks.
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-    expect(groups.getAllByRole("button", { name: /^Select terminal group/ })).toHaveLength(2);
+    await groupAction(user, "Close group and terminals");
+    const warning = await screen.findByRole("alertdialog", { name: 'Delete group "Terminal 2"?' });
+    await user.click(within(warning).getByRole("button", { name: "Keep" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(screen.getByText("2 groups · 2 terminals")).toBeInTheDocument();
     expect(invoke).not.toHaveBeenCalledWith("close_terminal", expect.anything());
 
-    confirmSpy.mockImplementation((async () => true) as unknown as typeof window.confirm);
-    await user.click(groups.getByRole("button", { name: "Delete terminal group Terminal 2" }));
-    await waitFor(() => expect(groups.getAllByRole("button", { name: /^Select terminal group/ })).toHaveLength(1));
+    await groupAction(user, "Close group and terminals");
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete group" }));
+    await waitFor(() => expect(screen.getByText(/^1 groups? · /)).toBeInTheDocument());
     expect(invoke).toHaveBeenCalledWith("close_terminal", expect.anything());
-    expect(screen.queryByRole("button", { name: /Delete terminal group/ })).not.toBeInTheDocument();
   });
 });

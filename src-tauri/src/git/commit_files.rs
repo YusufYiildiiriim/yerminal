@@ -1,4 +1,4 @@
-use git2::{Delta, DiffOptions, Oid, Repository};
+use git2::{Delta, DiffOptions, Oid, Patch, Repository};
 use std::path::Path;
 use super::diff::print_patch;
 use super::paths::is_repo_relative_path;
@@ -9,27 +9,36 @@ pub fn commit_files(path: &str, commit_id: &str) -> Result<Vec<CommitFileChange>
     let repo = open_repository(path)?;
     let commit = find_commit(&repo, commit_id)?;
     let diff = commit_diff(&repo, &commit, None)?;
-    let mut files = diff
-        .deltas()
-        .filter_map(|delta| {
-            let path = delta
-                .new_file()
-                .path()
-                .or_else(|| delta.old_file().path())?;
-            let kind = match delta.status() {
-                Delta::Added => "added",
-                Delta::Deleted => "deleted",
-                Delta::Renamed => "renamed",
-                Delta::Copied => "copied",
-                Delta::Typechange => "typechanged",
-                _ => "modified",
-            };
-            Some(CommitFileChange {
-                path: path.to_string_lossy().into_owned(),
-                kind: kind.to_owned(),
-            })
-        })
-        .collect::<Vec<_>>();
+    let mut files = Vec::new();
+    for (index, delta) in diff.deltas().enumerate() {
+        let Some(path) = delta.new_file().path().or_else(|| delta.old_file().path()) else {
+            continue;
+        };
+        let kind = match delta.status() {
+            Delta::Added => "added",
+            Delta::Deleted => "deleted",
+            Delta::Renamed => "renamed",
+            Delta::Copied => "copied",
+            Delta::Typechange => "typechanged",
+            _ => "modified",
+        };
+        // Binary files and unreadable patches report no line counts.
+        let (additions, deletions) = match Patch::from_diff(&diff, index) {
+            Ok(Some(patch)) => {
+                let (_, additions, deletions) = patch
+                    .line_stats()
+                    .map_err(|error| format!("Could not count changed lines: {error}"))?;
+                (additions, deletions)
+            }
+            _ => (0, 0),
+        };
+        files.push(CommitFileChange {
+            path: path.to_string_lossy().into_owned(),
+            kind: kind.to_owned(),
+            additions,
+            deletions,
+        });
+    }
     files.sort_by(|left, right| left.path.cmp(&right.path));
     Ok(files)
 }

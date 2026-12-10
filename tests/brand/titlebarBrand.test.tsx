@@ -35,7 +35,7 @@ describe("app top bar", () => {
     render(<App />);
     const titlebar = document.querySelector(".titlebar") as HTMLElement;
     const brand = titlebar.querySelector(".brand") as HTMLElement;
-    expect(brand.querySelector("svg")).not.toBeNull();
+    expect(brand.querySelector("svg.brand-logo")).not.toBeNull();
     expect(within(brand).getByText("yerminal")).toHaveClass("brand-name");
     expect(titlebar.querySelector(".titlebar-breadcrumb")).not.toBeNull();
     expect(within(titlebar).getByRole("button", { name: "Close window" })).toBeInTheDocument();

@@ -1,0 +1,107 @@
+/* Hosted app in the center stage (issue #106). Same tokens and 36 px header as the right dock. */
+
+/* The stage carries its placement (panel, split, full, free) so the terminal area can shrink or hide. */
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage] { position: relative; }
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="right"],
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="left"] { flex-direction: row; gap: 0; }
+
+/* Terminal area: keeps its terminals mounted; the full stage hides it with the hidden attribute. */
+.app-shell[data-theme] .app-stage-terminals { flex: 1 1 0%; display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: inherit; }
+/* A side split keeps each side at least 240 px, but never more than half the room (the stage less the 6 px divider), so the two sides always fit a narrow stage. */
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="right"] .app-stage-terminals,
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="left"] .app-stage-terminals { min-width: min(240px, calc((100% - 6px) / 2)); }
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="top"] .app-stage-terminals,
+.app-shell[data-theme] .terminal-workspace-view[data-app-stage="split"][data-app-edge="bottom"] .app-stage-terminals { min-height: min(240px, calc((100% - 6px) / 2)); }
+.app-shell[data-theme] .app-stage-terminals[hidden] { display: none; }
+
+/* The app slot: a bordered box with its own header; the native window is laid over the content box. */
+.app-shell[data-theme] .app-stage-slot {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); color: var(--theme-text);
+}
+/* The split slot takes its ratio as a basis but is capped so the terminal area keeps its own minimum; the caps add up to the room. */
+.app-shell[data-theme] .app-stage-slot[data-placement="split"] { flex: 0 1 auto; }
+.app-shell[data-theme] .app-stage-slot[data-placement="split"][data-edge="right"],
+.app-shell[data-theme] .app-stage-slot[data-placement="split"][data-edge="left"] {
+  min-width: min(240px, calc((100% - 6px) / 2)); max-width: calc(100% - 6px - min(240px, calc((100% - 6px) / 2)));
+}
+.app-shell[data-theme] .app-stage-slot[data-placement="split"][data-edge="top"],
+.app-shell[data-theme] .app-stage-slot[data-placement="split"][data-edge="bottom"] {
+  min-height: min(240px, calc((100% - 6px) / 2)); max-height: calc(100% - 6px - min(240px, calc((100% - 6px) / 2)));
+}
+.app-shell[data-theme] .app-stage-slot[data-placement="full"] { flex: 1 1 0%; min-width: 0; min-height: 0; }
+.app-shell[data-theme] .app-stage-slot[data-placement="free"] { position: absolute; z-index: 4; min-width: min(240px, 100%); min-height: min(160px, 100%); border-radius: 12px; }
+
+.app-shell[data-theme] .app-stage-header {
+  display: flex; flex: 0 0 36px; align-items: center; gap: 4px; height: 36px; padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--theme-border); background: var(--theme-chrome); user-select: none;
+}
+.app-shell[data-theme] .app-stage-slot[data-placement="free"] .app-stage-header { cursor: move; }
+.app-shell[data-theme] .app-stage-title { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--theme-text); font-family: var(--font-code); font-size: var(--fs-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .app-stage-back {
+  flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--theme-border); border-radius: 6px;
+  background: var(--theme-raised); color: var(--theme-text); font-size: var(--fs-sm); cursor: pointer;
+}
+.app-shell[data-theme] .app-stage-back:hover { background: var(--hover); }
+.app-shell[data-theme] .app-stage-back:focus-visible,
+.app-shell[data-theme] .app-stage-divider:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+
+.app-shell[data-theme] .app-stage-content { position: relative; flex: 1 1 auto; min-height: 0; background: var(--theme-terminal); }
+
+/* The placement menu sits in the header like the dock's add button. */
+.app-shell[data-theme] .app-placement { position: relative; display: flex; flex: none; align-items: center; }
+/* A popover under the button: out of the flow, so the header keeps its size. The hosted window hides while it reaches the content (role=menu). */
+.app-shell[data-theme] .app-placement-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; left: auto; z-index: 60;
+  display: flex; flex-direction: column; box-sizing: border-box;
+  border: 1px solid var(--theme-border); border-radius: 10px; background: var(--theme-surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--theme-background) 60%, transparent);
+}
+
+/* Divider between the terminal area and the app: a 6 px bar, the accent while it is hovered or focused. */
+.app-shell[data-theme] .app-stage-divider { flex: 0 0 6px; background: transparent; transition: background .15s; }
+.app-shell[data-theme] .app-stage-divider[data-edge="left"],
+.app-shell[data-theme] .app-stage-divider[data-edge="right"] { width: 6px; cursor: col-resize; }
+.app-shell[data-theme] .app-stage-divider[data-edge="top"],
+.app-shell[data-theme] .app-stage-divider[data-edge="bottom"] { height: 6px; cursor: row-resize; }
+.app-shell[data-theme] .app-stage-divider:hover { background: color-mix(in srgb, var(--theme-accent) 50%, transparent); }
+
+/* Free card handles: four edges and four corners; the south-east corner carries the grip. */
+.app-shell[data-theme] .app-stage-resize { position: absolute; z-index: 1; }
+.app-shell[data-theme] .app-stage-resize-n,
+.app-shell[data-theme] .app-stage-resize-s { left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+.app-shell[data-theme] .app-stage-resize-n { top: 0; }
+.app-shell[data-theme] .app-stage-resize-s { bottom: 0; }
+.app-shell[data-theme] .app-stage-resize-e,
+.app-shell[data-theme] .app-stage-resize-w { top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
+.app-shell[data-theme] .app-stage-resize-e { right: 0; }
+.app-shell[data-theme] .app-stage-resize-w { left: 0; }
+.app-shell[data-theme] .app-stage-resize-ne,
+.app-shell[data-theme] .app-stage-resize-nw,
+.app-shell[data-theme] .app-stage-resize-se,
+.app-shell[data-theme] .app-stage-resize-sw { width: 8px; height: 8px; }
+.app-shell[data-theme] .app-stage-resize-ne { top: 0; right: 0; cursor: nesw-resize; }
+.app-shell[data-theme] .app-stage-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
+.app-shell[data-theme] .app-stage-resize-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.app-shell[data-theme] .app-stage-resize-sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.app-shell[data-theme] .app-stage-resize-se::after {
+  content: ""; position: absolute; right: 1px; bottom: 1px; width: 5px; height: 5px;
+  border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted);
+}
+/* The card keeps an 8px gutter and every handle sits in it: inside the card box (a card clamped to the stage edge cannot make the
+   stage scroll) and outside the header and the content box, which the native window covers exactly. */
+.app-shell[data-theme] .app-stage-slot[data-placement="free"] { overflow: visible; box-sizing: border-box; padding: 8px; }
+.app-shell[data-theme] .app-stage-slot[data-placement="free"] .app-stage-header:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+
+/* Drop zones over the stage while an app is dragged: one band per edge, the one under the pointer is accented. */
+.app-shell[data-theme] .app-drop-guide { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.app-shell[data-theme] .app-drop-zone { position: absolute; border: 2px dashed var(--theme-border); border-radius: 12px; background: transparent; }
+.app-shell[data-theme] .app-drop-zone[data-zone="left"] { top: 8px; bottom: 8px; left: 8px; width: 25%; }
+.app-shell[data-theme] .app-drop-zone[data-zone="right"] { top: 8px; bottom: 8px; right: 8px; width: 25%; }
+.app-shell[data-theme] .app-drop-zone[data-zone="top"] { top: 8px; left: 8px; right: 8px; height: 25%; }
+.app-shell[data-theme] .app-drop-zone[data-zone="bottom"] { bottom: 8px; left: 8px; right: 8px; height: 25%; }
+.app-shell[data-theme] .app-drop-zone[data-active="true"] { border-color: var(--theme-accent); background: color-mix(in srgb, var(--theme-accent) 14%, transparent); }
+.app-shell[data-theme] .app-drop-label {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 6px 12px; white-space: nowrap;
+  border: 1px solid var(--theme-accent); border-radius: 999px; background: var(--theme-raised); color: var(--theme-text); font-size: var(--fs-sm);
+}

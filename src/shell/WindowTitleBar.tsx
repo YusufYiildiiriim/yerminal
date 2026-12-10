@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { BrandMark } from "../brand/BrandMark";
 
 // The native title bar is off (decorations: false), so this row draws the brand, the location text and the window buttons.
 // Close goes through window.close(), which fires close-requested; App's guard still asks before unsaved or running work is lost.
-export function WindowTitleBar({ breadcrumb, appsOpen = false, onToggleApps }: { breadcrumb: string; appsOpen?: boolean; onToggleApps?: () => void }) {
+export function WindowTitleBar({ breadcrumb, usage, workspace }: { breadcrumb: string; usage?: ReactNode; workspace?: ReactNode }) {
+  const sepAt = breadcrumb.indexOf(" · ");
+  const crumbKind = <span className="crumb-kind">{sepAt < 0 ? breadcrumb : breadcrumb.slice(0, sepAt)}</span>;
+  const crumbName = sepAt < 0 ? null : breadcrumb.slice(sepAt + 3);
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -45,13 +48,10 @@ export function WindowTitleBar({ breadcrumb, appsOpen = false, onToggleApps }: {
         <BrandMark className="brand-logo" />
         <span className="brand-name" data-tauri-drag-region>yerminal</span>
       </div>
-      <span className="titlebar-breadcrumb" data-tauri-drag-region>{breadcrumb}</span>
+      {workspace && <div className="titlebar-workspace">{workspace}</div>}
+      <span className="titlebar-breadcrumb" data-tauri-drag-region>{crumbKind}{crumbName !== null && <>{" "}<span className="crumb-sep">·</span>{" "}<span className="crumb-name">{crumbName}</span></>}</span>
+      {usage && <div className="titlebar-usage">{usage}</div>}
       <div className="window-controls">
-        {onToggleApps && (
-          <button className="window-control" type="button" aria-label="Toggle app panel" aria-pressed={appsOpen} title={appsOpen ? "Hide apps" : "Show apps"} onClick={onToggleApps}>
-            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M9.5 3v10" />{appsOpen && <path d="M9.5 3h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2z" fill="currentColor" stroke="none" opacity="0.35" />}</svg>
-          </button>
-        )}
         <button className="window-control" type="button" aria-label="Minimize window" title="Minimize" onClick={() => runWindowAction((appWindow) => appWindow.minimize())}>
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"><path d="M3 8h10" /></svg>
         </button>

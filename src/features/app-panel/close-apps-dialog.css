@@ -1,0 +1,26 @@
+/* Close warnings (close-warnings.html). Tokens only; the dialog sits inside the themed app shell. */
+.close-apps-backdrop { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
+.close-apps-dialog { box-sizing: border-box; width: min(520px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 16px; padding: 24px; overflow: auto; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-ui); }
+.close-apps-heading { display: flex; flex-direction: column; gap: 6px; }
+.close-apps-heading h2 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 var(--fs-xl)/24px var(--font-display, var(--font-ui)); color: var(--theme-text); }
+.close-apps-heading h2 svg { flex: none; color: var(--theme-accent); }
+.close-apps-heading p { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.close-apps-section { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--theme-border); border-radius: 12px; background: var(--theme-raised); }
+.close-apps-label { font-size: var(--fs-sm); font-weight: 500; color: var(--text-muted); }
+.close-apps-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.close-apps-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--theme-success); }
+.close-apps-dot-unsaved { background: var(--theme-accent); }
+.close-apps-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-code); }
+.close-apps-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; color: var(--text-muted); font-family: var(--font-code); font-size: var(--fs-xs); }
+.close-apps-note { font-size: var(--fs-xs); color: var(--text-muted); }
+.close-apps-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--theme-border); }
+.close-apps-actions button { padding: 6px 14px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 var(--fs-sm)/1.35 var(--font-ui); cursor: pointer; }
+.close-apps-actions button:hover, .close-apps-actions button:focus-visible { background: var(--hover); outline: none; }
+.close-apps-actions .close-apps-danger { border-color: transparent; background: var(--theme-error); color: var(--theme-background); }
+.close-apps-elapsed { flex: none; margin-left: auto; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.close-apps-row .close-apps-save { flex: none; margin-left: auto; padding: 2px 10px; border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-raised); color: var(--theme-text); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.close-apps-actions .close-apps-cancel { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; border-color: var(--theme-text); background: var(--theme-selected, var(--theme-raised)); color: var(--theme-text); }
+.close-apps-actions .close-apps-cancel:hover { background: var(--hover); }
+.close-apps-cancel::after { content: "Esc"; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-raised); color: var(--theme-text); font: 400 var(--fs-xs)/16px var(--font-code); }
+.close-apps-actions button { padding: 8px 16px; }
+.close-apps-actions .close-apps-danger { color: var(--theme-on-error, var(--theme-background)); }

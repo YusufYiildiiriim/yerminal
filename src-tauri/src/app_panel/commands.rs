@@ -52,10 +52,11 @@ pub fn app_panel_set_mode(
     imp::set_mode(&app, &id, free, rect)
 }
 
-/// Hides or shows the hosted window (an HTML dialog or menu must not end up under it).
+/// Hides or shows the hosted window (an HTML dialog or menu must not end up under it). `seq`
+/// numbers the requests upward so an older one that arrives late is dropped (see `accept_visible`).
 #[tauri::command(async)]
-pub fn app_panel_set_visible(visible: bool) -> Result<(), String> {
-    imp::set_visible(visible)
+pub fn app_panel_set_visible(visible: bool, seq: u64) -> Result<(), String> {
+    imp::set_visible(visible, seq)
 }
 
 /// One still frame of the active hosted window (the visible part only), taken just before the
@@ -131,4 +132,11 @@ pub fn debug_autoopen(app: tauri::AppHandle) {
             }
         }
     });
+}
+
+/// The hosted app's own icon as a PNG data URL (see `icon` for where it is read from); None when
+/// the app is not hosted or no icon could be read. The page falls back to its own mark then.
+#[tauri::command(async)]
+pub fn app_panel_app_icon(id: String) -> Result<Option<String>, String> {
+    Ok(imp::app_icon(&id))
 }

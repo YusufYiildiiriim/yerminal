@@ -61,7 +61,7 @@ describe("AppPanelDock window mode (free window on/off)", () => {
     expect(button.getAttribute("aria-pressed")).toBe("false");
     expect(button.classList.contains("app-panel-icon-button")).toBe(true);
     expect(button.querySelector("svg")).toBeTruthy();
-    expect(button.nextElementSibling?.classList.contains("app-panel-add")).toBe(true);
+    expect(button.nextElementSibling).toBeNull();
   });
 
   it("switches the active tab to a free window and back, sending the dock rect", async () => {
@@ -80,9 +80,9 @@ describe("AppPanelDock window mode (free window on/off)", () => {
 
   it("follows the active tab: each app keeps its own mode", async () => {
     backend({ apps: ["x", "youtube"], active: "youtube", free: ["x"] });
-    mount();
+    const view = mount();
     expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "X" }));
+    view.rerender(<AppPanelDock open onClose={() => undefined} activateRequest={{ id: "x", seq: 1 }} />);
     expect(await screen.findByRole("button", { name: "Free window", pressed: true })).toBeTruthy();
   });
 

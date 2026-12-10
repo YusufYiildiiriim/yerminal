@@ -125,7 +125,7 @@ describe("global keyboard shortcuts", () => {
     expect(screen.queryByRole("tab", { name: "Git Changes", selected: true })).not.toBeInTheDocument();
 
     fireEvent.keyDown(quickOpen, { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: /^More actions for/ }));
+    fireEvent.contextMenu(document.querySelector("[data-terminal-id]") as HTMLElement);
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const renameInput = await screen.findByRole("textbox", { name: /new name for/i });
     renameInput.focus();

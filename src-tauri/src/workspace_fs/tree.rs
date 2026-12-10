@@ -31,7 +31,7 @@ pub(super) fn child_entry_path(root: &Path, item: &fs::DirEntry) -> Option<PathB
     if !is_link_like(item) {
         return Some(item.path());
     }
-    match item.path().canonicalize() {
+    match crate::display_path::canonicalize(&item.path()) {
         Ok(path) if is_within_root(root, &path) => Some(path),
         _ => None,
     }

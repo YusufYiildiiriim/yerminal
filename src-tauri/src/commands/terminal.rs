@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{ipc::Channel, Manager, State};
 use crate::terminal::{
     AgentProfileInfo, SessionManager, ShellKind, TerminalInfo, TerminalOutputBatch,
-    TerminalOutputSnapshot, TerminalResourceMonitor, TerminalResourceUsage,
+    TerminalOutputSnapshot, TerminalResourceMonitor, TerminalResourceReport,
 };
 
 #[tauri::command(async)]
@@ -10,15 +10,19 @@ pub(crate) fn terminal_resource_usage(
     manager: State<'_, Mutex<SessionManager>>,
     monitor: State<'_, Mutex<TerminalResourceMonitor>>,
     session_ids: Vec<String>,
-) -> Result<Vec<TerminalResourceUsage>, String> {
-    let roots = manager
-        .lock()
-        .map_err(|_| "Terminal manager is unavailable".to_owned())?
-        .process_roots(&session_ids)?;
+) -> Result<TerminalResourceReport, String> {
+    // One call per tick: the requested sessions for the per-terminal stats and
+    // every session for the all-terminals total share one process-table refresh.
+    let (roots, all_roots) = {
+        let manager = manager
+            .lock()
+            .map_err(|_| "Terminal manager is unavailable".to_owned())?;
+        (manager.process_roots(&session_ids)?, manager.all_process_roots())
+    };
     monitor
         .lock()
         .map_err(|_| "Terminal resource monitor is unavailable".to_owned())
-        .map(|mut monitor| monitor.collect(roots))
+        .map(|mut monitor| monitor.collect_report(roots, all_roots))
 }
 
 /// Local agent usage summary. `enabled` is the frontend's copy of the "Agent usage"

@@ -15,6 +15,16 @@ pub fn history(path: &str, after: Option<&str>, skip: usize, limit: usize) -> Re
     collect_history(&repo, walk.iter().copied().map(Ok), after, skip, limit)
 }
 
+/// History reachable from every local and remote-tracking branch plus HEAD, newest first (the Git Graph view).
+pub fn all_history(path: &str, after: Option<&str>, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
+    let repo = open_repository(path)?;
+    let mut walk = sorted_walk(&repo)?;
+    walk.push_glob("refs/heads/*").map_err(|error| format!("Could not read branches: {error}"))?;
+    walk.push_glob("refs/remotes/*").map_err(|error| format!("Could not read branches: {error}"))?;
+    let _ = walk.push_head();
+    collect_history(&repo, walk, after, skip, limit)
+}
+
 /// History reachable from one local or remote-tracking branch (e.g. "main", "origin/main").
 pub fn branch_history(path: &str, branch: &str, after: Option<&str>, skip: usize, limit: usize) -> Result<Vec<CommitInfo>, String> {
     let repo = open_repository(path)?;

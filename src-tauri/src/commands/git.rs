@@ -12,7 +12,7 @@ const GIT_READ_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// The gate key for a repository path: its canonical form when it exists, so two spellings share a gate.
 /// Runs on the blocking worker, since canonicalizing can stall on a network or removed drive.
 fn repo_key(path: &str) -> String {
-    std::fs::canonicalize(path)
+    crate::display_path::canonicalize(std::path::Path::new(path))
         .map(|resolved| resolved.to_string_lossy().into_owned())
         .unwrap_or_else(|_| path.to_owned())
 }
@@ -89,7 +89,10 @@ pub(crate) async fn git_diff(path: String, file_path: String, staged: bool) -> R
 }
 
 #[tauri::command]
-pub(crate) async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>, after: Option<String>) -> Result<Vec<CommitInfo>, String> {
+pub(crate) async fn git_history(path: String, skip: usize, limit: usize, branch: Option<String>, after: Option<String>, all: Option<bool>) -> Result<Vec<CommitInfo>, String> {
+    if all == Some(true) {
+        return git_read(path.clone(), move || crate::git::all_history(&path, after.as_deref(), skip, limit)).await;
+    }
     git_read(path.clone(), move || match branch.as_deref().filter(|name| !name.is_empty()) {
         Some(name) => crate::git::branch_history(&path, name, after.as_deref(), skip, limit),
         None => crate::git::history(&path, after.as_deref(), skip, limit),
@@ -198,6 +201,13 @@ pub(crate) async fn git_create_github_repo(path: String, name: String, public: b
 #[tauri::command]
 pub(crate) async fn git_checkout_branch(path: String, name: String) -> Result<RepositoryInfo, String> {
     tauri::async_runtime::spawn_blocking(move || crate::git::checkout_branch(&path, &name))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn git_checkout_commit(path: String, commit_id: String) -> Result<RepositoryInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::git::checkout_commit(&path, &commit_id))
         .await
         .map_err(|error| error.to_string())?
 }

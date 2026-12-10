@@ -65,8 +65,8 @@ describe("Git Changes layout A: commit hint line", () => {
 });
 
 describe("Git Changes layout A: header summary and toolbar", () => {
-  it("puts the ahead count after the staged and changes counts in the header", () => {
-    expect(app).toMatch(/aheadCount > 0 \? ` · ↑\$\{aheadCount\}` : ""/);
+  it("shows the ahead count as a badge on the repository selector", () => {
+    expect(app).toMatch(/className="git-repository-ahead"/);
   });
 
   it("keeps the More button on the shared 32 px token and never shrinks it", () => {
@@ -77,7 +77,7 @@ describe("Git Changes layout A: header summary and toolbar", () => {
   });
 
   it("exposes the More menu with a label, a menu role and an expanded state", () => {
-    expect(sync).toMatch(/aria-label="More git actions"/);
+    expect(sync).toMatch(/aria-label="More actions"/);
     expect(sync).toMatch(/aria-haspopup="menu"/);
     expect(sync).toMatch(/aria-expanded=\{menu !== null\}/);
   });

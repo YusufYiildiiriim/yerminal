@@ -1,6 +1,8 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useTerminalWorkspaces } from "../../src/features/terminal/useTerminalWorkspaces";
+import { TerminalConfirmDialog } from "../../src/features/terminal/TerminalConfirmDialog";
 import { acquireEditorTabModel, getEditorTabModelValue, releaseEditorTabModel, retainEditorTab } from "../../src/features/editor/editorModelStore";
 import { createEmptyEditorWorkspaceState, type EditorWorkspaceState } from "../../src/features/editor/editorWorkspaceState";
 
@@ -22,7 +24,6 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); releaseEditorTabModel(SOLO, "
 
 describe("deleting a workspace releases its editor models", () => {
   it("releases the deleted workspace's tab models and keeps models another workspace still holds", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     acquireEditorTabModel(SOLO, () => fakeModel("solo"));
     acquireEditorTabModel(SHARED, () => fakeModel("shared"));
     retainEditorTab(SOLO, "ws-1");
@@ -42,7 +43,10 @@ describe("deleting a workspace releases its editor models", () => {
       showToast: vi.fn(),
       dismissToast: vi.fn(),
     }));
-    await act(async () => { await hook.result.current.deleteWorkspace(); });
+    // Deleting asks through the in-app warning; the dialog is mounted beside the hook and answered here.
+    render(createElement(TerminalConfirmDialog));
+    const deleting = hook.result.current.deleteWorkspace();
+    await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Delete workspace" })); await deleting; });
     expect(getEditorTabModelValue(SOLO)).toBeNull();
     expect(getEditorTabModelValue(SHARED)).toBe("shared");
   });

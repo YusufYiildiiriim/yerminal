@@ -7,6 +7,13 @@ import { LoadingState } from "../../components/LoadingState";
 import "./git-graph.css";
 
 export const HISTORY_PAGE_SIZE = 20;
+/** Upper bound on commits History keeps in the list; past it "Load more" is hidden. */
+export const HISTORY_MAX_COMMITS = 200;
+
+/** Whether another page may be requested: the last page was full and the cap is not reached. */
+export function historyHasMore(lastPageSize: number, totalLoaded: number): boolean {
+  return lastPageSize === HISTORY_PAGE_SIZE && totalLoaded < HISTORY_MAX_COMMITS;
+}
 
 type HistoryPage = { upstream: string | null; commits: CommitInfo[] };
 type HistoryList = {
@@ -32,14 +39,17 @@ type Props = {
   refreshKey?: number;
   onError: (message: string) => void;
   onOpenFile: (commit: CommitInfo, file: CommitFileChange) => void;
+  /** Shown as the whole Git Changes History segment: always open, with no collapse toggle. */
+  embedded?: boolean;
 };
 
 /**
  * Commits this branch has already pushed, read from its upstream. Collapsed by default and loaded on first open,
  * then 20 at a time. A commit expands to its changed files; a file opens that commit's diff, as in Outgoing commits.
  */
-export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey = 0, onError, onOpenFile }: Props) {
-  const [open, setOpen] = useState(() => readOpenHistory().has(repoKey));
+export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey = 0, onError, onOpenFile, embedded = false }: Props) {
+  const [collapsedOpen, setOpen] = useState(() => readOpenHistory().has(repoKey));
+  const open = embedded || collapsedOpen;
   const [list, setList] = useState<HistoryList>(EMPTY_LIST);
   const [openId, setOpenId] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, CommitDetails>>({});
@@ -71,15 +81,10 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
       const page = await invoke<HistoryPage>("git_pushed_history", { path: requestedPath, skip, limit: HISTORY_PAGE_SIZE });
       if (id !== requestRef.current) return;
       const received = Array.isArray(page?.commits) ? page.commits : [];
-      setList((current) => ({
-        stamp: requestedStamp,
-        status: "ready",
-        upstream: page?.upstream ?? null,
-        commits: skip === 0 ? received : [...current.commits, ...received],
-        hasMore: received.length === HISTORY_PAGE_SIZE,
-        loadingMore: false,
-        error: null,
-      }));
+      setList((current) => {
+        const commits = skip === 0 ? received : [...current.commits, ...received];
+        return { stamp: requestedStamp, status: "ready", upstream: page?.upstream ?? null, commits, hasMore: historyHasMore(received.length, commits.length), loadingMore: false, error: null };
+      });
     } catch (reason) {
       if (id !== requestRef.current) return;
       setList((current) => ({ ...current, stamp: requestedStamp, status: "error", loadingMore: false, error: String(reason) }));
@@ -118,7 +123,7 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
   };
 
   const toggleOpen = () => {
-    const next = !open;
+    const next = !collapsedOpen;
     setOpen(next);
     writeOpenHistory(setHistoryOpen(readOpenHistory(), repoKey, next));
   };
@@ -128,7 +133,7 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
     if (!state || state.loading) return <LoadingState label="Loading changed files…" centered />;
     if (state.error) return <div className="gb-note gb-error" role="alert"><span>{state.error}</span> <button type="button" className="gb-retry" onClick={() => void loadDetails(commit)}>Retry</button></div>;
     if (state.files.length === 0) return <div className="gb-note">No files changed in this commit.</div>;
-    return <div className="gb-files-scroll"><ul className="gb-files" aria-label={`Changed files in ${commit.shortId}`}>
+    return <ul className="gb-files" aria-label={`Changed files in ${commit.shortId}`}>
       {state.files.map((file) => {
         const letter = changeKindLetter(file.kind);
         const name = file.path.split(/[\\/]/).pop() ?? file.path;
@@ -141,7 +146,7 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
           </button>
         </li>;
       })}
-    </ul></div>;
+    </ul>;
   };
 
   const renderCommit = (commit: CommitInfo) => {
@@ -161,8 +166,8 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
     if (list.status === "error" && list.commits.length === 0) return <div className="gb-note gb-error" role="alert"><span>{list.error}</span> <button type="button" className="gb-retry" onClick={() => void requestPage(0)}>Retry</button></div>;
     if (list.upstream === null) return <div className="up-note">No upstream for this branch. Publish it from the sync bar to start tracking; pushed history shows here after that.</div>;
     if (list.commits.length === 0) return <div className="gb-note">No pushed commits on {list.upstream}.</div>;
-    // The list and Load more share one capped scroll box, so Load more stays at the end of the list.
-    return <div className="hist-list-scroll">
+    // No nested scroll box: the repository list is the one scroll, and Load more follows the list in this section.
+    return <div className="hist-list">
       <ul className="gb-commits" aria-label="Pushed commits">{list.commits.map(renderCommit)}</ul>
       {list.status === "error" && <div className="gb-note gb-error" role="alert"><span>{list.error}</span> <button type="button" className="gb-retry" onClick={() => void requestPage(list.commits.length)}>Retry</button></div>}
       {list.hasMore && <div className="more-wrap"><button type="button" className="gb-more" disabled={list.loadingMore} onClick={() => void requestPage(list.commits.length)}>{list.loadingMore ? "Loading…" : "Load more"}</button></div>}
@@ -172,6 +177,13 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
   const showsUpstream = list.status === "ready" && list.upstream !== null;
   const count = showsUpstream ? `${list.commits.length}${list.hasMore ? "+" : ""}` : null;
 
+  const upstreamLine = showsUpstream && <div className="hist-branch" title={`${branch || "Detached HEAD"} tracks ${list.upstream}`}>{branch || "Detached HEAD"} ↔ {list.upstream}</div>;
+
+  if (embedded) return <section className="hist-section is-embedded" aria-label="History">
+    {upstreamLine}
+    {renderBody()}
+  </section>;
+
   return <section className="hist-section" aria-label="History">
     <button type="button" className="hist-toggle" aria-expanded={open} onClick={toggleOpen}>
       <span className={`hist-chev${open ? " open" : ""}`} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
@@ -179,7 +191,7 @@ export function HistorySection({ repoPath, repoKey, branch, headKey, refreshKey 
       {count !== null && <span className="gb-count">{count}</span>}
     </button>
     {open && <>
-      {showsUpstream && <div className="hist-branch" title={`${branch || "Detached HEAD"} tracks ${list.upstream}`}>{branch || "Detached HEAD"} ↔ {list.upstream}</div>}
+      {upstreamLine}
       {renderBody()}
     </>}
   </section>;

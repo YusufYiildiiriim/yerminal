@@ -75,6 +75,13 @@ describe("overlayBoxes", () => {
     expect(overlayBoxes(document)).toHaveLength(2);
   });
 
+  it("counts a notification toast, so one at the bottom right hides the app window it would sit behind", () => {
+    const toast = element("status", box(1100, 760, 400, 44));
+    toast.className = "app-toast";
+    expect(overlayBoxes(document)).toEqual([box(1100, 760, 400, 44)]);
+    expect(overlapsContent(overlayBoxes(document), CONTENT, 1)).toBe(true);
+  });
+
   it("forgets an overlay once it is removed from the DOM", () => {
     const dialog = element("dialog", box(300, 100, 600, 500));
     expect(overlayBoxes(document)).toHaveLength(1);

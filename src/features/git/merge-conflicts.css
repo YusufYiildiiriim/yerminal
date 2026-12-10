@@ -1,16 +1,62 @@
-.merge-panel { margin: 8px 10px 0; padding: 8px; border: 1px solid color-mix(in srgb, #d6b879 55%, var(--theme-border, #2c2c34)); border-radius: 8px; background: color-mix(in srgb, #d6b879 8%, var(--theme-surface, #19191f)); }
-.merge-heading { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; font-size: var(--fs-sm); color: var(--theme-text); }
+/* Merge in progress: a raised card with an error rule on its left edge, Ember tokens only. */
+.merge-panel { margin: 8px var(--space-3) 0; padding: 8px 12px; border: 0; border-left: 3px solid var(--theme-error, var(--text-amber)); border-radius: 8px; background: var(--theme-raised); }
+.merge-heading { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; font-size: var(--fs-sm); color: var(--theme-error, var(--text-amber)); }
 .merge-heading span { color: var(--text-muted); font-size: var(--fs-xs); }
 .merge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
-.merge-panel button { height: 24px; padding: 0 9px; border: 1px solid var(--theme-border, #2c2c34); border-radius: 5px; background: transparent; color: var(--theme-text); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
-.merge-panel button:hover:not(:disabled) { border-color: var(--theme-accent, #b3a3ee); }
+.merge-panel button { height: 24px; padding: 0 9px; border: 1px solid var(--theme-border); border-radius: 8px; background: transparent; color: var(--theme-text); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.merge-panel button:hover:not(:disabled) { border-color: var(--theme-accent); }
 .merge-panel button:disabled { opacity: .45; cursor: default; }
-.merge-panel .merge-primary { background: color-mix(in srgb, var(--theme-accent, #b3a3ee) 22%, transparent); }
-.merge-panel .merge-danger { border-color: #c4586a; color: #f0a0ac; }
+.merge-panel .merge-primary { border-color: transparent; background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); }
+.merge-panel .merge-danger { border-color: color-mix(in srgb, var(--theme-error, var(--text-amber)) 55%, transparent); color: var(--theme-error, var(--text-amber)); }
 .merge-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--fs-xs); }
 .merge-files { margin: 0; padding: 0; list-style: none; }
-.merge-file { display: flex; flex-direction: column; gap: 4px; padding: 5px 0; border-top: 1px solid var(--theme-border, #2c2c34); }
+.merge-file { display: flex; flex-direction: column; gap: 4px; padding: 5px 0; border-top: 1px solid var(--theme-border); }
 .merge-panel .merge-path { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 2px; border: 0; text-align: left; }
 .merge-path span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merge-file-actions { display: flex; gap: 4px; }
-.change-kind.conflicted { color: #f0a0ac; }
+.change-kind.conflicted { color: var(--theme-error, var(--text-amber)); }
+
+/* Reference git-merge-publish.html: a soft red card (no raised tone), full-size Abort merge, conflict badge in the repository selector. */
+.merge-panel { background: color-mix(in srgb, var(--theme-error, var(--text-amber)) 10%, var(--theme-surface)); }
+.merge-heading strong { font-size: var(--fs-sm); font-weight: 600; }
+.merge-heading span { font-size: var(--fs-sm); }
+.merge-panel button { height: var(--control-h-md); }
+.git-repository-conflicts { flex: none; margin-left: auto; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--theme-error, var(--text-amber)) 50%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--theme-error, var(--text-amber)) 22%, transparent); color: var(--theme-error, var(--text-amber)); font-family: var(--font-mono-ui); font-size: var(--fs-xs); }
+.git-repository-conflicts + .git-repository-ahead { margin-left: 0; }
+/* Not-published card (reference): the branch name, then a full-width primary Publish branch button. */
+.git-publish-slot:empty { display: none; }
+.publish-card { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); }
+.publish-card-title { color: var(--theme-text); font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; }
+.publish-card-button { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-h-lg); border: 0; border-radius: 8px; background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.publish-card-button svg { width: 16px; height: 16px; }
+.publish-card-button:disabled { opacity: .45; cursor: default; }
+.merge-panel { margin-bottom: var(--space-2); }
+.git-repository-toggle { flex-wrap: nowrap; }
+.git-repository-toggle .git-repository-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Reference git-merge-publish.html: Abort merge sits in the action row, Commit merge under the tabs, Conflicts above Merged. */
+.git-merge-abort-slot:empty, .git-merge-commit-slot:empty, .git-merge-conflicts-slot:empty { display: none; }
+.git-merge-abort-slot { display: flex; flex: none; }
+.merge-abort { height: var(--control-h-md); padding: 0 var(--space-3); border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); color: var(--theme-text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.merge-abort:hover:not(:disabled) { border-color: var(--theme-accent); }
+.merge-abort:disabled { opacity: .45; cursor: default; }
+.merge-panel .merge-confirm { margin-bottom: 6px; }
+.merge-commit-box { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); }
+.merge-commit-note { min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-background); color: var(--text-muted); font-size: var(--fs-sm); }
+.merge-commit-box .merge-primary { height: var(--control-h-lg); border: 0; border-radius: 8px; background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.merge-commit-box .merge-primary:disabled { background: var(--theme-raised); color: var(--text-muted); opacity: 1; cursor: default; }
+.merge-file { flex-direction: column; }
+.git-merge-conflicts-slot .merge-files, .git-card-body .merge-files { margin: 0; }
+.git-card-body .merge-file { border-top: 0; padding: 2px 0; }
+.git-card-body .merge-path { width: 100%; height: 32px; padding: 0 var(--space-2); }
+.merge-path-name { display: flex; flex: 1 1 auto; align-items: baseline; gap: 8px; min-width: 0; }
+.merge-path-base { color: var(--theme-text); font-size: var(--fs-sm); white-space: nowrap; }
+.merge-path-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-family: var(--font-mono-ui); font-size: var(--fs-xs); }
+.merge-path .change-kind { flex: none; margin-left: auto; font-weight: 700; }
+.git-card-body .merge-file-actions { padding: 0 var(--space-2) 4px 28px; }
+.git-card-body .merge-file-actions button { height: 24px; padding: 0 9px; border: 1px solid var(--theme-border); border-radius: 8px; background: transparent; color: var(--theme-text); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.git-card-body .merge-file-actions button:hover:not(:disabled) { border-color: var(--theme-accent); }
+.git-card-body .merge-file-actions button:disabled { opacity: .45; cursor: default; }
+.git-card-body .merge-path { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit; text-align: left; cursor: pointer; }
+.git-card-body .merge-path:hover { background: var(--hover); }
+.git-card-body .merge-path .change-file-icon { flex: none; width: 14px; height: 14px; }
