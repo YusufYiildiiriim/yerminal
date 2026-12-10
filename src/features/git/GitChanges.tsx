@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { LoadingState } from "../../components/LoadingState";
 import type { CommitFileChange, CommitInfo } from "./gitTypes";
 import { GitRepositoryChanges, type FileChange } from "./GitRepositoryChanges";
-import { readyRepositories, repositoryKey, useRepositoryEntries, visibleRepositoryEntries, type RepositoryEntry } from "./repositoryEntries";
+import { matchesRepositoryQuery, readyRepositories, repositoryKey, useRepositoryEntries, visibleRepositoryEntries, type RepositoryEntry } from "./repositoryEntries";
 
 /** A repository folder whose Git state is still being read: its name and a loading line hold its place in the list. */
 function PendingRepositoryCard({ path }: { path: string }) {
@@ -30,15 +30,26 @@ export function GitChanges({ repoPaths, shared, onOpenRepository, onOpenDiff, on
       return next;
     });
   }, []);
+  const [query, setQuery] = useState("");
+  const visibleEntries = visibleRepositoryEntries(entries);
+  const entryPath = (entry: RepositoryEntry) => (entry.info ? entry.info.root : entry.path);
+  const matchCount = visibleEntries.filter((entry) => matchesRepositoryQuery(entryPath(entry), query)).length;
   const pendingCount = repositories.filter((repo) => pendingRoots.has(repo.root)).length;
 
   return <div className="tool-view git-changes-view">
     {repositories.length === 0 && !loading ? <div className="empty-repository"><div className="empty-icon">⌂</div><h2>{repoPaths.length ? "No Git repository found" : "No repository opened"}</h2><p>{repoPaths.length ? "Add a folder that belongs to a Git repository to view its changes." : "Open a folder to view its changes."}</p><button className="primary-button" onClick={onOpenRepository} type="button">Open Folder</button></div> : <>
     <div className="git-repository-caption"><span className="git-repository-caption-label">Repository</span><span className="git-repository-caption-count">{`${repositories.length} total · ${pendingCount} pending`}</span></div>
+    <div className="git-repository-search">
+      <input type="search" aria-label="Search repositories" placeholder="Search repositories" autoComplete="off" spellCheck={false} value={query} onChange={(event) => setQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); setQuery(""); } }} />
+      {query && <button type="button" className="git-repository-search-clear" aria-label="Clear repository search" onClick={() => setQuery("")}>×</button>}
+    </div>
     <div className="git-repository-list" aria-label="Git repositories">
-      {visibleRepositoryEntries(entries).map((entry) => entry.info
-        ? <GitRepositoryChanges key={repositoryKey(entry.info.root)} repoInfo={entry.info} refreshNonce={refreshNonce} onBranchChanged={() => { setRefreshNonce((value) => value + 1); shared?.refresh(); }} onPendingChange={onPendingChange} onOpenDiff={onOpenDiff} onOpenFile={onOpenFile} onOpenCommitFile={onOpenCommitFile} onError={onError} />
-        : <PendingRepositoryCard key={"pending:" + entry.path} path={entry.path} />)}
+      {visibleEntries.map((entry) => <div key={entry.info ? repositoryKey(entry.info.root) : "pending:" + entry.path} className="git-repository-slot" hidden={!matchesRepositoryQuery(entryPath(entry), query)}>
+        {entry.info
+          ? <GitRepositoryChanges repoInfo={entry.info} refreshNonce={refreshNonce} onBranchChanged={() => { setRefreshNonce((value) => value + 1); shared?.refresh(); }} onPendingChange={onPendingChange} onOpenDiff={onOpenDiff} onOpenFile={onOpenFile} onOpenCommitFile={onOpenCommitFile} onError={onError} />
+          : <PendingRepositoryCard path={entry.path} />}
+      </div>)}
+      {visibleEntries.length > 0 && matchCount === 0 && <div className="git-repository-search-empty" role="status">No repositories match</div>}
     </div></>}
   </div>;
 }

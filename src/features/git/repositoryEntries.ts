@@ -64,3 +64,10 @@ export function readyRepositories(entries: RepositoryEntry[]): RepositoryInfo[] 
 export function repoLabel(info: RepositoryInfo): string {
   return info.root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || info.root;
 }
+
+/** Whether a repository (or still-loading folder) path matches a search query on its name or full path, ignoring case. */
+export function matchesRepositoryQuery(path: string, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return path.toLowerCase().includes(needle);
+}

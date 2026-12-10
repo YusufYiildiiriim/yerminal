@@ -543,3 +543,14 @@
 .tool-content .git-repository-section.is-expanded > .git-repository-heading { border-bottom: 1px solid var(--theme-border); }
 .tool-content .git-repository-body .git-section-tabs { padding: 0 var(--space-3) 4px; }
 .tool-content .git-repository-body .git-section-panel { margin-top: 0; border: 0; border-radius: 0; background: transparent; }
+/* Repository search: compact field above the list; filtered-out cards stay mounted but hidden. */
+.git-repository-search { position: relative; flex: none; padding: var(--space-1) var(--space-3) 0; }
+.git-repository-search input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 28px 0 var(--space-2); border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-terminal); color: var(--theme-text); font-family: inherit; font-size: var(--fs-sm); }
+.git-repository-search input::placeholder { color: var(--text-muted); }
+.git-repository-search input:focus-visible { outline: 0; border-color: var(--theme-accent); }
+.git-repository-search input::-webkit-search-cancel-button { display: none; }
+.git-repository-search-clear { position: absolute; right: calc(var(--space-3) + 4px); top: calc(var(--space-1) + 2px); width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: var(--fs-md, 14px); line-height: 1; cursor: pointer; }
+.git-repository-search-clear:hover { color: var(--theme-text); background: var(--hover); }
+.git-repository-slot { display: contents; }
+.git-repository-slot[hidden] { display: none; }
+.git-repository-search-empty { padding: var(--space-2) var(--space-1); color: var(--text-muted); font-size: var(--fs-xs); }
