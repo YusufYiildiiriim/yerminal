@@ -1,5 +1,5 @@
 /* Close warnings for terminals, groups and the window (close-warnings reference). Tokens only. */
-.terminal-confirm-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--theme-background) 70%, transparent); }
+.terminal-confirm-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
 .terminal-confirm { width: min(520px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); box-shadow: 0 12px 32px rgb(0 0 0 / 40%); }
 .terminal-confirm h2 { margin: 0; font: 600 var(--fs-xl)/24px var(--font-display, var(--font-ui)); }
 .terminal-confirm p { margin: 0; font: 400 var(--fs-md)/1.4 var(--font-ui); color: var(--text-muted); white-space: pre-line; }
