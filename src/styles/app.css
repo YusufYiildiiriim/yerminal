@@ -222,7 +222,7 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .change-action.unstage:hover, .change-action.unstage:focus-visible { border-color: #4c4967; outline: none; background: #29283a; color: #c5bafa; }
 .change-action.discard:hover, .change-action.discard:focus-visible { border-color: #67444a; outline: none; background: #39262c; color: #ef9da5; }
 .change-action:disabled { opacity: .35; cursor: wait; }
-.git-confirm-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 70%, transparent); }
+.git-confirm-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
 .git-confirm-dialog { width: min(520px, 100%); display: grid; gap: 16px; padding: 24px; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); }
 .git-confirm-heading { display: flex; align-items: flex-start; gap: 12px; }
 .git-confirm-heading > span { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-error); font-size: var(--fs-xl); }

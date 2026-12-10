@@ -1,5 +1,5 @@
 /* Close warnings (close-warnings.html). Tokens only; the dialog sits inside the themed app shell. */
-.close-apps-backdrop { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 80%, transparent); }
+.close-apps-backdrop { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
 .close-apps-dialog { box-sizing: border-box; width: min(520px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 16px; padding: 24px; overflow: auto; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-ui); }
 .close-apps-heading { display: flex; flex-direction: column; gap: 6px; }
 .close-apps-heading h2 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 var(--fs-xl)/24px var(--font-display, var(--font-ui)); color: var(--theme-text); }

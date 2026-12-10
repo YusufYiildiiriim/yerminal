@@ -23,7 +23,7 @@
 .ws-welcome-recent-time { flex: none; padding-left: 8px; font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
 .ws-welcome-hint { font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
 
-.ws-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--theme-background) 60%, transparent); }
+.ws-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
 .ws-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-text); }
 .ws-dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--theme-border); }
 .ws-dialog-head h2 { margin: 0; font: 600 var(--fs-lg)/22px var(--font-display); letter-spacing: -.01em; color: var(--theme-text); }

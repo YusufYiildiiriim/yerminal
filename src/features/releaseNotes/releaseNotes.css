@@ -2,7 +2,7 @@
 
 .release-notes-overlay {
   position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
-  background: color-mix(in srgb, var(--theme-background) 70%, transparent); color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-background) 96%, transparent); color: var(--theme-text);
   font-family: var(--font-ui); font-size: var(--fs-md);
 }
 .release-notes-dialog {
