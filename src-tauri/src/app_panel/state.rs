@@ -24,6 +24,8 @@ pub(crate) struct Panel {
     pub(crate) rescue_dir: Option<PathBuf>,
     /// Number of the newest placement request applied (see `accept_place_seq`).
     pub(crate) place_seq: u64,
+    /// Number of the newest hide or show request applied (see `accept_visible`).
+    pub(crate) visible_seq: u64,
     /// A tab was clicked since the last pass (see `take_restore`).
     pub(crate) restore: bool,
     /// A window mode changed since the last pass: the active window is placed again.
@@ -53,6 +55,7 @@ pub(crate) static PANEL: Mutex<Panel> = Mutex::new(Panel {
     following: false,
     rescue_dir: None,
     place_seq: 0,
+    visible_seq: 0,
     restore: false,
     replace: false,
     free_dirty: Vec::new(),
@@ -67,6 +70,17 @@ pub fn accept_place_seq(last: &mut u64, seq: u64) -> bool {
     } else {
         false
     }
+}
+
+/// Hide and show requests run on separate threads too: a show sent before the app selection
+/// opened can land after the hide sent for it. Only a request newer than the last applied one
+/// changes `shown`, so a late older show cannot bring the window back over the selection.
+pub fn accept_visible(shown: &mut bool, last: &mut u64, visible: bool, seq: u64) -> bool {
+    if !accept_place_seq(last, seq) {
+        return false;
+    }
+    *shown = visible;
+    true
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]

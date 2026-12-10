@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { overlapsContent, overlayBoxes } from "./overlayGeometry";
 import { toDockRect, type DockRect } from "./dockRect";
-import { parseSnapshot } from "./snapshotImage";
+import { parseSnapshot, type SnapshotImage } from "./snapshotImage";
 
 /** Dialogs open and close in bursts; this keeps the overlay check off the hot path of terminal output. */
 const OVERLAY_CHECK_DELAY_MS = 50;
 
 /**
- * Numbers placement requests upward so the backend can drop one that arrives late. Starts at the
- * clock so a reloaded page still counts higher than the numbers the backend saw before.
+ * Numbers placement and hide/show requests upward so the backend can drop one that arrives late
+ * (the commands run on separate threads). Starts at the clock so a reloaded page still counts
+ * higher than the numbers the backend saw before.
  */
-let placeSeq = Date.now();
-const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: ++placeSeq });
+let requestSeq = Date.now();
+const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: ++requestSeq });
+/** A show sent before the app selection opened must not land after its hide and bring the window back. */
+const setVisible = (visible: boolean) => invoke("app_panel_set_visible", { visible, seq: ++requestSeq });
 
 /**
  * The hosted native window and its still frame: it is placed over its box, hidden while a dialog or a
@@ -22,7 +25,10 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
   visibleHere: boolean;
   inStage: boolean;
   tabDrag: boolean;
-  /** The app selection is drawn over the content: the window hides and a still frame stands in. */
+  /**
+   * The app selection is open: the window hides. In the panel the selection stands in for the
+   * content (no still frame); with the app in the stage a still frame stands in there.
+   */
   selection?: boolean;
   width: number;
   /** The stage host while the app is in it: a card clamped by a shrinking stage moves without resizing the content. */
@@ -44,6 +50,9 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
 
   const shown = visibleHere && !covered;
   shownRef.current = shown;
+  /** The selection is drawn in the window's own box: read when the window hides, not a reason to hide again. */
+  const selectionHereRef = useRef(false);
+  selectionHereRef.current = Boolean(selection) && !inStage;
 
   // Dialogs and menus are HTML: the native window would be drawn over them. It is hidden only
   // while one of them actually reaches the content area, and a still frame stands in meanwhile.
@@ -74,17 +83,28 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
     let cancelled = false;
     const sync = async () => {
       if (!shown) {
-        // The frame is wanted while the window is still visible, but the window must not wait for
-        // it: the hide goes out at once, and the still frame stands in when the capture returns.
-        const frame = visibleHere
-          ? invoke<unknown>("app_panel_snapshot").then(parseSnapshot).catch(() => null)
-          : null;
-        await invoke("app_panel_set_visible", { visible: false });
+        // The app selection in the window's own box stands in for the content: no still frame is
+        // drawn under it, so none is taken, and the window goes at once (a slow or failing capture
+        // must not keep it over the selection).
+        if (!visibleHere || selectionHereRef.current) {
+          setSnapshot(null);
+          await setVisible(false);
+          return;
+        }
+        // A dialog, a menu or a tab drag: one still frame is taken while the window is still
+        // drawn (a hidden window captures blank), then the window hides.
+        let image: SnapshotImage | null = null;
+        try {
+          image = parseSnapshot(await invoke<unknown>("app_panel_snapshot"));
+        } catch {
+          image = null;
+        }
         if (cancelled) return;
-        setSnapshot(frame === null ? null : await frame);
+        setSnapshot(image);
+        await setVisible(false);
         return;
       }
-      await invoke("app_panel_set_visible", { visible: true });
+      await setVisible(true);
       // The selection or a dialog may have opened while the show was in flight: a placement from
       // this older request must not follow it and place the window over them.
       if (cancelled) return;
@@ -93,7 +113,7 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
       // The stage is not drawn (its terminal view is behind another view): the window must not stay where it was.
       else if (inStage) {
         hiddenByStage.current = true;
-        await invoke("app_panel_set_visible", { visible: false });
+        await setVisible(false);
       }
       if (!cancelled) setSnapshot(null);
     };
@@ -121,13 +141,13 @@ export function useHostedWindow({ visibleHere, inStage, tabDrag, selection, widt
           // The stage is drawn again: the window that was hidden for it comes back in its place.
           if (hiddenByStage.current) {
             hiddenByStage.current = false;
-            void invoke("app_panel_set_visible", { visible: true }).catch(() => undefined);
+            void setVisible(true).catch(() => undefined);
           }
           placeRequest(rect).catch(() => undefined);
         } else if (inStage) {
           // The stage is not drawn (its terminal view is behind another view): the window must not stay where it was.
           hiddenByStage.current = true;
-          void invoke("app_panel_set_visible", { visible: false }).catch(() => undefined);
+          void setVisible(false).catch(() => undefined);
         }
       });
     };

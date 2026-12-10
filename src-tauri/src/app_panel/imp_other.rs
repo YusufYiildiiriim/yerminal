@@ -48,7 +48,7 @@ pub fn close_all() -> PanelState {
     }
 }
 
-pub fn set_visible(_visible: bool) -> Result<(), String> {
+pub fn set_visible(_visible: bool, _seq: u64) -> Result<(), String> {
     Ok(())
 }
 

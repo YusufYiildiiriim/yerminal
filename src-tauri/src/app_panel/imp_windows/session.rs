@@ -306,8 +306,14 @@ pub fn snapshot() -> Result<Vec<u8>, String> {
     Ok(snapshot_bytes(w as u32, h as u32, &pixels))
 }
 
-pub fn set_visible(visible: bool) -> Result<(), String> {
-    lock_panel().shown = visible;
+pub fn set_visible(visible: bool, seq: u64) -> Result<(), String> {
+    {
+        let mut panel = lock_panel();
+        let panel = &mut *panel;
+        if !accept_visible(&mut panel.shown, &mut panel.visible_seq, visible, seq) {
+            return Ok(());
+        }
+    }
     apply_now();
     Ok(())
 }

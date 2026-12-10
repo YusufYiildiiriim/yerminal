@@ -38,10 +38,10 @@ describe("AppPanelDock", () => {
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     await act(async () => { document.body.appendChild(dialog); await new Promise((r) => setTimeout(r, 30)); });
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false, seq: expect.any(Number) }));
 
     await act(async () => { dialog.remove(); await new Promise((r) => setTimeout(r, 30)); });
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true, seq: expect.any(Number) }));
   });
 
   it("hides the hosted window while the app selection is open", async () => {
@@ -52,9 +52,9 @@ describe("AppPanelDock", () => {
     tauri.invoke.mockClear();
 
     view.rerender(<AppPanelDock open browse onClose={() => {}} />);
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false, seq: expect.any(Number) }));
     view.rerender(<AppPanelDock open onClose={() => {}} />);
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: true, seq: expect.any(Number) }));
   });
 
   it("hides the hosted window when the dock is collapsed", async () => {
@@ -64,7 +64,7 @@ describe("AppPanelDock", () => {
     await screen.findByRole("heading", { name: "X" });
     tauri.invoke.mockClear();
     view.rerender(<AppPanelDock open={false} onClose={() => {}} />);
-    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false }));
+    await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false, seq: expect.any(Number) }));
   });
 
   describe("dialog over the hosted window", () => {
@@ -171,31 +171,52 @@ describe("AppPanelDock", () => {
       return view;
     };
 
-    it("hides the window before the slow snapshot comes back and stands the frame in later", async () => {
+    it("hides the window at once for the selection, without waiting for or taking a still frame", async () => {
+      // A capture that would never come back must not keep the window over the selection.
       const capture = deferred<ArrayBuffer>();
       const view = await activeDock((command) => (command === "app_panel_snapshot" ? capture.promise : undefined));
 
       view.rerender(<AppPanelDock open browse onClose={() => {}} />);
-      await waitFor(() => expect(visibleCalls()).toContain(false));
-      expect(document.querySelector("[data-app-snapshot]")).toBeNull();
-      expect(screen.getByText("Hidden while a dialog is open")).toBeTruthy();
-
-      await act(async () => { capture.resolve(frame(4, 4)); });
-      await waitFor(() => expect(document.querySelector("[data-app-snapshot] canvas")).not.toBeNull());
-      expect(visibleCalls()).not.toContain(true);
+      await act(async () => { await settle(); });
+      expect(visibleCalls()).toEqual([false]);
+      expect(tauri.invoke.mock.calls.some(([command]) => command === "app_panel_snapshot")).toBe(false);
     });
 
-    it("hides the window even when the snapshot fails", async () => {
-      const capture = deferred<never>();
-      const view = await activeDock((command) => (command === "app_panel_snapshot" ? capture.promise : undefined));
+    it("draws neither a still frame nor the hidden note over the selection", async () => {
+      // The frame is absolutely placed in the content box: drawn there, it would cover the selection.
+      const view = await activeDock((command) => (command === "app_panel_snapshot" ? frame(4, 4) : undefined));
+      const dialog = dialogAt("800,100,600,500");
+      await act(async () => { document.body.appendChild(dialog); await settle(); });
+      expect(document.querySelector("[data-app-snapshot] canvas")).not.toBeNull();
 
       view.rerender(<AppPanelDock open browse onClose={() => {}} />);
-      await waitFor(() => expect(visibleCalls()).toContain(false));
+      await act(async () => { await settle(); });
+      expect(screen.getByRole("group", { name: "Apps" })).toBeTruthy();
+      expect(document.querySelector("[data-app-snapshot]")).toBeNull();
+      expect(screen.queryByText("Hidden while a dialog is open")).toBeNull();
+      dialog.remove();
+    });
 
-      await act(async () => { capture.reject(new Error("capture failed")); await settle(); });
-      expect(screen.getByText("Hidden while a dialog is open")).toBeTruthy();
-      expect(document.querySelector("canvas")).toBeNull();
-      expect(visibleCalls()).not.toContain(true);
+    it("numbers every hide and show upward, so the backend can drop a late older show after the newer hide", async () => {
+      const view = await activeDock(() => undefined);
+
+      view.rerender(<AppPanelDock open browse onClose={() => {}} />);
+      view.rerender(<AppPanelDock open onClose={() => {}} />);
+      view.rerender(<AppPanelDock open browse onClose={() => {}} />);
+      await act(async () => { await settle(); });
+
+      const requests = tauri.invoke.mock.calls
+        .filter(([command]) => command === "app_panel_set_visible" || command === "app_panel_place")
+        .map(([command, args]) => ({ command, ...(args as { visible?: boolean; seq: number }) }));
+      const seqs = requests.map((request) => request.seq);
+      expect(seqs.every((seq) => typeof seq === "number")).toBe(true);
+      // Placement and hide/show share one counter, in the order the page sends them.
+      expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+      expect(new Set(seqs).size).toBe(seqs.length);
+      const visibility = requests.filter((request) => request.command === "app_panel_set_visible");
+      expect(visibility.map((request) => request.visible)).toEqual([false, true, false]);
+      // The selection is open at the end: its hide carries the highest number of all.
+      expect(visibility.at(-1)?.seq).toBe(Math.max(...seqs));
     });
 
     it("drops a placement request from a show that was still in flight when the selection opened", async () => {

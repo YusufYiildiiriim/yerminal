@@ -477,8 +477,9 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       )}
       {message && <p className="app-panel-message" role="status">{message}</p>}
       <div ref={contentRef} className="app-panel-content" aria-label="App content" data-empty={launcher ? "true" : "false"}>
-        {inStage && state.apps.length > 0 && <p className="app-panel-hidden-note">Shown in the stage</p>}
-        {!inStage && covered && state.apps.length > 0 && (snapshot
+        {/* The selection stands in for the content: no still frame or note under it (the frame is absolutely placed and would be drawn over it). */}
+        {inStage && !launcher && state.apps.length > 0 && <p className="app-panel-hidden-note">Shown in the stage</p>}
+        {!inStage && covered && !launcher && state.apps.length > 0 && (snapshot
           ? <SnapshotView image={snapshot} />
           : <p className="app-panel-hidden-note">Hidden while a dialog is open</p>)}
         {launcher && (
