@@ -5,14 +5,14 @@ import { GitChanges } from "./features/git/GitChanges";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
 import { RightActivityRail } from "./shell/RightActivityRail";
-import { readAppIcons, writeAppIcon } from "./features/app-panel/appIcons";
+import { useWorkspaceApps } from "./features/app-panel/useWorkspaceApps";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
 import { AgentUsageIndicator } from "./features/agent-usage/AgentUsageIndicator";
 import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
 import "./features/app-panel/app-panel.css";
-import { readDockPlacement, readDockPrefs, writeDockPlacement, writeDockPrefs } from "./features/app-panel/dockPrefs";
-import { effectivePlacement, type AppPlacement } from "./features/app-panel/appPlacement";
+import { readDockPrefs, writeDockPrefs } from "./features/app-panel/dockPrefs";
+import { effectivePlacement } from "./features/app-panel/appPlacement";
 import { CodeWorkspace } from "./features/editor/CodeWorkspace";
 import { QuickOpenDialog, type QuickOpenFile } from "./features/editor/QuickOpenDialog";
 import { type TerminalLayoutMode } from "./features/terminal/floatingTerminalLayout";
@@ -72,15 +72,8 @@ function App() {
   const lastToolByGroupRef = useRef<Record<ToolGroupId, ToolId>>({ workspace: "terminal", git: "changes" });
   const [activeMainView, setActiveMainView] = useState<"code" | "terminals">("terminals");
   const [terminalLayoutMode, setTerminalLayoutMode] = useState<TerminalLayoutMode>("tiled");
-  // Where the hosted app is shown (issue #106): the panel, or the center stage; the stored choice returns on reopen.
-  const [appPlacement, setAppPlacement] = useState<AppPlacement>(() => readDockPlacement());
   const [appHosted, setAppHosted] = useState(false);
   const [stageHost, setStageHost] = useState<HTMLDivElement | null>(null);
-  const changeAppPlacement = useCallback((placement: AppPlacement) => {
-    setAppPlacement(placement);
-    writeDockPlacement(placement);
-  }, []);
-  const stageMode = appHosted && stageHost ? effectivePlacement(appPlacement, terminalLayoutMode) : null;
   const [terminalViews, setTerminalViews] = useState<Record<string, string | null>>({});
   const [terminalWorkspaceState, setTerminalWorkspaceState] = useState<TerminalWorkspaceState>(() => readTerminalWorkspaceState());
   const [editorWorkspaces, setEditorWorkspaces] = useState<Record<string, EditorWorkspaceState>>({});
@@ -107,8 +100,6 @@ function App() {
     }
     setAppBrowse((open) => !open);
   }, [appPanelVisible, setAppPanel]);
-  const [appIcons, setAppIcons] = useState(() => readAppIcons());
-  const setAppIcon = useCallback((id: string, iconId: string | null) => setAppIcons(writeAppIcon(id, iconId)), []);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>("appearance");
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [openWorkspaceOpen, setOpenWorkspaceOpen] = useState(false);
@@ -121,6 +112,14 @@ function App() {
     dockTerminalToTiledLayout, renameTerminalGroup, focusTerminal, moveTerminal, resizeLayoutSplit, activateWorkspace, createWorkspace,
     renameWorkspace, deleteWorkspace, addWorkspaceFolders, activateWorkspaceFolder, removeWorkspaceFolder, openFolderWorkspace,
   } = useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorkspaceState, terminals, setTerminals, setEditingTerminalId, setTerminalViews, editorWorkspaces, setEditorWorkspaces, editorOperationIdsRef, showToast, dismissToast });
+  // Where the hosted app is shown (issue #106) and the app marks: global, or per workspace with the
+  // "Apps per workspace" setting (issue #137), which also gives each workspace its own hosted apps.
+  const { icons: appIcons, setIcon: setAppIcon, placement: appPlacement, setPlacement: changeAppPlacement, scope: appScope } = useWorkspaceApps({
+    enabled: settings.appsPerWorkspace === true,
+    workspaceId: activeTerminalWorkspace?.id ?? null,
+    workspaceIds: terminalWorkspaceState.workspaces.map((workspace) => workspace.id),
+  });
+  const stageMode = appHosted && stageHost ? effectivePlacement(appPlacement, terminalLayoutMode) : null;
   const {
     handleTerminalExit, terminalOpenPrompt, finishTerminalOpenPrompt, browseTerminalFolder, automaticTerminalName, startTerminal, lastTerminalGroupRef,
     closeTerminal, deleteTerminalGroup, splitActiveTerminal, addTerminalToWorkspace, addTerminalToActiveGroup, addTerminalToGroupDirectly,
@@ -309,7 +308,7 @@ function App() {
           </div>
         </Panel>
       </PanelGroup>
-      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} />
+      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />
       <RightActivityRail appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} />
       </div>
       {quickOpenOpen && <QuickOpenDialog

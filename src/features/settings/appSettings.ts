@@ -6,7 +6,7 @@ import { normalizeInterfaceSize } from "./interfaceSize";
 
 export const SETTINGS_KEY = "yerminal.app-settings.v1";
 const THEME_IDS: readonly ThemeId[] = ["ember", "obsidian", "nordic", "foundry"];
-const DEFAULT_SETTINGS: AppSettings = { theme: "ember", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING };
+const DEFAULT_SETTINGS: AppSettings = { theme: "ember", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING, appsPerWorkspace: false };
 export function readAppSettings(): AppSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
@@ -30,6 +30,7 @@ export function readAppSettings(): AppSettings {
       terminalRestoreOnStartup: raw.terminalRestoreOnStartup !== false,
       terminalScrollback: normalizeTerminalScrollback(raw.terminalScrollback),
       terminalGpuRendering: normalizeTerminalGpuRendering(raw.terminalGpuRendering),
+      appsPerWorkspace: raw.appsPerWorkspace === true,
     };
   } catch { return DEFAULT_SETTINGS; }
 }

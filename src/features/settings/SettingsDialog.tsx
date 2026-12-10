@@ -8,7 +8,7 @@ import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback, TERMINAL_SCRO
 import { normalizeTerminalGpuRendering } from "../terminal/terminalGpuRendering";
 
 export type ThemeId = "ember" | "obsidian" | "nordic" | "foundry";
-export type AppSettings = { theme: ThemeId; editorFontFamily: string; editorFontSize: number; terminalFontFamily: string; terminalFontSize: number; quickOpenScope: "active" | "all"; collapseOtherFolders: boolean; autoSave: boolean; agentUsageEnabled: boolean; editorMinimap?: boolean; enabledLanguages?: readonly EditorLanguageId[]; languageSetupComplete?: boolean; interfaceSize?: InterfaceSize; terminalUseDefaults?: boolean; terminalDefaultPath?: string; terminalDefaultGroup?: string; terminalRestoreOnStartup?: boolean; terminalScrollback?: number; terminalGpuRendering?: boolean };
+export type AppSettings = { theme: ThemeId; editorFontFamily: string; editorFontSize: number; terminalFontFamily: string; terminalFontSize: number; quickOpenScope: "active" | "all"; collapseOtherFolders: boolean; autoSave: boolean; agentUsageEnabled: boolean; editorMinimap?: boolean; enabledLanguages?: readonly EditorLanguageId[]; languageSetupComplete?: boolean; interfaceSize?: InterfaceSize; terminalUseDefaults?: boolean; terminalDefaultPath?: string; terminalDefaultGroup?: string; terminalRestoreOnStartup?: boolean; terminalScrollback?: number; terminalGpuRendering?: boolean; appsPerWorkspace?: boolean };
 /** Supported font sizes (px) for the editor and terminal; also used when loading stored settings. */
 export const MIN_FONT_SIZE = 8;
 export const MAX_FONT_SIZE = 32;
@@ -16,7 +16,7 @@ export function clampFontSize(value: number): number {
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, value));
 }
 type Shortcut = { keys: string; label: string };
-export type SectionId = "editor" | "languages" | "explorer" | "terminal" | "appearance" | "shortcuts" | "release" | "about";
+export type SectionId = "editor" | "languages" | "explorer" | "terminal" | "apps" | "appearance" | "shortcuts" | "release" | "about";
 type Props = { initialSection?: SectionId; settings: AppSettings; shortcuts: readonly Shortcut[]; onSettingsChange: (value: AppSettings) => void; onClose: () => void };
 type SettingRow = { id: string; section: SectionId; label: string; description?: string; control: ReactNode };
 
@@ -27,6 +27,7 @@ const sections: { id: SectionId; label: string }[] = [
   { id: "languages", label: "Languages" },
   { id: "explorer", label: "Explorer" },
   { id: "terminal", label: "Terminal" },
+  { id: "apps", label: "Apps" },
   { id: "shortcuts", label: "Keyboard shortcuts" },
   { id: "release", label: "Release" },
   { id: "about", label: "About" },
@@ -77,6 +78,7 @@ export function SettingsDialog({ settings, shortcuts, onSettingsChange, onClose,
     { id: "terminal-use-defaults", section: "terminal", label: "Use defaults when opening a terminal", description: "On: new terminals use the default path and group below without asking. Off: opening a terminal asks for the folder and group first.", control: <input className="settings-toggle" type="checkbox" aria-label="Use defaults when opening a terminal" checked={settings.terminalUseDefaults === true} onChange={(event) => onSettingsChange({ ...settings, terminalUseDefaults: event.currentTarget.checked })} /> },
     { id: "terminal-default-path", section: "terminal", label: "Terminal default path", description: "Folder for new terminals while defaults are used. Empty keeps the workspace root.", control: <input className="settings-text" type="text" aria-label="Terminal default path" placeholder="Workspace root" value={settings.terminalDefaultPath ?? ""} maxLength={500} onChange={(event) => onSettingsChange({ ...settings, terminalDefaultPath: event.currentTarget.value })} /> },
     { id: "terminal-default-group", section: "terminal", label: "Terminal default group", description: "Group for new terminals while defaults are used. Empty keeps the active group. A name that matches no group creates one.", control: <input className="settings-text" type="text" aria-label="Terminal default group" placeholder="Active group" value={settings.terminalDefaultGroup ?? ""} maxLength={80} onChange={(event) => onSettingsChange({ ...settings, terminalDefaultGroup: event.currentTarget.value })} /> },
+    { id: "apps-per-workspace", section: "apps", label: "Apps per workspace", description: "Each workspace keeps its own apps, marks and placement. Switching workspaces hides the other workspace's app windows; they stay open and come back with it.", control: <input className="settings-toggle" type="checkbox" aria-label="Apps per workspace" checked={settings.appsPerWorkspace === true} onChange={(event) => onSettingsChange({ ...settings, appsPerWorkspace: event.currentTarget.checked })} /> },
     { id: "agent-usage", section: "terminal", label: "Agent usage", description: "Reads local Codex and Claude Code log files to show token use and limits. Nothing is sent over the network.", control: <input className="settings-toggle" type="checkbox" aria-label="Agent usage" checked={settings.agentUsageEnabled} onChange={(event) => onSettingsChange({ ...settings, agentUsageEnabled: event.currentTarget.checked })} /> },
     ...shortcuts.map((shortcut) => ({ id: "shortcut-" + shortcut.keys + "-" + shortcut.label, section: "shortcuts" as const, label: shortcut.label, control: <kbd className="settings-kbd">{shortcut.keys}</kbd> })),
   ];
