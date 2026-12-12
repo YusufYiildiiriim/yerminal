@@ -86,19 +86,21 @@ Open settings from the **Help & Settings** button at the bottom of the sidebar. 
 
 ## Install
 
-1. Download the latest Windows installer from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). Choose the setup executable (`.exe`) or the MSI installer (`.msi`).
+1. Download the latest build from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). On Windows, choose the setup executable (`.exe`) or the MSI installer (`.msi`). On Linux, choose the `.deb` or the `.AppImage`.
 2. Open yerminal and select a project folder.
 3. Start a shell, or open an agent with the Claude Code or Codex CLI profile.
 
 Requirements and notes:
 
-- **Windows is the only platform that is built and verified.** Linux and macOS builds are not provided.
+- **Windows is the main verified platform.** Linux packages (`.deb`, `.AppImage`) are built in CI for Ubuntu 22.04 and newer. macOS builds are not provided.
+- On Debian or Ubuntu, install the `.deb` with `sudo apt install ./yerminal-*.deb`. For the AppImage, run `chmod +x yerminal-*.AppImage` and then start it.
+- The Apps panel is Windows-only for now and is not available on Linux.
 - The Windows installers are unsigned, so Windows may show a SmartScreen warning.
 - Agent profiles run the `command` from `agents.toml`. Install Claude Code or Codex CLI and make sure it is on your `PATH`.
 - Fetch, pull, and push use the system `git` executable, so your existing Git credentials keep working.
 - The Apps panel needs Brave or Microsoft Edge installed.
 
-Each push to `main` runs the release workflow, which creates a GitHub release tagged `v<app-version>-build.<run-number>`. The release is published only after the Windows build succeeds. To build the installers yourself, see [Development](#development).
+Each push to `main` runs the release workflow, which creates a GitHub release tagged `v<app-version>-build.<run-number>`. The release is published only after all platform builds succeed. To build the installers yourself, see [Development](#development).
 
 ## Tech stack
 
@@ -188,6 +190,7 @@ scripts/                    Tauri CLI wrapper (tauri.mjs, tauri.ps1)
 - The Rust toolchain, installed with [rustup](https://rustup.rs). The Tauri script on Windows expects it in `%USERPROFILE%\.cargo\bin`.
 - The [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for Windows. Install the Visual Studio Build Tools with the MSVC C++ components. The Tauri script loads the Visual Studio developer shell.
 - For MSI packaging, the Windows Script Host optional feature.
+- On Linux, the system packages Tauri needs. On Debian or Ubuntu: `sudo apt install build-essential curl wget file patchelf libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`. On Linux the Tauri script calls the `tauri` CLI directly, so it must be available (it is installed by `npm ci`).
 
 ### Run and build
 
@@ -197,6 +200,7 @@ npm run tauri dev                          # run the desktop app in development
 npm run frontend:dev                       # Vite dev server only; native commands are not available
 npm run build                              # type-check and build the frontend
 npm run tauri -- build --bundles nsis,msi  # Windows installers in src-tauri/target/release/bundle/
+npm run tauri -- build --bundles deb,appimage  # Linux packages in src-tauri/target/release/bundle/
 ```
 
 ### Tests
@@ -228,7 +232,7 @@ Issues and pull requests are welcome.
 
 yerminal is an early release, so expect rough edges.
 
-- Windows is the only verified platform.
+- Windows is the main verified platform. Linux packages are built in CI, and the Apps panel is not available there yet.
 - The Apps panel depends on Brave or Microsoft Edge and on how each app handles its window. Apps that resist being moved or resized may not follow the dock exactly.
 - The explorer updates from file-system events. The Git views are not refreshed by file-system events. Use the refresh button in Git Changes to reload them.
 

@@ -86,19 +86,21 @@ Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşır
 
 ## Kurulum
 
-1. Son Windows kurulum dosyasını [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest) sayfasından indirin. Kurulum çalıştırılabilir dosyasını (`.exe`) ya da MSI dosyasını (`.msi`) seçin.
+1. Son sürümü [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest) sayfasından indirin. Windows'ta kurulum dosyasını (`.exe`) ya da MSI dosyasını (`.msi`), Linux'ta `.deb` ya da `.AppImage` dosyasını seçin.
 2. yerminal'i açın ve bir proje klasörü seçin.
 3. Bir kabuk başlatın ya da Claude Code veya Codex CLI profiliyle bir ajan açın.
 
 Gereksinimler ve notlar:
 
-- **Derlenen ve doğrulanan tek platform Windows'tur.** Linux ve macOS sürümleri sunulmuyor.
+- **Ana doğrulanan platform Windows'tur.** Linux paketleri (`.deb`, `.AppImage`) CI'da Ubuntu 22.04 ve üstü için derlenir. macOS sürümü sunulmuyor.
+- Debian ya da Ubuntu'da `.deb` dosyasını `sudo apt install ./yerminal-*.deb` ile kurun. AppImage için `chmod +x yerminal-*.AppImage` çalıştırıp başlatın.
+- Apps paneli şimdilik yalnızca Windows'ta çalışır, Linux'ta yoktur.
 - Windows kurulum dosyaları imzasız olduğu için Windows SmartScreen uyarısı gösterebilir.
 - Ajan profilleri `agents.toml` içindeki `command` değerini çalıştırır. Claude Code ya da Codex CLI'yi kurun ve `PATH` üzerinde olduğundan emin olun.
 - Fetch, pull ve push işlemleri sistemdeki `git` programını kullanır. Mevcut Git kimlik bilgileriniz bu yüzden çalışmaya devam eder.
 - Apps paneli için Brave ya da Microsoft Edge kurulu olmalı.
 
-`main` dalına her push, `v<uygulama-sürümü>-build.<çalıştırma-numarası>` etiketli bir GitHub sürümü oluşturan sürüm iş akışını çalıştırır. Sürüm, yalnızca Windows derlemesi başarılı olduğunda yayımlanır. Kurulum dosyalarını kendiniz derlemek için [Geliştirme](#geliştirme) bölümüne bakın.
+`main` dalına her push, `v<uygulama-sürümü>-build.<çalıştırma-numarası>` etiketli bir GitHub sürümü oluşturan sürüm iş akışını çalıştırır. Sürüm, yalnızca tüm platform derlemeleri başarılı olduğunda yayımlanır. Kurulum dosyalarını kendiniz derlemek için [Geliştirme](#geliştirme) bölümüne bakın.
 
 ## Teknoloji yığını
 
@@ -188,6 +190,7 @@ scripts/                    Tauri CLI sarmalayıcısı (tauri.mjs, tauri.ps1)
 - [rustup](https://rustup.rs) ile kurulan Rust araç zinciri. Windows'taki Tauri betiği bunu `%USERPROFILE%\.cargo\bin` içinde bekler.
 - Windows için [Tauri 2 ön koşulları](https://v2.tauri.app/start/prerequisites/). MSVC C++ bileşenleriyle Visual Studio Build Tools kurun. Tauri betiği Visual Studio geliştirici kabuğunu yükler.
 - MSI paketlemesi için Windows Script Host isteğe bağlı özelliği.
+- Linux'ta Tauri'nin gerektirdiği sistem paketleri. Debian ya da Ubuntu'da: `sudo apt install build-essential curl wget file patchelf libssl-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev`. Linux'ta Tauri betiği `tauri` CLI'sını doğrudan çağırır; `npm ci` bunu kurar.
 
 ### Çalıştırma ve derleme
 
@@ -197,6 +200,7 @@ npm run tauri dev                          # masaüstü uygulamasını geliştir
 npm run frontend:dev                       # yalnızca Vite geliştirme sunucusu; yerel komutlar kullanılamaz
 npm run build                              # ön yüzün tür denetimi ve derlemesi
 npm run tauri -- build --bundles nsis,msi  # Windows kurulumları src-tauri/target/release/bundle/ içinde
+npm run tauri -- build --bundles deb,appimage  # Linux paketleri src-tauri/target/release/bundle/ içinde
 ```
 
 ### Testler
@@ -228,7 +232,7 @@ Sorunlar (issue) ve pull request'ler memnuniyetle karşılanır.
 
 yerminal erken bir sürümdür, pürüzler olabilir.
 
-- Doğrulanan tek platform Windows'tur.
+- Ana doğrulanan platform Windows'tur. Linux paketleri CI'da derlenir, Apps paneli orada henüz yoktur.
 - Apps paneli Brave veya Microsoft Edge'e ve her uygulamanın kendi pencere davranışına bağlıdır. Taşınmayı ya da boyutlandırılmayı engelleyen uygulamalar dock'u tam olarak takip etmeyebilir.
 - Gezgin dosya sistemi olaylarıyla güncellenir. Git görünümleri dosya sistemi olaylarıyla yenilenmez. Git Changes içindeki yenile düğmesiyle yeniden yükleyin.
 
