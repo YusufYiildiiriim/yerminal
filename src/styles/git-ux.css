@@ -549,7 +549,7 @@
 .git-repository-search input::placeholder { color: var(--text-muted); }
 .git-repository-search input:focus-visible { outline: 0; border-color: var(--theme-accent); }
 .git-repository-search input::-webkit-search-cancel-button { display: none; }
-.git-repository-search-clear { position: absolute; right: calc(var(--space-3) + 4px); top: calc(var(--space-1) + 2px); width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: var(--fs-md, 14px); line-height: 1; cursor: pointer; }
+.git-repository-search-clear { position: absolute; right: calc(var(--space-3) + 4px); top: calc(var(--space-1) + 2px); width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: var(--fs-md); line-height: 1; cursor: pointer; }
 .git-repository-search-clear:hover { color: var(--theme-text); background: var(--hover); }
 .git-repository-slot { display: contents; }
 .git-repository-slot[hidden] { display: none; }
