@@ -50,7 +50,7 @@ export function useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOp
       }
       const isKnownShortcut = hasAppModifier && !event.altKey && (
         (key === "p" && !event.shiftKey)
-        || (event.shiftKey && ["t", "w", "h", "v", "g", "b", "tab"].includes(key))
+        || (event.shiftKey && ["t", "w", "h", "j", "g", "b", "tab"].includes(key))
       );
       if (event.repeat && key !== "tab") {
         if (isKnownShortcut) consumeShortcut();
@@ -66,7 +66,7 @@ export function useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOp
       if (event.shiftKey && key === "t") { consumeShortcut(); void startTerminal(); }
       else if (event.shiftKey && key === "w" && activeTerminalId) { consumeShortcut(); void closeTerminal(activeTerminalId); }
       else if (event.shiftKey && key === "h") { consumeShortcut(); void splitActiveTerminal("horizontal"); }
-      else if (event.shiftKey && key === "v") { consumeShortcut(); void splitActiveTerminal("vertical"); }
+      else if (event.shiftKey && key === "j") { consumeShortcut(); void splitActiveTerminal("vertical"); }
       else if (event.shiftKey && key === "g") { consumeShortcut(); setActiveTool("changes"); setActiveMainView("code"); }
       else if (event.shiftKey && key === "b") { consumeShortcut(); setActiveTool("graph"); setActiveMainView("code"); }
       else if (key === "tab" && activeGroupTerminals.length > 1) {

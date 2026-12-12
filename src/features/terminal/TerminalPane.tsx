@@ -130,16 +130,11 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
     });
     const handleFocus = () => onFocusRef.current(sessionId);
     hostRef.current.addEventListener("focusin", handleFocus);
-    // Right-click: copy the selection (and clear it). Without a selection it pastes nothing; paste is Ctrl+Shift+V / Ctrl+V only,
-    // because agent TUIs (Claude Code, Codex) already paste on right-click and a second paste doubles the input.
+    // Right-click does nothing: copy is Ctrl+Shift+C, paste is Ctrl+Shift+V (agent TUIs also paste on right-click themselves).
     // The event is still prevented and stopped so the webview menu and the pane menu stay out of the terminal body.
     const handleContextMenu = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (!terminal.hasSelection()) return;
-      const selection = terminal.getSelection();
-      terminal.clearSelection();
-      void navigator.clipboard?.writeText(selection).catch(() => {});
     };
     hostRef.current.addEventListener("contextmenu", handleContextMenu);
 
