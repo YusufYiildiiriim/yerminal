@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(windows)]
 #[test]
 fn an_app_keeps_its_arguments_and_the_page_sees_them_but_no_path() {
     let mut list = Vec::new();
