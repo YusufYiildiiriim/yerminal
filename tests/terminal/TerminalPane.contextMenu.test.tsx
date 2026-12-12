@@ -38,6 +38,8 @@ vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), isTauri: () => false }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+const pluginClipboard = vi.hoisted(() => ({ readText: vi.fn(), writeText: vi.fn() }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => pluginClipboard);
 vi.mock("../../src/features/terminal/terminalLinks", () => ({ registerUrlLinks: () => ({ dispose: () => {} }) }));
 
 import { TerminalPane } from "../../src/features/terminal/TerminalPane";
@@ -77,11 +79,10 @@ describe("terminal right-click", () => {
 });
 
 describe("terminal Ctrl+Shift+C / V", () => {
-  const clipboard = { readText: vi.fn(), writeText: vi.fn() };
+  const clipboard = pluginClipboard;
   beforeEach(() => {
     clipboard.readText.mockReset().mockResolvedValue("echo pasted");
     clipboard.writeText.mockReset().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
     render(<TerminalPane sessionId="s3" shell="powershell" workingDirectory={null} active visible onFocus={() => {}} onExit={() => {}} />);
   });
   afterEach(cleanup);
@@ -104,6 +105,14 @@ describe("terminal Ctrl+Shift+C / V", () => {
     expect(handled).toBe(true);
     expect(event.defaultPrevented).toBe(true);
     await waitFor(() => expect(xterm.instance!.paste).toHaveBeenCalledWith("echo pasted"));
+  });
+
+  it("falls back to navigator.clipboard when the plugin throws", async () => {
+    clipboard.readText.mockRejectedValue(new Error("denied"));
+    const web = { readText: vi.fn().mockResolvedValue("from web"), writeText: vi.fn() };
+    Object.defineProperty(navigator, "clipboard", { value: web, configurable: true });
+    press("V");
+    await waitFor(() => expect(xterm.instance!.paste).toHaveBeenCalledWith("from web"));
   });
 
   it("leaves plain Ctrl+C, Ctrl+V and Ctrl+W for the program", () => {

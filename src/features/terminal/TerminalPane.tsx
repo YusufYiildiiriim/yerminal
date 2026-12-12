@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -15,6 +16,16 @@ type TerminalPaneProps = { sessionId: string; shell: ShellKind; profileId?: stri
 // Run commands already written in this app run. A pane that mounts again for the same session must not run them twice.
 const startCommandSent = new Set<string>();
 /** startFailed: the shell could not start at all (not a process that ran and ended). */
+// WebKitGTK rejects navigator.clipboard.readText, so go through the Tauri clipboard plugin and fall back to the web API only if it throws.
+async function readClipboard(): Promise<string> {
+  try { return (await readText()) ?? ""; } catch {
+    try { return (await navigator.clipboard?.readText()) ?? ""; } catch { return ""; }
+  }
+}
+async function writeClipboard(text: string): Promise<void> {
+  try { await writeText(text); } catch { await navigator.clipboard?.writeText(text).catch(() => {}); }
+}
+
 export type TerminalExitOptions = { startFailed?: boolean };
 
 export function TerminalPane({ sessionId, shell, profileId, workingDirectory, active, visible, onLinkHint, onFocus, onExit, startCommand, focusOnStart }: TerminalPaneProps) {
@@ -116,14 +127,14 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       const key = event.key.toLowerCase();
       if (key === "c") {
         event.preventDefault();
-        if (terminal.hasSelection()) void navigator.clipboard?.writeText(terminal.getSelection()).catch(() => {});
+        if (terminal.hasSelection()) void writeClipboard(terminal.getSelection());
         return false;
       }
       if (key === "v") {
         event.preventDefault();
-        void navigator.clipboard?.readText().then((text) => {
+        void readClipboard().then((text) => {
           if (text && !disposed) terminal.paste(text);
-        }).catch(() => {});
+        });
         return false;
       }
       return true;
