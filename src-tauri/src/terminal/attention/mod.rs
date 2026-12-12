@@ -116,3 +116,6 @@ impl SessionAttention {
         self.state().tracker.poll(now, || has_process)
     }
 }
+
+#[cfg(test)]
+mod tests;

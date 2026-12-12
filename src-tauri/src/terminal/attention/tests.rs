@@ -1,0 +1,48 @@
+use super::*;
+
+/// Replays what bash sends for `sleep 8; printf '\e]9;merhaba\a'`: the echo of the typed
+/// line (literal backslashes), then the real OSC 9 in a later chunk, wrapped in prompt sequences.
+#[test]
+fn shell_typed_osc9_after_sleep_produces_a_notice() {
+    let attention = SessionAttention::new(false);
+    // Captured from bash on Ubuntu with VTE shell integration (OSC 666/7/0/133).
+    let prompt = "\x1b]666;vte.shell.postexec=0\x1b\\\x1b]7;file://host/home/user\x1b\\\x1b]0;user@host:~\x1b\\\x1b]666;vte.shell.precmd!\x1b\\\x1b[?2004h\x1b]0;user@host: ~\x07\x1b[01;32muser@host\x1b[00m:\x1b[01;34m~\x1b[00m$ ";
+    assert!(attention.observe_output("s1", prompt).is_none());
+    let typed = r"sleep 8; printf '\e]9;merhaba\a'";
+    for character in typed.chars() {
+        let key = character.to_string();
+        attention.observe_input(&key);
+        assert!(attention.observe_output("s1", &key).is_none());
+    }
+    attention.observe_input("\r");
+    assert!(attention.observe_output("s1", "\r\n\x1b[?2004l\r\x1b]133;C\x1b\\\r\x1b]666;vte.shell.preexec!\x1b\\").is_none());
+
+    let notice = attention
+        .observe_output("s1", "\x1b]9;merhaba\x07")
+        .expect("OSC 9 from the shell should notify");
+    assert_eq!(notice.session_id, "s1");
+    assert_eq!(notice.source, "signal");
+    assert_eq!(notice.body.as_deref(), Some("merhaba"));
+    assert!(attention.observe_output("s1", prompt).is_none());
+}
+
+#[test]
+fn osc9_split_across_chunks_with_prompt_still_notifies() {
+    let attention = SessionAttention::new(false);
+    attention.observe_input("\r");
+    assert!(attention.observe_output("s1", "\x1b]9;mer").is_none());
+    let notice = attention
+        .observe_output("s1", "haba\x07\x1b[?2004h\x1b]0;user@host: ~\x07user@host:~$ ")
+        .expect("split OSC 9 should notify");
+    assert_eq!(notice.body.as_deref(), Some("merhaba"));
+}
+
+#[test]
+fn each_command_rearms_the_signal() {
+    let attention = SessionAttention::new(false);
+    attention.observe_input("\r");
+    assert!(attention.observe_output("s1", "\x1b]9;one\x07").is_some());
+    assert!(attention.observe_output("s1", "\x1b]9;again\x07").is_none());
+    attention.observe_input("\r");
+    assert!(attention.observe_output("s1", "\x1b]9;two\x07").is_some());
+}
