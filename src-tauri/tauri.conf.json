@@ -35,6 +35,10 @@
       "icons/128x128@2x.png",
       "icons/icon.png",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": { "desktopTemplate": "linux/yerminal.desktop" },
+      "rpm": { "desktopTemplate": "linux/yerminal.desktop" }
+    }
   }
 }

@@ -110,6 +110,11 @@ pub fn run() {
             // Toast clicks are only reported for toasts shown after a handler exists.
             terminal::register_attention_actions(_app.handle());
             terminal::spawn_attention_monitor(_app.handle().clone());
+            // Linux: X11 docks read the window icon at runtime (dev runs have no .desktop file).
+            #[cfg(target_os = "linux")]
+            if let (Some(icon), Some(window)) = (_app.default_window_icon().cloned(), _app.get_webview_window("main")) {
+                let _ = window.set_icon(icon);
+            }
             #[cfg(debug_assertions)]
             app_panel::debug_autoopen(_app.handle().clone());
             Ok(())
