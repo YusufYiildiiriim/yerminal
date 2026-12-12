@@ -1,3 +1,4 @@
+import { isWindowsPlatform } from "./platform";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { nameOf, type AppInfo } from "./apps";
 
@@ -44,7 +45,7 @@ export function planWindowClose(facts: CloseFacts): ClosePlan {
 
 /** Names of the hosted apps open right now; [] outside Tauri or when the backend does not answer. */
 export async function hostedAppNames(): Promise<string[]> {
-  if (!isTauri()) return [];
+  if (!isTauri() || !isWindowsPlatform()) return [];
   try {
     const state = await invoke<{ apps?: unknown }>("app_panel_state");
     const ids = Array.isArray(state?.apps) ? state.apps.filter((app): app is string => typeof app === "string") : [];
@@ -59,7 +60,7 @@ export async function hostedAppNames(): Promise<string[]> {
 
 /** Hosted apps open right now; 0 outside Tauri or when the backend does not answer. */
 export async function hostedAppCount(): Promise<number> {
-  if (!isTauri()) return 0;
+  if (!isTauri() || !isWindowsPlatform()) return 0;
   try {
     const state = await invoke<{ apps?: unknown }>("app_panel_state");
     return Array.isArray(state?.apps) ? state.apps.length : 0;
