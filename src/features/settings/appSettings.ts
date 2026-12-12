@@ -6,7 +6,7 @@ import { normalizeInterfaceSize } from "./interfaceSize";
 
 export const SETTINGS_KEY = "yerminal.app-settings.v1";
 const THEME_IDS: readonly ThemeId[] = ["ember", "obsidian", "nordic", "foundry"];
-const DEFAULT_SETTINGS: AppSettings = { theme: "ember", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", rootFolderExpansion: "single", autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING, appsPerWorkspace: false };
+const DEFAULT_SETTINGS: AppSettings = { theme: "ember", editorFontFamily: '"Cascadia Code", Consolas, monospace', editorFontSize: 13, terminalFontFamily: '"Cascadia Code", Consolas, monospace', terminalFontSize: 13, quickOpenScope: "active", rootFolderExpansion: "single", autoSave: false, agentUsageEnabled: false, editorMinimap: true, enabledLanguages: DEFAULT_LANGUAGES, languageSetupComplete: false, interfaceSize: "default", terminalUseDefaults: false, terminalDefaultPath: "", terminalDefaultGroup: "", terminalRestoreOnStartup: true, terminalAgentNotifications: true, terminalDetectIdleAgents: true, terminalScrollback: DEFAULT_TERMINAL_SCROLLBACK, terminalGpuRendering: DEFAULT_TERMINAL_GPU_RENDERING, appsPerWorkspace: false };
 export function readAppSettings(): AppSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
@@ -28,6 +28,8 @@ export function readAppSettings(): AppSettings {
       terminalDefaultPath: typeof raw.terminalDefaultPath === "string" ? raw.terminalDefaultPath.trim().slice(0, 500) : "",
       terminalDefaultGroup: typeof raw.terminalDefaultGroup === "string" ? raw.terminalDefaultGroup.trim().slice(0, 80) : "",
       terminalRestoreOnStartup: raw.terminalRestoreOnStartup !== false,
+      terminalAgentNotifications: raw.terminalAgentNotifications !== false,
+      terminalDetectIdleAgents: raw.terminalDetectIdleAgents !== false,
       terminalScrollback: normalizeTerminalScrollback(raw.terminalScrollback),
       terminalGpuRendering: normalizeTerminalGpuRendering(raw.terminalGpuRendering),
       appsPerWorkspace: raw.appsPerWorkspace === true,

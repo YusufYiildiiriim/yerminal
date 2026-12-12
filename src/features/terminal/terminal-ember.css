@@ -1,6 +1,8 @@
 /* Terminals view in the Ember look (issue #101): pane headers, usage strip,
    new terminal dialog. Imported last in App.tsx so it wins over the earlier shell layers. */
 
+/* Agent waits for the user (issue #154): a neutral ring, not an error colour. */
+.app-shell[data-theme] .terminal-attention-badge { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--theme-text); opacity: .75; }
 .app-shell[data-theme] .terminal-resource-stat { flex: none; font-family: var(--font-mono-ui); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--text-muted); }
 
 /* Pane header and body */

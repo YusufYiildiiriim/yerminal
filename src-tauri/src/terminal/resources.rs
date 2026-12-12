@@ -132,17 +132,7 @@ impl TerminalResourceMonitor {
             .iter()
             .map(|(pid, process)| (pid.clone(), process.start_time()))
             .collect();
-        let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
-        for (pid, process) in system.processes() {
-            if let Some(parent_pid) = process.parent() {
-                let parent_start_time = system
-                    .process(parent_pid.clone())
-                    .map(|parent| parent.start_time());
-                if parent_start_time.is_some_and(|start_time| process.start_time() >= start_time) {
-                    children.entry(parent_pid).or_default().push(pid.clone());
-                }
-            }
-        }
+        let children = child_map(system);
 
         let cpu_count = std::thread::available_parallelism()
             .map(|count| count.get() as f32)
@@ -214,6 +204,50 @@ impl TerminalResourceMonitor {
         self.previous_process_start_times = process_start_times;
         TerminalResourceReport { sessions, total }
     }
+}
+
+/// Parent to children, skipping links to a reused parent pid (a child older than its "parent").
+fn child_map(system: &System) -> HashMap<Pid, Vec<Pid>> {
+    let mut children: HashMap<Pid, Vec<Pid>> = HashMap::new();
+    for (pid, process) in system.processes() {
+        if let Some(parent_pid) = process.parent() {
+            let parent_start_time = system
+                .process(parent_pid.clone())
+                .map(|parent| parent.start_time());
+            if parent_start_time.is_some_and(|start_time| process.start_time() >= start_time) {
+                children.entry(parent_pid).or_default().push(pid.clone());
+            }
+        }
+    }
+    children
+}
+
+/// Ids of the sessions whose root (same pid and start time) still runs and has
+/// at least one descendant process. One process-table refresh, no CPU or memory.
+pub(super) fn roots_with_descendants(
+    system: &mut System,
+    roots: &[TerminalProcessRoot],
+) -> HashSet<String> {
+    if !roots.iter().any(|root| root.running) {
+        return HashSet::new();
+    }
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    let children = child_map(system);
+    roots
+        .iter()
+        .filter(|root| root.running)
+        .filter(|root| {
+            let (Some(process_id), Some(start_time)) = (root.process_id, root.process_start_time) else {
+                return false;
+            };
+            let pid = Pid::from(process_id as usize);
+            system
+                .process(pid.clone())
+                .is_some_and(|process| process.start_time() == start_time)
+                && process_tree(pid, &children).len() > 1
+        })
+        .map(|root| root.session_id.clone())
+        .collect()
 }
 
 pub(super) fn read_process_start_time(process_id: u32) -> Option<u64> {

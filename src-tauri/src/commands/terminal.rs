@@ -162,3 +162,21 @@ pub(crate) fn create_agent_terminal(
         .map_err(|_| "Terminal manager is unavailable".to_owned())?
         .create_agent(app, session_id, &profile_id, working_directory, cols, rows)
 }
+
+/// Mirrors the "Agent notifications" and "Detect idle agents" settings to the backend.
+#[tauri::command]
+pub(crate) fn configure_terminal_attention(enabled: bool, detect_idle: bool) {
+    crate::terminal::configure_attention(enabled, detect_idle);
+}
+
+/// Shows the desktop toast for a terminal that needs attention. The frontend
+/// decides whether to call it (setting on, terminal not in view).
+#[tauri::command]
+pub(crate) fn show_terminal_attention_toast(
+    app: tauri::AppHandle,
+    session_id: String,
+    title: String,
+    body: Option<String>,
+) -> Result<(), String> {
+    crate::terminal::show_attention_toast(&app, session_id, title, body)
+}
