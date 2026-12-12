@@ -4,6 +4,7 @@ import { GitGraphPanel } from "./features/git/GitGraphPanel";
 import { GitChanges } from "./features/git/GitChanges";
 import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
+import { isWindowsPlatform } from "./features/app-panel/platform";
 import { RightActivityRail } from "./shell/RightActivityRail";
 import { useWorkspaceApps } from "./features/app-panel/useWorkspaceApps";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
@@ -87,7 +88,8 @@ function App() {
   const [workspaceFolderRefresh, setWorkspaceFolderRefresh] = useState<{ root: string; path: string; nonce: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
-  const [appPanelOpen, setAppPanelOpen] = useState(() => readDockPrefs().open);
+  const appsSupported = isWindowsPlatform();
+  const [appPanelOpen, setAppPanelOpen] = useState(() => appsSupported && readDockPrefs().open);
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
   const { visible: appPanelVisible, autoHide: appPanelAutoHide, toggleAutoHide: toggleAppPanelAutoHide } = useAppPanelAutoHide({ open: appPanelOpen, setOpen: setAppPanel });
   /** The app selection drawn inside the panel; the rail's Apps button toggles it, launching an app leaves it. */
@@ -115,7 +117,7 @@ function App() {
   // Where the hosted app is shown (issue #106) and the app marks: global, or per workspace with the
   // "Apps per workspace" setting (issue #137), which also gives each workspace its own hosted apps.
   const { icons: appIcons, setIcon: setAppIcon, placement: appPlacement, setPlacement: changeAppPlacement, scope: appScope } = useWorkspaceApps({
-    enabled: settings.appsPerWorkspace === true,
+    enabled: appsSupported && settings.appsPerWorkspace === true,
     workspaceId: activeTerminalWorkspace?.id ?? null,
     workspaceIds: terminalWorkspaceState.workspaces.map((workspace) => workspace.id),
   });
@@ -308,8 +310,8 @@ function App() {
           </div>
         </Panel>
       </PanelGroup>
-      <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />
-      <RightActivityRail appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} />
+      {appsSupported && <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />}
+      <RightActivityRail unsupported={!appsSupported} appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} />
       </div>
       {quickOpenOpen && <QuickOpenDialog
         workspaces={terminalWorkspaceState.workspaces}
@@ -336,4 +338,4 @@ function App() {
   );
 }
 
-export default App;
+export default App;
