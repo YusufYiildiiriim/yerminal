@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const tauri = vi.hoisted(() => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
 
+import { afterEach } from "vitest";
 import { choiceOutcome, hostedAppCount, hostedAppNames, planWindowClose } from "../../src/features/app-panel/closeApps";
 
 // Hosted apps are listed by their saved name, not their raw id.
 describe("hostedAppNames", () => {
   beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
     tauri.invoke.mockReset();
     tauri.isTauri.mockReturnValue(true);
   });
@@ -24,6 +26,7 @@ describe("hostedAppNames", () => {
 describe("hostedAppCount", () => {
 
   beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
     tauri.invoke.mockReset();
     tauri.isTauri.mockReturnValue(true);
   });
@@ -88,5 +91,17 @@ describe("choiceOutcome", () => {
 
   it("Cancel keeps yerminal and its hosted apps as they are", () => {
     expect(choiceOutcome("cancel")).toEqual({ closeHosted: false, quit: false });
+  });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("non-Windows platforms", () => {
+  it("never asks the backend about hosted apps", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    tauri.invoke.mockReset();
+    expect(await hostedAppNames()).toEqual([]);
+    expect(await hostedAppCount()).toBe(0);
+    expect(tauri.invoke).not.toHaveBeenCalled();
   });
 });
