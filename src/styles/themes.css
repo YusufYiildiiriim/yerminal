@@ -282,3 +282,14 @@
   --git-card-body: var(--theme-background);
   --git-card-rule: color-mix(in srgb, var(--theme-text) 16%, var(--theme-surface));
 }
+
+/* Linux (WebKitGTK) only: native selects fall back to the GTK theme (light box, monospace, pale text). Re-skin them with theme tokens; Windows keeps the native WebView2 look. */
+html[data-platform="linux"] .app-shell[data-theme] select {
+  -webkit-appearance: none; appearance: none; font-family: inherit;
+  background-color: var(--theme-raised); color: var(--theme-text);
+  background-image: linear-gradient(45deg, transparent 50%, var(--theme-muted) 50%), linear-gradient(135deg, var(--theme-muted) 50%, transparent 50%);
+  background-position: calc(100% - 12px) 50%, calc(100% - 8px) 50%; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat;
+  padding-right: 22px; cursor: pointer;
+}
+html[data-platform="linux"] .app-shell[data-theme] select.settings-select { background-color: var(--theme-background); font: var(--fs-sm)/16px var(--font-mono-ui); padding-right: 22px; }
+html[data-platform="linux"] .app-shell[data-theme] select option { background-color: var(--theme-raised); color: var(--theme-text); font-family: inherit; }
