@@ -56,7 +56,7 @@ describe("terminal right-click", () => {
     return { host: view.container.querySelector(".terminal-fit") as HTMLElement, onParentContextMenu };
   }
 
-  it("without a selection pastes nothing, and still does not bubble to the pane menu", async () => {
+  it("without a selection does nothing, and still does not bubble to the pane menu", async () => {
     const { host, onParentContextMenu } = mount();
     expect(fireEvent.contextMenu(host)).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -65,13 +65,13 @@ describe("terminal right-click", () => {
     expect(onParentContextMenu).not.toHaveBeenCalled();
   });
 
-  it("copies and clears an existing selection instead of pasting", async () => {
+  it("does not copy or clear an existing selection", () => {
     const { host } = mount();
     xterm.instance!.hasSelection.mockReturnValue(true);
     xterm.instance!.getSelection.mockReturnValue("selected text");
     fireEvent.contextMenu(host);
-    expect(clipboard.writeText).toHaveBeenCalledWith("selected text");
-    expect(xterm.instance!.clearSelection).toHaveBeenCalled();
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(xterm.instance!.clearSelection).not.toHaveBeenCalled();
     expect(xterm.instance!.paste).not.toHaveBeenCalled();
   });
 });
@@ -106,8 +106,13 @@ describe("terminal Ctrl+Shift+C / V", () => {
     await waitFor(() => expect(xterm.instance!.paste).toHaveBeenCalledWith("echo pasted"));
   });
 
-  it("leaves plain Ctrl+C for the shell", () => {
-    expect(press("c", { shiftKey: false }).handled).toBe(false);
+  it("leaves plain Ctrl+C, Ctrl+V and Ctrl+W for the program", () => {
+    for (const key of ["c", "v", "w"]) {
+      const { handled, event } = press(key, { shiftKey: false });
+      expect(handled).toBe(false);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(clipboard.readText).not.toHaveBeenCalled();
   });
 });
 
