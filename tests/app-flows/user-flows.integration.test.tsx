@@ -77,7 +77,7 @@ describe("App user flows", () => {
     seedWorkspace({ editorFontSize: 14 });
     const first = render(<App />);
 
-    await user.click(screen.getByRole("button", { name: "Help & Settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(within(screen.getByRole("group", { name: "Interface size" })).getByRole("button", { name: "Large" }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("yerminal.app-settings.v1") ?? "{}").interfaceSize).toBe("large"));
     expect(document.documentElement.style.getPropertyValue("--ui-scale")).toBe("1.1");
@@ -94,7 +94,7 @@ describe("App user flows", () => {
     seedWorkspace();
     render(<App />);
 
-    await user.click(screen.getByRole("button", { name: "Help & Settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: /Foundry/ }));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("yerminal.app-settings.v1") ?? "{}").theme).toBe("foundry"));
     expect(document.documentElement).toHaveAttribute("data-theme", "foundry");
@@ -102,7 +102,7 @@ describe("App user flows", () => {
     await user.click(screen.getByRole("button", { name: "Close settings" }));
     await user.click(screen.getByRole("button", { name: "Git" }));
     await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "git_status")).toBe(true));
-    await user.click(await screen.findByRole("button", { name: /M.*notes.*U/ }));
+    await user.click(await screen.findByRole("button", { name: /notes.*M/ }));
     const diffRegion = await screen.findByRole("region", { name: "File diff" });
     expect(diffRegion.parentElement).toHaveClass("is-diff");
     expect(await within(diffRegion).findByText("new")).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe("App user flows", () => {
       if (command === "git_diff") return "x".repeat(1024 * 1024 + 1);
       return defaultInvokeResult(command, args);
     });
-    await user.click(screen.getByRole("button", { name: /M.*notes.*U/ }));
+    await user.click(screen.getByRole("button", { name: /notes.*M/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This diff exceeds the 1 MiB preview limit.");
   });
@@ -127,13 +127,13 @@ describe("App user flows", () => {
 
     await user.click(screen.getByRole("button", { name: "Git" }));
     await waitFor(() => expect(invokeMock.mock.calls.some(([command]) => command === "git_status")).toBe(true));
-    await user.click(await screen.findByRole("button", { name: /M.*notes.*U/ }));
+    await user.click(await screen.findByRole("button", { name: /notes.*M/ }));
     await screen.findByRole("region", { name: "File diff" });
     invokeMock.mockImplementation(async (command: string, args?: InvokeArgs) => {
       if (command === "git_diff") throw "Diff is too large to preview (maximum 1 MiB)";
       return defaultInvokeResult(command, args);
     });
-    await user.click(screen.getByRole("button", { name: /M.*notes.*U/ }));
+    await user.click(screen.getByRole("button", { name: /notes.*M/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This diff exceeds the 1 MiB preview limit.");
     expect(screen.queryByText(/Diff is too large to preview/)).not.toBeInTheDocument();
@@ -154,7 +154,7 @@ describe("App user flows", () => {
     render(<App />);
 
     await user.click(screen.getByRole("button", { name: "Git" }));
-    await user.click(await screen.findByRole("button", { name: /M.*journal.*U/ }));
+    await user.click(await screen.findByRole("button", { name: /journal.*M/ }));
 
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("git_diff", expect.objectContaining({ path: otherRoot })));
     expect(invokeMock).not.toHaveBeenCalledWith("git_diff", expect.objectContaining({ path: rootPath, filePath: "journal.md" }));
@@ -172,9 +172,10 @@ describe("App user flows", () => {
 
     await user.click(screen.getByRole("button", { name: "Git" }));
     const banner = await screen.findByRole("region", { name: "Merge in progress" });
-    expect(within(banner).getByText("1 conflict to resolve")).toBeInTheDocument();
-    expect(within(banner).getByRole("button", { name: "Commit merge" })).toBeDisabled();
-    await user.click(within(banner).getByRole("button", { name: "Open src/a.txt" }));
+    expect(within(banner).getByText("Resolve 1 file, then commit the merge.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Commit merge" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Abort merge…" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Open src/a.txt" }));
 
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("read_workspace_text_file", expect.objectContaining({ path: `${rootPath.replace(/[\/]+$/, "")}/src/a.txt` })));
   });
@@ -184,13 +185,14 @@ describe("App user flows", () => {
     const sha = "c".repeat(40);
     seedWorkspace();
     invokeMock.mockImplementation(async (command: string, args?: InvokeArgs) => {
-      if (command === "git_outgoing_commits") return [{ id: sha, shortId: "cccccccc", message: "Local change", author: "Yusuf", timestamp: 1700000000, parents: [], branches: [] }];
+      if (command === "git_outgoing_commits") return [{ id: sha, shortId: "cccccccc", message: "Local change", author: "Alex", timestamp: 1700000000, parents: [], branches: [] }];
       if (command === "git_commit_files") return [{ path: "notes.txt", kind: "modified" }];
       return defaultInvokeResult(command, args);
     });
     render(<App />);
 
     await user.click(screen.getByRole("button", { name: "Git" }));
+    await user.click(await screen.findByRole("tab", { name: /^Outgoing/ }));
     const region = await screen.findByRole("region", { name: "Outgoing commits" });
     await user.click(within(region).getByRole("button", { name: /Local change/ }));
     await user.click(await within(region).findByRole("button", { name: "notes.txt" }));
@@ -210,9 +212,9 @@ describe("App user flows", () => {
     render(<App />);
 
     await user.click(screen.getByRole("button", { name: "Git" }));
+    await user.click(await screen.findByRole("tab", { name: /^History/ }));
     const history = await screen.findByRole("region", { name: "History" });
     expect(screen.queryByRole("region", { name: "Outgoing commits" })).not.toBeInTheDocument();
-    await user.click(within(history).getByRole("button", { name: /^History/ }));
     await user.click(await within(history).findByText("Pushed change"));
     await user.click(await within(history).findByRole("button", { name: "old.txt" }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith(expect.stringMatching(/^git_commit_file_(diff|versions)$/), expect.objectContaining({ commitId: sha, filePath: "old.txt" })));
@@ -227,7 +229,7 @@ describe("App user flows", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Git" }));
-    await waitFor(() => expect(document.querySelector(".git-commit-button .git-commit-label")).toHaveTextContent("Commit staged"));
+    await waitFor(() => expect(document.querySelector(".git-commit-button .git-commit-label")).toHaveTextContent("Commit 1 staged"));
   });
 
   it("groups Git Changes by folder in tree view, remembers the choice, and stages a whole folder", async () => {
@@ -245,10 +247,11 @@ describe("App user flows", () => {
     render(<App />);
 
     await user.click(screen.getByRole("button", { name: "Git" }));
-    expect(await screen.findByText("src/ui/a.tsx")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "More git actions" }));
+    expect(await screen.findByText("a.tsx")).toBeInTheDocument();
+    expect(screen.getAllByText("src/ui").length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Tree view" }));
-    expect(screen.queryByText("src/ui/a.tsx")).not.toBeInTheDocument();
+    expect(document.querySelector(".change-folder")).toBeNull();
     const folder = screen.getByRole("button", { name: "Collapse folder src/ui" });
     expect(screen.getByText("a.tsx")).toBeInTheDocument();
     expect(localStorage.getItem("yerminal.git-change-view")).toBe("tree");

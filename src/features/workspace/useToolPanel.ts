@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ImperativePanelHandle } from "react-resizable-panels";
-import { SIDEBAR_DEFAULT_PERCENT, preservedSidebarPercent, workspaceWidthPx } from "./sidebarWidth";
+import { SIDEBAR_DEFAULT_PERCENT, preservedSidebarPercent, sidebarDefaultPercent, workspacePanelWidthPx } from "./sidebarWidth";
 import type { ToolId } from "./toolDefinitions";
 
 const TOOL_PANEL_AUTO_HIDE_KEY = "yerminal.tool-panel-auto-hide";
@@ -24,8 +24,8 @@ export function useToolPanel() {
   const sidebarPointerRef = useRef(false);
   const [toolsPanelCollapsed, setToolsPanelCollapsed] = useState(false);
   const toolClickRef = useRef<{ toolId: ToolId; initiallyCollapsed: boolean } | null>(null);
-  // The sidebar's px limits are percents of the workspace, and the open app dock takes part of the shell. Measure the
-  // workspace (shell minus dock) so the sidebar minimum stays in px when the dock opens or is resized.
+  // The sidebar's px limits are percents of the PanelGroup (workspace) width minus its handles; the open app dock sits outside it,
+  // so measuring the group keeps the sidebar minimum in px when the dock opens or is resized.
   const shellBodyRef = useRef<HTMLDivElement>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(() => window.innerWidth);
   // Sidebar width in px as the user last left it (drag end). Workspace changes re-apply it; the library's own proportional reflow does not overwrite it.
@@ -38,8 +38,11 @@ export function useToolPanel() {
     const workspace = body?.querySelector<HTMLElement>(":scope > .workspace");
     if (!body || !workspace || typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      const dock = body.querySelector<HTMLElement>(":scope > .app-panel");
-      const next = workspaceWidthPx(body.getBoundingClientRect().width, dock?.getBoundingClientRect().width ?? 0);
+      // The Panel percents are of the PanelGroup width minus its resize handles; the shell body is wider (padding, gap, right rail, dock).
+      const groupWidth = workspace.getBoundingClientRect().width;
+      if (!(groupWidth > 0)) return;
+      const handles = Array.from(workspace.querySelectorAll<HTMLElement>("[data-panel-resize-handle-id]"), (handle) => handle.getBoundingClientRect().width);
+      const next = workspacePanelWidthPx(groupWidth, handles);
       workspaceWidthRef.current = next;
       setWorkspaceWidth(next);
     };
@@ -59,9 +62,18 @@ export function useToolPanel() {
   useLayoutEffect(() => {
     const width = workspaceWidthRef.current;
     // First measurement: the library's default (25 %) of the real workspace is the starting px width.
-    if (sidebarPxRef.current === null) sidebarPxRef.current = SIDEBAR_DEFAULT_PERCENT * width / 100;
+    if (sidebarPxRef.current === null) sidebarPxRef.current = sidebarDefaultPercent(width) * width / 100;
     if (!sidebarReadyRef.current || sidebarCollapsedRef.current) return;
     toolsPanelRef.current?.resize(preservedSidebarPercent(sidebarPxRef.current, width));
+  }, [workspaceWidth]);
+  // The first measurement arrives after the Panel mounted with a window-based default; re-apply once the Panel has registered (passive effects run after commit), without waiting for its first resize callback.
+  useEffect(() => {
+    if (sidebarCollapsedRef.current || sidebarPxRef.current === null) return;
+    try {
+      toolsPanelRef.current?.resize(preservedSidebarPercent(sidebarPxRef.current, workspaceWidth));
+    } catch {
+      // The Panel is not registered yet; its next onResize re-applies through the layout effect above.
+    }
   }, [workspaceWidth]);
   useEffect(() => {
     try {
@@ -76,7 +88,8 @@ export function useToolPanel() {
       toolsPanelRef.current?.collapse();
       setToolsPanelCollapsed(true);
     } else {
-      toolsPanelRef.current?.expand();
+      // Expand only a Panel that auto-hide collapsed; on mount it is already open and expanding it is a no-op.
+      if (sidebarCollapsedRef.current) toolsPanelRef.current?.expand();
       setToolsPanelCollapsed(false);
     }
   }, [toolPanelAutoHide]);

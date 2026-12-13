@@ -1,3 +1,4 @@
+mod attention;
 mod history;
 mod input;
 mod job;
@@ -10,11 +11,14 @@ mod session;
 #[cfg(test)]
 mod test_support;
 
+pub use attention::{
+    configure_attention, register_attention_actions, show_attention_toast, spawn_attention_monitor,
+};
 pub use history::{TerminalOutput, TerminalOutputSnapshot};
 pub use output::TerminalOutputBatch;
 pub use launch::validate_terminal_directory;
 pub use profiles::{agent_profile_list, load_agent_profiles, AgentProfile, AgentProfileInfo};
-pub use resources::{TerminalResourceMonitor, TerminalResourceUsage};
+pub use resources::{TerminalResourceMonitor, TerminalResourceReport};
 pub use session::{
     close_session, reap_all_on_exit, write_to_session, SessionManager, TerminalInput, MAX_TERMINAL_INPUT_BYTES,
 };

@@ -97,10 +97,11 @@ describe("parent branch change while a HEAD branch read is in flight", () => {
     expect(callsOf("git_status")).toBe(2);
 
     // The parent re-reads and now reports a new branch while the card's read is still pending.
+    // The Refresh button left with the reference layout, so a second HEAD event (the automatic path) triggers the re-read.
     state.holdInfo = false;
     state.parentBranch = "feature";
     const remoteBefore = callsOf("git_remote_state");
-    await user.click(screen.getByRole("button", { name: "Refresh repositories and changes" }));
+    emitFsChanged([`${root}\\.git\\HEAD`]);
     await passTime(500);
     const remoteAfterChange = callsOf("git_remote_state");
     expect(remoteAfterChange - remoteBefore).toBe(1);

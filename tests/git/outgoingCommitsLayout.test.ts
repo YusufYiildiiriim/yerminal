@@ -18,11 +18,9 @@ function declarations(selector: string): string {
 }
 
 describe("Outgoing commits list stays bounded in the Git Changes panel", () => {
-  it("gives each opened commit's file list its own capped, vertically scrolling box", () => {
-    const box = declarations(".gb-files-scroll");
-    expect(box).toMatch(/max-height:\s*240px/);
-    expect(box).toMatch(/overflow-y:\s*auto/);
-    expect(box).toMatch(/overflow-x:\s*hidden/);
+  it("does not nest a scroll box in an opened commit's file list: the repository list is the one scroll", () => {
+    expect(declarations(".gb-files-scroll")).not.toMatch(/overflow-y:\s*auto/);
+    expect(declarations(".gb-files-scroll")).not.toMatch(/max-height:/);
   });
 
   it("keeps the Outgoing commits header fully visible below the Push button", () => {

@@ -19,8 +19,6 @@
 body { margin: 0; min-width: 920px; min-height: 600px; overflow: hidden; }
 button { color: inherit; font: inherit; cursor: pointer; }
 .app-shell { width: 100vw; height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
-.titlebar { height: 48px; flex: 0 0 48px; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--border); background: #131418; user-select: none; }
-.brand-name { font-size: var(--fs-md); font-weight: 650; letter-spacing: .1px; }
 
 .icon-button:hover { background: #23242a; border-color: #34363e; }
 
@@ -40,11 +38,7 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .titlebar-shortcut kbd { padding: 3px 6px; border: 1px solid #3a3b44; border-radius: 5px; background: #111216; color: #d5d3df; font: var(--fs-xs) var(--font-mono-ui); white-space: nowrap; }
 .icon-button { border: 1px solid transparent; border-radius: 5px; background: transparent; color: #90929c; display: grid; place-items: center; }
 
-.workspace { flex: 1; min-height: 0; }
-.tools-panel { background: var(--panel); display: flex; flex-direction: column; min-width: 0; }
-.tools-panel[data-autohide-collapsed="true"] { min-width: 64px; overflow: hidden; }
-.tools-panel[data-autohide-collapsed="true"] .workspace-sidebar-content { display: none; }
-.tool-content { flex: 1; min-height: 0; overflow: hidden; }.tool-view { height: 100%; display: flex; flex-direction: column; }
+.tool-view { height: 100%; display: flex; flex-direction: column; }
 .tool-header { padding: 23px 18px 20px; display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid #222329; }
 .tool-header h1 { margin: 0; font-size: var(--fs-md); font-weight: 650; }.tool-header p { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--text-muted); }
 .refresh-button { width: 27px; height: 27px; font-size: var(--fs-xl); }
@@ -53,8 +47,6 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .empty-repository h2 { font-size: var(--fs-sm); margin: 0 0 7px; font-weight: 600; }.empty-repository p { max-width: 210px; margin: 0; color: #82848e; font-size: var(--fs-xs); line-height: 1.6; }
 .primary-button { margin-top: 18px; padding: 7px 12px; border: 1px solid #685ba1; border-radius: 6px; background: #473e70; color: #eeeaff; font-size: var(--fs-xs); }.primary-button:hover { background: #554985; }
 .panel-footnote { height: 39px; flex: 0 0 39px; display: flex; align-items: center; gap: 7px; padding: 0 15px; border-top: 1px solid #24252b; color: var(--text-muted); font-size: var(--fs-xs); }.read-only-mark { color: #7e80a4; font-size: var(--fs-xs); }
-.resize-handle { width: 1px; background: #292a30; cursor: col-resize; transition: background .15s; }.resize-handle:hover, .resize-handle[data-resize-handle-active] { background: var(--accent); width: 2px; }
-.terminal-panel { display: flex; flex-direction: column; min-width: 0; background: #101114; }
 .editor-file-tab-select:focus-visible, .editor-file-tab-close:focus-visible { outline: 2px solid #c2b5ff; outline-offset: -2px; }
 .terminal-workspace-view { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .terminal-workspace-view[hidden] { display: none; }
@@ -126,9 +118,8 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .toolbar-actions { grid-column: 3; grid-row: 1; justify-self: end; min-width: 0; }
 .workspace-switcher { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; }
 .workspace-switcher-icon { color: var(--accent); font-size: var(--fs-sm); }
-.workspace-name-select, .workspace-root-picker select { min-width: 0; border: 1px solid transparent; border-radius: 4px; background: #1b1c21; color: #d3d2dc; font: inherit; font-size: var(--fs-xs); }
-.workspace-name-select { width: 150px; max-width: 100%; padding: 4px 18px 4px 7px; font-weight: 600; }
-.workspace-name-select:hover, .workspace-root-picker select:hover { border-color: #3a3b45; background: #222329; }
+.workspace-root-picker select { min-width: 0; border: 1px solid transparent; border-radius: 4px; background: #1b1c21; color: #d3d2dc; font: inherit; font-size: var(--fs-xs); }
+.workspace-root-picker select:hover { border-color: #3a3b45; background: #222329; }
 .workspace-action { width: 24px; height: 24px; flex: 0 0 24px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #92949e; font-size: var(--fs-md); }
 .workspace-action:hover:not(:disabled) { border-color: #373841; background: #24252b; color: #e4e3eb; }
 .workspace-action.delete:hover:not(:disabled) { border-color: #5e373d; background: #342126; color: #eaa4aa; }
@@ -231,34 +222,21 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .change-action.unstage:hover, .change-action.unstage:focus-visible { border-color: #4c4967; outline: none; background: #29283a; color: #c5bafa; }
 .change-action.discard:hover, .change-action.discard:focus-visible { border-color: #67444a; outline: none; background: #39262c; color: #ef9da5; }
 .change-action:disabled { opacity: .35; cursor: wait; }
-.git-confirm-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: #08090bdc; backdrop-filter: blur(4px); }
-.git-confirm-dialog { width: min(430px, 100%); display: grid; gap: 14px; padding: 17px; border: 1px solid #48414a; border-radius: 10px; background: #191a20; box-shadow: 0 22px 70px #000b; }
-.git-confirm-heading { display: flex; align-items: flex-start; gap: 11px; }
-.git-confirm-heading > span { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border: 1px solid #68464d; border-radius: 7px; background: #33242a; color: #f09da5; font-size: var(--fs-xl); }
-.git-confirm-heading h2 { margin: 1px 0 5px; color: #e8e5ec; font-size: var(--fs-sm); }
-.git-confirm-heading p { margin: 0; color: #9698a2; font-size: var(--fs-xs); line-height: 1.5; }
-.git-confirm-path { max-width: 100%; overflow: hidden; padding: 8px; border: 1px solid #303139; border-radius: 5px; background: #111216; color: #c9c7d1; font: var(--fs-xs) var(--font-mono-ui); text-overflow: ellipsis; white-space: nowrap; }
-.git-confirm-count { margin: 6px 0 0; color: #8d8b97; font-size: var(--fs-xs); }
-.git-confirm-dialog footer { display: flex; justify-content: flex-end; gap: 7px; }
-.git-confirm-dialog footer button { min-height: 29px; padding: 0 10px; border: 1px solid #393a42; border-radius: 5px; background: #23242a; color: #c8c9d0; font-size: var(--fs-xs); }
-.git-confirm-dialog footer .git-confirm-danger { border-color: #71444c; background: #432d33; color: #ffd9dd; }
-.git-confirm-dialog footer .git-confirm-danger:hover:not(:disabled) { border-color: #9e626b; background: #57343b; }
+.git-confirm-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
+.git-confirm-dialog { width: min(520px, 100%); display: grid; gap: 16px; padding: 24px; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); }
+.git-confirm-heading { display: flex; align-items: flex-start; gap: 12px; }
+.git-confirm-heading > span { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-error); font-size: var(--fs-xl); }
+.git-confirm-heading h2 { margin: 0 0 4px; color: var(--theme-text); font: 600 var(--fs-xl)/24px var(--font-display, var(--font-ui)); }
+.git-confirm-heading p { margin: 0; color: var(--text-muted); font-size: var(--fs-md); line-height: 18px; }
+.git-confirm-path { max-width: 100%; overflow: hidden; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-background); color: var(--theme-text); font: var(--fs-sm) var(--font-mono-ui); text-overflow: ellipsis; white-space: nowrap; }
+.git-confirm-count { margin: 6px 0 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.git-confirm-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+.git-confirm-dialog footer button { min-height: 32px; padding: 0 16px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 var(--fs-sm)/16px var(--font-ui); cursor: pointer; }
+.git-confirm-dialog footer .git-confirm-danger { border-color: transparent; background: var(--theme-error); color: var(--theme-on-error, var(--theme-background)); }
+.git-confirm-dialog footer .git-confirm-danger:hover:not(:disabled) { opacity: .9; }
 .git-confirm-dialog footer button:disabled { opacity: .5; cursor: wait; }
 
 
-.workspace-tool-layout { display: flex; min-width: 0; min-height: 0; flex: 1; overflow: hidden; }
-.tool-sidebar { width: 64px; flex: 0 0 64px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; overflow-x: hidden; overflow-y: auto; padding: 7px 4px; border-right: 1px solid var(--border); background: var(--panel-raised); scrollbar-color: #45434f #191a1f; scrollbar-width: thin; transition: width 140ms ease, flex-basis 140ms ease, padding 140ms ease; }
-.tool-sidebar-item { min-width: 0; min-height: 57px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; padding: 5px 2px; border: 0; border-left: 2px solid transparent; border-radius: 5px; background: transparent; color: var(--text-muted); transition: background .15s, color .15s, border-color .15s; }
-.tool-sidebar-item:hover { background: #222329; color: #d6d5df; }
-.tool-sidebar-item.selected { border-left-color: var(--accent); background: #252331; color: #e4e0ff; }
-.tool-sidebar-item:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--accent); outline-offset: -2px; }
-.tool-sidebar-icon { height: 19px; display: grid; place-items: center; color: inherit; font-size: var(--fs-xl); line-height: 1; }
-.tool-sidebar-label { max-width: 56px; overflow-wrap: anywhere; color: inherit; font-size: var(--fs-xs); line-height: 1.15; text-align: center; }
-.tool-sidebar-autohide { min-width: 0; min-height: 35px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; overflow: hidden; margin-top: auto; padding: 4px 2px; border: 0; border-top: 1px solid #2a2b32; background: transparent; color: #858792; font-size: var(--fs-lg); }
-.tool-sidebar-autohide:hover, .tool-sidebar-autohide[aria-pressed="true"] { color: #d8d0ff; }
-.tool-sidebar-autohide-label { color: inherit; font-size: var(--fs-xs); line-height: 1.1; text-align: center; }
-.workspace-sidebar-content { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.tool-content { display: flex; flex: 1; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; }
 .add-tool { flex: 0 0 38px; padding: 0; }
 .workspace-folder-list { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
 .workspace-empty { height: 100%; min-height: 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 20px; text-align: center; }
@@ -353,19 +331,11 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .workspace-navigation { flex: 0 0 auto; display: flex; flex-direction: column; overflow: hidden; }
 .workspace-navigation-controls { display: flex; flex: 0 0 auto; flex-direction: column; gap: 7px; padding: 9px 10px; border-bottom: 1px solid #222329; background: #15161a; }
 .workspace-navigation-controls .workspace-switcher { width: 100%; }
-.workspace-navigation-controls .workspace-name-select { width: 0; max-width: none; flex: 1 1 auto; }
 .workspace-navigation-controls .workspace-root-picker { width: 100%; flex: 1 1 auto; }
 .workspace-navigation-controls .workspace-root-picker select { width: 0; max-width: none; flex: 1 1 auto; }
-@media (max-width: 420px) {
-  .tool-sidebar { width: 56px; flex-basis: 56px; padding-inline: 3px; }
-  .tool-sidebar-label { max-width: 48px; font-size: var(--fs-xs); }
-  .tool-sidebar-item { min-height: 53px; }
-}
 
 /* Keep the activity rail alongside workspace controls and the selected tool. */
 .app-shell[data-theme] .workspace-navigation-controls { background: var(--theme-surface); border-color: var(--theme-border); padding: 12px; gap: 8px; }
-.app-shell[data-theme] .workspace-sidebar-content { background: var(--theme-surface); }
-.app-shell[data-theme] .tool-sidebar { background: var(--theme-chrome); border-color: var(--theme-border); }
 
 /* Toast variants: red = error (default above), green = done, amber = needs attention. */
 .app-toast::before { flex: 0 0 auto; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #79434a; color: #f6d4d8; font-size: var(--fs-xs); font-weight: 700; content: "!"; }

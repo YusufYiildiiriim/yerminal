@@ -2,7 +2,7 @@ export const HELP_SHORTCUTS = [
   { keys: "Ctrl/⌘ + Shift + T", label: "New terminal" },
   { keys: "Ctrl/⌘ + Shift + W", label: "Close active terminal" },
   { keys: "Ctrl/⌘ + Shift + H", label: "Split terminal horizontally" },
-  { keys: "Ctrl/⌘ + Shift + V", label: "Split terminal vertically" },
+  { keys: "Ctrl/⌘ + Shift + J", label: "Split terminal vertically" },
   { keys: "Ctrl/⌘ + Shift + G", label: "Open Git Changes" },
   { keys: "Ctrl/⌘ + Shift + B", label: "Open Git Graph" },
   { keys: "Ctrl/⌘ + Tab", label: "Focus next terminal" },

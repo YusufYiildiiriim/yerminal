@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Shared WCAG contrast helpers for the style guards: theme tokens are read from src/styles/themes.css. */
-export const THEMES = ["obsidian", "nordic", "foundry"] as const;
+export const THEMES = ["obsidian", "nordic", "foundry", "ember"] as const;
 export const SURFACES = ["--theme-background", "--theme-surface", "--theme-raised", "--theme-chrome", "--theme-editor", "--theme-terminal"];
 
 /** WCAG 2.x relative luminance and contrast ratio. */

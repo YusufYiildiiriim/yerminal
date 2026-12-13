@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { PointerMenu, type PointerMenuItem, type PointerMenuTarget } from "../workspace/PointerMenu";
@@ -21,6 +22,10 @@ type Props = {
   onRefresh?: () => void;
   view?: "list" | "tree";
   onViewChange?: (view: "list" | "tree") => void;
+  /** Asks to discard every unstaged change; absent when there is nothing to discard. */
+  onDiscardAll?: () => void;
+  /** Where the not-published card renders (the repository body, outside the narrow action row). */
+  publishSlot?: HTMLElement | null;
 };
 
 function summarize(label: string, message: string): string {
@@ -34,7 +39,7 @@ function summarize(label: string, message: string): string {
  * New branch, Refresh and the list/tree switch live in the ⋯ menu. Nothing is removed, only moved.
  * Without any remote, Publish also appears and asks for a remote URL before it adds the remote and pushes.
  */
-export function SyncBar({ repoPath, refreshKey, onChanged, onError, onAheadChange, onNewBranch, onRefresh, view = "list", onViewChange }: Props) {
+export function SyncBar({ repoPath, refreshKey, onChanged, onError, onAheadChange, onNewBranch, onRefresh, view = "list", onViewChange, onDiscardAll, publishSlot }: Props) {
   const [state, setState] = useState<RemoteState | null>(null);
   const [busy, setBusy] = useState<Operation | null>(null);
   const [menu, setMenu] = useState<PointerMenuTarget | null>(null);
@@ -118,6 +123,7 @@ export function SyncBar({ repoPath, refreshKey, onChanged, onError, onAheadChang
     }
     items.push({ label: "New branch…", onSelect: () => onNewBranch?.(), separatorBefore: items.length > 0 });
     items.push({ label: "Refresh", onSelect: () => onRefresh?.() });
+    if (onDiscardAll) items.push({ label: "Discard all changes…", onSelect: onDiscardAll, separatorBefore: true });
     items.push({ label: view === "list" ? "✓ List view" : "List view", onSelect: () => onViewChange?.("list"), separatorBefore: true });
     items.push({ label: view === "tree" ? "✓ Tree view" : "Tree view", onSelect: () => onViewChange?.("tree") });
     setMenu({ x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + 4, label: "Git actions", items });
@@ -127,18 +133,21 @@ export function SyncBar({ repoPath, refreshKey, onChanged, onError, onAheadChang
   const detached = state?.branch === null;
   const published = state?.upstream != null;
 
-  // Push appears only when something is waiting to be pushed; Publish stays while there is no upstream, and also with no remote at all (it asks for the URL first).
-  const showPublish = state !== null && (hasRemote ? !published || (state.ahead ?? 0) > 0 : true);
+  // Push (or Publish) is always shown: Push with its count even when nothing is ahead, disabled then; Publish while there is no upstream or no remote (it asks for the URL first).
+  const publishCard = Boolean(publishSlot && state?.branch && !published);
+  const showPublish = state !== null && !publishCard;
+  const nothingToPush = published && (state?.ahead ?? 0) === 0;
 
   return <div className="sync-bar" role="group" aria-label="Remote sync">
-    {showPublish && <button type="button" className="sync-button primary" aria-label={published ? "Push to remote" : "Publish branch"} title={published ? `Push to ${state?.upstream}` : hasRemote ? "Publish this branch to the remote" : "Add a remote and publish this branch"} disabled={busy !== null || detached} onClick={() => (hasRemote ? void run("push") : openPublish())}>
+    {showPublish && <button type="button" className="sync-button primary" aria-label={published ? "Push to remote" : "Publish branch"} title={published ? `Push to ${state?.upstream}` : hasRemote ? "Publish this branch to the remote" : "Add a remote and publish this branch"} disabled={busy !== null || detached || nothingToPush} onClick={() => (hasRemote ? void run("push") : openPublish())}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V7M6 12l6-6 6 6" /></svg>
       <span>{busy === "push" ? (published ? "Pushing…" : "Publishing…") : published ? "Push" : "Publish"}</span>
-      {(state?.ahead ?? 0) > 0 && <small className="sync-count" aria-label={`${state?.ahead} commits to push`}>{state?.ahead}</small>}
+      {published && <small className="sync-count" aria-label={`${state?.ahead ?? 0} commits to push`}>{state?.ahead ?? 0}</small>}
     </button>}
-    <button ref={moreRef} type="button" className="sync-button sync-more" aria-label="More git actions" title="More git actions" aria-haspopup="menu" aria-expanded={menu !== null} onClick={openMenu}>
-      <span aria-hidden="true">⋯</span>
+    <button ref={moreRef} type="button" className="sync-button sync-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={menu !== null} onClick={openMenu}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
     </button>
+    {publishCard && publishSlot && createPortal(<div className="publish-card"><span className="publish-card-title">{state?.branch} is not on a remote</span><button type="button" className="publish-card-button" disabled={busy !== null} onClick={() => (hasRemote ? void run("push") : openPublish())}><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1 0 9zM12 16V9m-3 3 3-3 3 3" /></svg>Publish branch</button></div>, publishSlot)}
     <PointerMenu target={menu} onClose={closeMenu} />
     {publishing && state?.branch && <PublishRemoteDialog branch={state.branch} defaultRepoName={suggestRepoName(repoPath.split(/[\\/]/).filter(Boolean).pop() ?? "")} account={account} onSubmit={(choice) => void publishNew(choice)} onCancel={() => setPublishing(false)} />}
   </div>;

@@ -11,6 +11,7 @@ mod free_drag_tests;
 mod free_tests;
 mod fullscreen_tests;
 mod geometry_tests;
+mod icon_tests;
 mod locks_tests;
 mod own_apps_tests;
 mod own_measure_tests;

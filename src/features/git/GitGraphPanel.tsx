@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { LoadingState } from "../../components/LoadingState";
-import { BranchPicker } from "./BranchPicker";
-import { GitGraphBranches } from "./GitGraphBranches";
+import { RepoSelect } from "./RepoSelect";
+import { GitGraphList } from "./GitGraphList";
 import type { CommitFileChange, CommitInfo } from "./gitTypes";
 import { readyRepositories, repoLabel, useRepositoryEntries } from "./repositoryEntries";
 
@@ -23,12 +23,13 @@ export function GitGraphPanel({ repoPaths, onOpenRepository, onError, onOpenFile
     </div>;
   }
   return <div className="gg-panel">
-    {repositories.length > 1 && <label className="gg-repo-picker"><span>Repository</span>
-      <select aria-label="Select repository" value={selected.root} onChange={(event) => setSelectedRoot(event.target.value)}>
-        {repositories.map((info) => <option key={info.root} value={info.root}>{repoLabel(info)}{info.branch ? ` · ${info.branch}` : ""}</option>)}
-      </select>
-    </label>}
-    <div className="gg-branch-switch"><BranchPicker key={selected.root} repoPath={selected.root} currentBranch={selected.branch ?? ""} onChanged={() => setRefreshNonce((value) => value + 1)} onError={onError} /></div>
-    <GitGraphBranches key={selected.root} repoPath={selected.root} reloadKey={refreshNonce} currentBranch={selected.branch ?? ""} onError={onError} onOpenFile={(commit, file) => onOpenFile(commit, file, selected.root)} />
+    {/* Repository row: dot, then the repository name (a themed dropdown with several repositories). Git Graph always shows every branch, so there is no branch picker. */}
+    <div className="gg-repo-row">
+      <span className="gg-repo-dot" aria-hidden="true" />
+      {repositories.length > 1
+        ? <RepoSelect label="Select repository" value={selected.root} onChange={setSelectedRoot} options={repositories.map((info) => ({ value: info.root, label: `${repoLabel(info)}${info.branch ? ` · ${info.branch}` : ""}` }))} />
+        : <span className="gg-repo-name">{repoLabel(selected)}</span>}
+    </div>
+    <GitGraphList key={selected.root} repoPath={selected.root} currentBranch={selected.branch ?? ""} reloadKey={refreshNonce} onError={onError} onChanged={() => setRefreshNonce((value) => value + 1)} onOpenFile={(commit, file) => onOpenFile(commit, file, selected.root)} />
   </div>;
 }

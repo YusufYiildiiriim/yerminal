@@ -48,7 +48,7 @@ pub fn close_all() -> PanelState {
     }
 }
 
-pub fn set_visible(_visible: bool) -> Result<(), String> {
+pub fn set_visible(_visible: bool, _seq: u64) -> Result<(), String> {
     Ok(())
 }
 
@@ -76,3 +76,7 @@ pub fn state() -> PanelState {
 pub fn rescue_orphans(_app: &AppHandle) {}
 
 pub fn release_all(_non_blocking: bool) {}
+
+pub fn app_icon(_id: &str) -> Option<String> {
+    None
+}

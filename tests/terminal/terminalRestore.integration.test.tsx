@@ -6,12 +6,11 @@ const tauri = vi.hoisted(() => ({
   invoke: vi.fn(),
   isTauri: vi.fn(() => true),
   open: vi.fn(async () => null),
-  confirm: vi.fn(async () => true),
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ onFocusChanged: vi.fn(async () => () => {}), onCloseRequested: vi.fn(), destroy: vi.fn(async () => {}) }) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: tauri.open, confirm: tauri.confirm }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: tauri.open }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir: vi.fn() }));
 vi.mock("../../src/features/terminal/TerminalPane", async () => {
   const React = await import("react");
@@ -90,10 +89,10 @@ describe("restoring open terminals on startup", () => {
     render(<App />);
 
     await waitFor(() => expect(createdDirectories()).toEqual([apiDir, root]));
-    expect(screen.queryByRole("dialog", { name: "Open terminal" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New terminal" })).toBeNull();
     expect((await screen.findAllByText("api")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("logs").length).toBeGreaterThan(0);
-    await waitFor(() => expect(document.querySelector(".workspace-terminal-select.selected")).toHaveTextContent("logs"));
+    await waitFor(() => expect(document.querySelector(".ts-card.selected")).toHaveTextContent("logs"));
   });
 
   it("does not start the automatic first terminal when there are saved terminals", async () => {
@@ -184,6 +183,7 @@ describe("saving changes to the open terminals", () => {
 
     fireEvent.contextMenu((await screen.findAllByText("api"))[0].closest("button")!);
     await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Close" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close terminal" }));
 
     await waitFor(() => expect(savedSessions().map((session) => session.name)).toEqual(["logs"]));
   });

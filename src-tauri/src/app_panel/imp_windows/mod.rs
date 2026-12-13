@@ -30,6 +30,7 @@ pub(crate) static BACKDROPS: Mutex<Vec<(isize, i32)>> = Mutex::new(Vec::new());
 
 mod apply;
 mod driver;
+mod icon;
 mod launch;
 mod session;
 mod support;
@@ -37,6 +38,7 @@ mod window_state;
 
 pub(crate) use apply::*;
 pub(crate) use driver::*;
+pub(crate) use icon::app_icon;
 pub(crate) use launch::rescue_orphans;
 pub(crate) use launch::*;
 pub(crate) use session::release_all;

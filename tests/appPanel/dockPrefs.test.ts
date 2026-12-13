@@ -4,7 +4,9 @@ import {
   DOCK_MAX_WIDTH,
   DOCK_MIN_WIDTH,
   clampDockWidth,
+  readDockPlacement,
   readDockPrefs,
+  writeDockPlacement,
   writeDockPrefs,
 } from "../../src/features/app-panel/dockPrefs";
 
@@ -31,6 +33,10 @@ describe("clampDockWidth", () => {
 });
 
 describe("dock preferences", () => {
+  it("opens at 320 px by default, the right panel width of the shell", () => {
+    expect(DOCK_DEFAULT_WIDTH).toBe(320);
+  });
+
   it("defaults to closed with the default width", () => {
     expect(readDockPrefs(memoryStorage())).toEqual({ open: false, width: DOCK_DEFAULT_WIDTH });
   });
@@ -48,3 +54,37 @@ describe("dock preferences", () => {
   });
 });
 
+
+describe("app placement preference", () => {
+  it("defaults to the panel and stays out of the dock width and open state", () => {
+    expect(readDockPlacement(memoryStorage())).toEqual({ mode: "panel" });
+    expect(readDockPrefs(memoryStorage())).toEqual({ open: false, width: DOCK_DEFAULT_WIDTH });
+  });
+
+  it("restores the last placement, in the same stored object as the dock", () => {
+    const storage = memoryStorage();
+    writeDockPlacement({ mode: "split", edge: "bottom", ratio: 0.4 }, storage);
+    expect(readDockPlacement(storage)).toEqual({ mode: "split", edge: "bottom", ratio: 0.4 });
+    expect(JSON.parse(storage.data["yerminal.app-panel"])).toMatchObject({ placement: { mode: "split", edge: "bottom", ratio: 0.4 } });
+  });
+
+  it("keeps the placement when the dock width or open state is written, and the other way round", () => {
+    const storage = memoryStorage();
+    writeDockPlacement({ mode: "full" }, storage);
+    writeDockPrefs({ open: true, width: 410 }, storage);
+    expect(readDockPlacement(storage)).toEqual({ mode: "full" });
+    writeDockPlacement({ mode: "free", rect: { x: 1, y: 2, width: 300, height: 200 } }, storage);
+    expect(readDockPrefs(storage)).toEqual({ open: true, width: 410 });
+  });
+
+  it("reads stores written before the placement existed as the panel", () => {
+    expect(readDockPlacement(memoryStorage({ "yerminal.app-panel": JSON.stringify({ open: true, width: 350 }) }))).toEqual({ mode: "panel" });
+  });
+
+  it("falls back to the panel for corrupt or unknown placement data, keeping the dock prefs", () => {
+    const storage = memoryStorage({ "yerminal.app-panel": JSON.stringify({ open: true, width: 350, placement: { mode: "split", edge: "diagonal" } }) });
+    expect(readDockPlacement(storage)).toEqual({ mode: "panel" });
+    expect(readDockPrefs(storage)).toEqual({ open: true, width: 350 });
+    expect(readDockPlacement(memoryStorage({ "yerminal.app-panel": "{nope" }))).toEqual({ mode: "panel" });
+  });
+});

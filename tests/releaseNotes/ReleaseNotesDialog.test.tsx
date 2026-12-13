@@ -28,10 +28,12 @@ describe("ReleaseNotesDialog", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
-  it("lists releases newest first with the version, date and closed issues", () => {
+  it("lists releases newest first with the version, date and closed issues", async () => {
     render(<ReleaseNotesDialog releases={releases} onClose={() => {}} />);
     const headings = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["0.2.0 · 2026-12-01", "0.1.3 · 2026-11-24"]);
+    expect(headings[0]).toContain("v0.2.0 — 1 Dec 2026");
+    expect(headings[1]).toContain("v0.1.3");
+    await userEvent.setup().click(screen.getByRole("button", { name: /v0.1.3/ }));
     const list = screen.getByRole("list", { name: "Issues closed in 0.1.3" });
     expect(within(list).getByText("#59")).toBeInTheDocument();
     expect(within(list).getByText("Editor tabs of a removed workspace folder stay open")).toBeInTheDocument();
@@ -40,6 +42,7 @@ describe("ReleaseNotesDialog", () => {
   it("opens the GitHub issue in the browser when an issue row is clicked", async () => {
     const user = userEvent.setup();
     render(<ReleaseNotesDialog releases={releases} onClose={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /v0.1.3/ }));
     await user.click(screen.getByRole("button", { name: "Open issue #59" }));
     expect(opener.openUrl).toHaveBeenCalledWith("https://github.com/YusufYiildiiriim/yerminal/issues/59");
   });
@@ -57,7 +60,7 @@ describe("ReleaseNotesDialog", () => {
   it("labels an unreleased version as Upcoming and shows no date", () => {
     render(<ReleaseNotesDialog releases={[{ version: "0.1.4", date: null, issues: [{ number: 63, title: "Version notes page" }] }]} onClose={() => {}} />);
     const headings = screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
-    expect(headings).toEqual(["0.1.4 · Upcoming"]);
+    expect(headings[0]).toContain("v0.1.4 — Upcoming");
   });
 
   it("shows an empty state when there are no releases", () => {

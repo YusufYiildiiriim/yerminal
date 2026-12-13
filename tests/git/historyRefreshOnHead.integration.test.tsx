@@ -89,7 +89,7 @@ describe("history reloads only when HEAD or upstream changes", () => {
     await screen.findByText("b.ts");
     await waitFor(() => expect(tauri.listeners.get("workspace-fs-changed")?.length ?? 0).toBeGreaterThan(0));
 
-    await user.click(screen.getByRole("button", { name: /^History/ }));
+    await user.click(screen.getByRole("tab", { name: /^History/ }));
     await waitFor(() => expect(callsOf("git_pushed_history")).toBe(1));
 
     emitFsChanged([`${root}\\.git\\refs\\heads\\develop`]);
@@ -106,7 +106,7 @@ describe("history reloads only when HEAD or upstream changes", () => {
     await screen.findByText("b.ts");
     await waitFor(() => expect(tauri.listeners.get("workspace-fs-changed")?.length ?? 0).toBeGreaterThan(0));
 
-    await user.click(screen.getByRole("button", { name: /^History/ }));
+    await user.click(screen.getByRole("tab", { name: /^History/ }));
     await waitFor(() => expect(callsOf("git_pushed_history")).toBe(1));
 
     repo.headOid = "bbbb222";
@@ -123,7 +123,7 @@ describe("history reloads only when HEAD or upstream changes", () => {
     await screen.findByText("b.ts");
     await waitFor(() => expect(tauri.listeners.get("workspace-fs-changed")?.length ?? 0).toBeGreaterThan(0));
 
-    await user.click(screen.getByRole("button", { name: /^History/ }));
+    await user.click(screen.getByRole("tab", { name: /^History/ }));
     await waitFor(() => expect(callsOf("git_pushed_history")).toBe(1));
 
     repo.upstreamOid = "uuuu222";
@@ -140,7 +140,7 @@ describe("history reloads only when HEAD or upstream changes", () => {
     await screen.findByText("b.ts");
     await waitFor(() => expect(tauri.listeners.get("workspace-fs-changed")?.length ?? 0).toBeGreaterThan(0));
 
-    await user.click(screen.getByRole("button", { name: /^History/ }));
+    await user.click(screen.getByRole("tab", { name: /^History/ }));
     await waitFor(() => expect(callsOf("git_pushed_history")).toBe(1));
 
     repo.state = "merge in progress";

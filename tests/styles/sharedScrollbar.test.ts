@@ -87,32 +87,3 @@ describe("shared sidebar scrollbar", () => {
     for (const theme of THEMES) expect(tokens[theme]["--theme-text"], theme).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });
-
-describe("agent usage section at the bottom of the sidebar", () => {
-  const SECTION = ".sidebar-agent-usage";
-  const TOGGLE = ".sidebar-agent-toggle";
-
-  it("does not shrink below its content, so the header is never pushed under the divider", () => {
-    const body = ruleBody(SECTION);
-    expect(body).toMatch(/flex:\s*0 0 auto/);
-    expect(body).toMatch(/min-height:\s*auto/);
-  });
-
-  it("keeps the header a full row with its own background above neighbouring borders", () => {
-    const toggle = ruleBody(TOGGLE);
-    expect(toggle).toMatch(/flex:\s*(?:none|0 0 auto)/);
-    expect(toggle).toMatch(/min-height:\s*3[2-9]px/);
-    expect(toggle).toMatch(/position:\s*relative/);
-    expect(toggle).toMatch(/z-index:\s*[1-9]/);
-    expect(toggle).toMatch(/background:\s*var\(--theme-surface\)/);
-  });
-
-  it("draws the divider once, on the section, not on the header", () => {
-    expect(ruleBody(SECTION)).toMatch(/border-top:\s*1px solid var\(--theme-border\)/);
-    expect(ruleBody(TOGGLE)).not.toMatch(/border-(?:top|bottom):\s*1px/);
-  });
-
-  it("uses the type scale for the header, so Interface size Large grows it without clipping", () => {
-    expect(ruleBody(TOGGLE)).toMatch(/font:\s*600 var\(--fs-sm\) var\(--font-ui\)/);
-  });
-});

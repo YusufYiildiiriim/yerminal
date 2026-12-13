@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 
 export type RepositoryInfo = { root: string; branch: string; state: string; headOid?: string | null; upstreamOid?: string | null };
 /** One opened folder. `info` is undefined while its Git state is still being read, null when it is not inside a repository. */
-type RepositoryEntry = { path: string; info: RepositoryInfo | null | undefined };
+export type RepositoryEntry = { path: string; info: RepositoryInfo | null | undefined };
 
 export function repositoryKey(root: string): string {
   return root.replaceAll("\\", "/").replace(/\/+$/, "").toLocaleLowerCase();
@@ -63,4 +63,11 @@ export function readyRepositories(entries: RepositoryEntry[]): RepositoryInfo[] 
 
 export function repoLabel(info: RepositoryInfo): string {
   return info.root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || info.root;
+}
+
+/** Whether a repository (or still-loading folder) path matches a search query on its name or full path, ignoring case. */
+export function matchesRepositoryQuery(path: string, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return path.toLowerCase().includes(needle);
 }

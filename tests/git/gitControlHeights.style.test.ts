@@ -31,7 +31,9 @@ const typography = readFileSync(join(srcDir, "styles", "typography.css"), "utf8"
 const BRANCH_TRIGGER = ".bp-trigger";
 const BRANCH_ADD = ".bp-add";
 const SEGMENT_TAB = ".app-shell[data-theme] .git-tool-switch .tool-primary-switch-item";
-const REPO_SELECT = ".gg-repo-picker select";
+// Round 3: the amber repo button is the .gg-repo-row frame (dot + transparent select + branch chip), so the padding and radius live there.
+const REPO_SELECT = ".gg-repo-row";
+const REPO_SELECT_FIELD = ".repo-select-trigger";
 const CARD_BAND = ".git-card-band";
 const ACTION_ROW = ".git-action-row";
 const HISTORY_TOGGLE = ".hist-toggle";
@@ -68,12 +70,14 @@ describe("shared control height ladder", () => {
     expect(ruleBody(SEGMENT_TAB)).toMatch(/(?<![\w-])height:\s*var\(--control-h-md\)/);
   });
 
-  it("sets the repository select to the 36 px token", () => {
-    expect(ruleBody(REPO_SELECT)).toMatch(/(?<![\w-])height:\s*var\(--control-h-lg\)/);
+  it("sizes the repository select by its reference padding (8px 12px, 8px radius), not a fixed 36 px height", () => {
+    // Reference git-graph.html: the repo control is padded, not 36 px tall; the old 36 px lock made it read as a thin strip.
+    expect(ruleBody(REPO_SELECT)).toMatch(/padding:\s*8px 12px/);
+    expect(ruleBody(REPO_SELECT)).toMatch(/border-radius:\s*8px/);
   });
 
   it("keeps none of the branch and tab controls on a fixed 22, 24 or 26 px height", () => {
-    for (const selector of [BRANCH_TRIGGER, BRANCH_ADD, SEGMENT_TAB, REPO_SELECT]) {
+    for (const selector of [BRANCH_TRIGGER, BRANCH_ADD, SEGMENT_TAB, REPO_SELECT, REPO_SELECT_FIELD]) {
       expect(ruleBody(selector), selector).not.toMatch(/(?<![\w-])height:\s*\d+px/);
     }
   });

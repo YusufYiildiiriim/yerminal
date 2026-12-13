@@ -417,14 +417,29 @@ impl SessionOutput {
 
 /// Reads until EOF, pushing decoded text into `output`, then flushes the tail
 /// and calls `on_end`.
+#[cfg(test)]
 pub(super) fn run_reader_loop(reader: &mut dyn Read, output: &SessionOutput, on_end: impl FnOnce()) {
+    run_reader_loop_observed(reader, output, |_| {}, on_end);
+}
+
+/// `run_reader_loop` that also shows each decoded chunk to `observe` (read only).
+pub(super) fn run_reader_loop_observed(
+    reader: &mut dyn Read,
+    output: &SessionOutput,
+    mut observe: impl FnMut(&str),
+    on_end: impl FnOnce(),
+) {
     let mut buffer = [0_u8; READ_BUFFER_BYTES];
     let mut decoder = Utf8ChunkDecoder::default();
     loop {
         output.wait_until_flowing();
         match reader.read(&mut buffer) {
             Ok(0) => break,
-            Ok(length) => output.push(decoder.decode(&buffer[..length])),
+            Ok(length) => {
+                let text = decoder.decode(&buffer[..length]);
+                observe(&text);
+                output.push(text);
+            }
             Err(error) if error.kind() == ErrorKind::Interrupted => continue,
             Err(_) => break,
         }

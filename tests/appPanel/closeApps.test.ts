@@ -3,10 +3,30 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const tauri = vi.hoisted(() => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
 
-import { choiceOutcome, hostedAppCount, planWindowClose } from "../../src/features/app-panel/closeApps";
+import { afterEach } from "vitest";
+import { choiceOutcome, hostedAppCount, hostedAppNames, planWindowClose } from "../../src/features/app-panel/closeApps";
+
+// Hosted apps are listed by their saved name, not their raw id.
+describe("hostedAppNames", () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
+    tauri.invoke.mockReset();
+    tauri.isTauri.mockReturnValue(true);
+  });
+
+  it("names each hosted app by its saved name and falls back to the id", async () => {
+    tauri.invoke.mockImplementation(async (command: string) => (command === "app_panel_state"
+      ? { apps: ["x", "youtube"], active: "x", free: [] }
+      : [{ id: "x", name: "Notes Web" }]));
+    expect(await hostedAppNames()).toEqual(["Notes Web", "youtube"]);
+    expect(tauri.invoke).toHaveBeenCalledWith("app_panel_apps_list");
+  });
+});
 
 describe("hostedAppCount", () => {
+
   beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
     tauri.invoke.mockReset();
     tauri.isTauri.mockReturnValue(true);
   });
@@ -71,5 +91,17 @@ describe("choiceOutcome", () => {
 
   it("Cancel keeps yerminal and its hosted apps as they are", () => {
     expect(choiceOutcome("cancel")).toEqual({ closeHosted: false, quit: false });
+  });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("non-Windows platforms", () => {
+  it("never asks the backend about hosted apps", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (X11; Linux x86_64)");
+    tauri.invoke.mockReset();
+    expect(await hostedAppNames()).toEqual([]);
+    expect(await hostedAppCount()).toBe(0);
+    expect(tauri.invoke).not.toHaveBeenCalled();
   });
 });

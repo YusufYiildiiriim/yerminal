@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { handleMenuNavigationKey } from "../workspace/menuKeyboard";
+import { isolatedMenuEvents, menuPortalHost, useAnchoredMenu } from "../workspace/anchoredMenu";
 
 export type PaneMenuGroup = { id: string; name: string };
 
@@ -20,6 +22,8 @@ export function TerminalPaneMenu({ terminalName, moveTargets, onRename, onMove, 
   const [moveOpen, setMoveOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const dismissMenu = useCallback(() => { setOpen(false); setMoveOpen(false); }, []);
+  useAnchoredMenu(open, triggerRef, menuRef, dismissMenu);
 
   useEffect(() => {
     if (!open) return;
@@ -62,7 +66,7 @@ export function TerminalPaneMenu({ terminalName, moveTargets, onRename, onMove, 
     <button ref={triggerRef} type="button" className="pane-icon-button pane-more" aria-label={`More actions for ${terminalName}`} title="More actions" aria-haspopup="menu" aria-expanded={open} onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></svg>
     </button>
-    {open && <div ref={menuRef} className="pane-menu" role="menu" aria-label={`${terminalName} actions`}>
+    {open && createPortal(<div ref={menuRef} className="pane-menu" role="menu" aria-label={`${terminalName} actions`} {...isolatedMenuEvents}>
       <button type="button" role="menuitem" className="pane-menu-item" onClick={() => choose(onRename)}>Rename</button>
       {moveTargets.length > 0 && <>
         <button type="button" role="menuitem" className="pane-menu-item" aria-expanded={moveOpen} onClick={() => setMoveOpen((value) => !value)}>
@@ -74,7 +78,7 @@ export function TerminalPaneMenu({ terminalName, moveTargets, onRename, onMove, 
       <button type="button" role="menuitem" className="pane-menu-item" onClick={() => choose(onSplit)}>Split right</button>
       <div className="pane-menu-sep" role="separator" />
       <button type="button" role="menuitem" className="pane-menu-item" onClick={() => choose(onClose)}>Close</button>
-    </div>}
+    </div>, menuPortalHost())}
   </div>;
 }
 

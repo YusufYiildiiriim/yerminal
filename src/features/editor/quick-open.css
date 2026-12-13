@@ -6,7 +6,7 @@
   align-items: flex-start;
   justify-content: center;
   padding: min(12vh, 100px) 16px 24px;
-  background: rgb(0 0 0 / 42%);
+  background: color-mix(in srgb, var(--theme-background) 96%, transparent);
   color: var(--theme-text, #ecebf4);
 }
 .quick-open-dialog {

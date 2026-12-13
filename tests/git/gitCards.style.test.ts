@@ -47,8 +47,8 @@ describe("Git Changes section cards: tones come from the theme tokens, defined o
 });
 
 describe("Git Changes section cards: structure and scroll", () => {
-  it("separates cards by 16 px", () => {
-    expect(ruleBody(".git-cards")).toMatch(/gap:\s*16px/);
+  it("separates cards by 8 px (reference change-list rhythm)", () => {
+    expect(ruleBody(".git-cards")).toMatch(/gap:\s*var\(--space-2\)/);
   });
 
   it("gives the header row the surface tone and a rule under it, with a 12 px / 600 title", () => {
@@ -66,10 +66,10 @@ describe("Git Changes section cards: structure and scroll", () => {
     expect(body).toMatch(/padding:\s*8px/);
   });
 
-  it("bounds each body to about six and a half rows and scrolls it on its own", () => {
+  it("does not nest a scroll inside a card: the section panel owns the one scroll", () => {
     const body = ruleBody(".git-card-body");
-    expect(body).toMatch(/max-height:\s*198px/);
-    expect(body).toMatch(/overflow-y:\s*auto/);
+    expect(body).not.toMatch(/max-height:\s*198px/);
+    expect(body).not.toMatch(/overflow-y:\s*auto/);
   });
 
   it("turns the chevron when a card is collapsed", () => {

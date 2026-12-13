@@ -1,8 +1,8 @@
 /* Git Changes sections as cards: a header band above a recessed body with its own scroll (GitCard.tsx).
    Tones are theme tokens (--git-card-band, --git-card-body, --git-card-rule in themes.css). */
 
-/* The card stack: cards are separated by 16 px and inset from the panel edges. */
-.git-cards { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 0 var(--space-3) var(--space-2); }
+/* The card stack: cards are separated by 8 px (the reference change-list rhythm) and inset from the panel edges. */
+.git-cards { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: 0 var(--space-3) var(--space-2); }
 
 .git-card { display: flex; flex-direction: column; min-width: 0; }
 
@@ -28,9 +28,9 @@
 .git-card-chev { flex: none; font-size: var(--fs-xs); color: var(--text-muted); transition: transform .12s ease; }
 .git-card.is-collapsed .git-card-chev { transform: rotate(-90deg); }
 
-/* The recessed body is bounded (about six and a half rows) and scrolls on its own when its content overflows. */
+/* The recessed body grows with its rows; the repository list is the one scroll, so a card never nests one. */
 .git-card-body {
-  min-width: 0; max-height: 198px; overflow-y: auto; overflow-x: hidden; padding: 8px;
+  min-width: 0; overflow: visible; padding: 8px;
   border-radius: 8px; background: var(--git-card-body);
 }
 .git-card-body[hidden] { display: none; }
@@ -45,10 +45,15 @@
 .git-action-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--space-3) var(--space-2); container-type: inline-size; }
 .git-action-label { flex: none; font-size: var(--fs-xs); color: var(--text-muted); }
 @container (max-width: 260px) {
-  .git-action-label { display: none; }
   /* Narrow rail: a card title wraps onto a second line instead of cutting its words, and commit metadata drops its dot separators. */
   .git-card-title { white-space: normal; }
   .gb-sub > [aria-hidden="true"] { display: none; }
+}
+/* While the action row's content box is 336 px or less (a 360 px body; the row's 12 px padding is outside the query), Publish and Push show only their icon and count and the Branch word is hidden. Wider, both words fit beside the branch label. The Publish word stays in the aria-label and the title either way. */
+@container (max-width: 336px) {
+  .git-action-label { display: none; }
+  .git-action-row .sync-button.primary { flex: none; min-width: 0; padding: var(--space-1); }
+  .git-action-row .sync-button.primary > span { display: none; }
 }
 
 /* Inside the action row the toolbar and the branch picker sit on one line without their own top padding. */
@@ -56,3 +61,5 @@
 .git-action-row > .sync-bar .sync-button { flex: none; }
 .git-action-row > .git-repository-branch-row { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; padding: 0; overflow: hidden; }
 .git-action-row .git-repository-branch-row .branch-picker { flex: 1 1 auto; }
+/* The branch trigger trims its side padding here so a typical branch name keeps its full label beside the icon-only sync toolbar. */
+.git-action-row .bp-trigger { padding: 0 4px; }

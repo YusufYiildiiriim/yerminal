@@ -39,7 +39,7 @@ async function openGit(user: ReturnType<typeof userEvent.setup>) {
 afterEach(() => cleanup());
 
 describe("Git Changes layout A: header summary", () => {
-  it("puts the status summary, with the ahead count, in the repository header", async () => {
+  it("shows the ahead count as a badge on the repository selector, under a Repository label", async () => {
     const user = userEvent.setup();
     setup([
       { path: "a.ts", kind: "modified", staged: true, unstaged: false },
@@ -49,8 +49,10 @@ describe("Git Changes layout A: header summary", () => {
     render(<App />);
     await openGit(user);
 
-    const summary = await screen.findByText("1 staged · 2 changes · ↑3");
-    expect(summary.closest(".git-repository-toggle")).not.toBeNull();
+    const badge = await screen.findByText("↑3");
+    expect(badge.closest(".git-repository-toggle")).not.toBeNull();
+    expect(screen.getByText("Repository")).toBeInTheDocument();
+    expect(screen.queryByText("1 staged · 2 changes · ↑3")).toBeNull();
   });
 
   it("omits the ahead part when nothing is waiting to be pushed", async () => {
@@ -59,7 +61,8 @@ describe("Git Changes layout A: header summary", () => {
     render(<App />);
     await openGit(user);
 
-    expect(await screen.findByText("0 staged · 1 changes")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector(".git-repository-name")).not.toBeNull());
+    expect(document.querySelector(".git-repository-ahead")).toBeNull();
   });
 });
 
@@ -95,7 +98,7 @@ describe("Git Changes layout A: toolbar and menu keep every action", () => {
 
     expect(await screen.findByRole("button", { name: "Push to remote" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Fetch from remote" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "More git actions" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     const menu = await screen.findByRole("menu");
     for (const name of [/Fetch/, /Pull/, "New branch…", "Refresh", "Tree view"]) {
       expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
@@ -111,8 +114,8 @@ describe("Git Changes layout A: toolbar and menu keep every action", () => {
     render(<App />);
     await openGit(user);
 
-    await screen.findByText("src/ui/a.tsx");
-    await user.click(screen.getByRole("button", { name: "More git actions" }));
+    await screen.findByText("a.tsx");
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     await user.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Tree view" }));
     expect(await screen.findByRole("button", { name: "Collapse folder src/ui" })).toBeInTheDocument();
   });

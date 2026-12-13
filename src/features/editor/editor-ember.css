@@ -1,0 +1,118 @@
+/* Editor view, Ember (issue #102): group cards, tab strip, status footer, Monaco minimap and the Split | Free footer.
+   Colours come from the Ember tokens in themes.css. Selectors sit under .app-shell[data-theme] .code-workspace (or the
+   footer's own class) so they outrank the older layers in app.css, main-ux.css and themes.css. */
+
+/* Group cards: a surface card with a token border and an 8 px radius. Free mode keeps its own position and resize rules. */
+.app-shell[data-theme] .code-workspace .editor-group-pane:not(.free) {
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+  overflow: hidden;
+}
+.app-shell[data-theme] .code-workspace .editor-group-pane.free {
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-surface);
+}
+/* Free mode: the focused group takes the accent border; a group being dragged or resized also takes it. */
+.app-shell[data-theme] .code-workspace .editor-group-pane.free.active { border-color: var(--theme-accent); }
+.app-shell[data-theme] .code-workspace .editor-group-pane.free[data-dragging="true"],
+.app-shell[data-theme] .code-workspace .editor-group-pane.free[data-resizing="true"] { border-color: var(--theme-accent); }
+.app-shell[data-theme] .code-workspace .editor-group-pane.active .editor-group-indicator { background: var(--theme-accent); }
+.app-shell[data-theme] .code-workspace .editor-group-indicator { background: var(--text-muted); }
+
+/* Group toolbar: the group title, its count and the move and close controls on the surface. */
+.app-shell[data-theme] .code-workspace .editor-group-heading {
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+}
+.app-shell[data-theme] .code-workspace .editor-group-title { color: var(--theme-text); font-family: var(--font-text); font-weight: 500; }
+.app-shell[data-theme] .code-workspace .editor-group-count { color: var(--text-muted); }
+.app-shell[data-theme] .code-workspace .editor-group-close { width: 24px; height: 24px; border-radius: 4px; color: var(--text-muted); }
+.app-shell[data-theme] .code-workspace .editor-group-close:hover { background: var(--hover); color: var(--theme-text); }
+
+/* Tab strip: tabs sit on the strip's bottom line; the active tab takes the selected surface and the accent label. */
+.app-shell[data-theme] .code-workspace .editor-file-tabs {
+  height: auto;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 8px 8px 0;
+  border-bottom: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+}
+.app-shell[data-theme] .code-workspace .editor-file-tab {
+  min-width: 100px;
+  max-width: 220px;
+  height: 30px;
+  align-items: center;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+.app-shell[data-theme] .code-workspace .editor-file-tab:hover { background: var(--hover); color: var(--theme-text); }
+.app-shell[data-theme] .code-workspace .editor-file-tab.selected {
+  background: var(--theme-selected, color-mix(in srgb, var(--theme-text) 12%, var(--theme-surface)));
+  border-color: var(--theme-border);
+  color: var(--theme-accent);
+}
+.app-shell[data-theme] .code-workspace .editor-file-tab-select { font-family: var(--font-text); font-size: var(--fs-md); font-weight: 500; padding: 0 0 0 12px; }
+.app-shell[data-theme] .code-workspace .editor-file-tab-icon { color: var(--text-muted); }
+.app-shell[data-theme] .code-workspace .editor-file-tab-dirty-mark { color: var(--text-amber); }
+.app-shell[data-theme] .code-workspace .editor-file-tab-readonly-mark { color: var(--text-muted); }
+.app-shell[data-theme] .code-workspace .editor-file-tab-close { width: 20px; flex: 0 0 20px; height: 20px; align-self: center; margin-right: 6px; border-radius: 4px; color: var(--text-muted); font-size: var(--fs-md); }
+.app-shell[data-theme] .code-workspace .editor-file-tab-close:hover { background: var(--hover); color: var(--theme-text); }
+.app-shell[data-theme] .code-workspace .editor-tabs-empty { align-self: center; padding: 0 8px; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* Read-only and status messages sit on the editor surface in muted text. */
+.app-shell[data-theme] .code-workspace .code-editor-message,
+.app-shell[data-theme] .code-workspace .code-editor-empty p { color: var(--text-muted); }
+.app-shell[data-theme] .code-workspace .code-editor-empty h2 { color: var(--theme-text); font-family: var(--font-display); font-weight: 600; }
+
+/* Status footer: 28 px, mono text on the surface. */
+.app-shell[data-theme] .code-workspace .code-editor-statusbar {
+  height: 28px;
+  flex: 0 0 28px;
+  gap: 16px;
+  padding: 0 12px;
+  border-top: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  color: var(--text-muted);
+  font: 400 12px/16px var(--font-code);
+}
+
+/* Monaco minimap slider: a rounded inset card; the accent shows only while the slider is dragged. */
+.app-shell[data-theme] .code-workspace .monaco-code-editor .minimap-slider .slider { border-radius: 8px; background: color-mix(in srgb, var(--text-muted) 14%, transparent); }
+.app-shell[data-theme] .code-workspace .monaco-code-editor .minimap-slider .slider.active { background: color-mix(in srgb, var(--theme-accent) 35%, transparent); }
+
+/* Split | Free footer in the Editor panel: a segmented control on the surface. */
+.app-shell[data-theme] .editor-layout-mode-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-background);
+}
+.app-shell[data-theme] .editor-layout-mode-toggle button {
+  min-width: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 12px/16px var(--font-text);
+}
+.app-shell[data-theme] .editor-layout-mode-toggle button:hover { background: var(--hover); color: var(--theme-text); }
+.app-shell[data-theme] .editor-layout-mode-toggle button.selected {
+  background: var(--theme-selected, color-mix(in srgb, var(--theme-text) 12%, var(--theme-surface)));
+  color: var(--theme-accent);
+  box-shadow: none;
+}

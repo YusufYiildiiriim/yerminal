@@ -37,6 +37,7 @@ fn only_exe_files_that_exist_on_a_local_drive_are_accepted() {
     assert!(validate_exe(CHARMAP, &exists, &|_: &Path| true).is_err());
 }
 
+#[cfg(windows)]
 #[test]
 fn default_name_is_the_file_stem() {
     assert_eq!(default_name(CHARMAP), "charmap");

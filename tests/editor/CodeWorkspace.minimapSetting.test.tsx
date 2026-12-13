@@ -18,7 +18,7 @@ const tab: EditorFileTab = {
 };
 const settings: AppSettings = {
   theme: "obsidian", editorFontFamily: "Consolas", editorFontSize: 13, terminalFontFamily: "Consolas", terminalFontSize: 13,
-  quickOpenScope: "active", collapseOtherFolders: false, autoSave: false, agentUsageEnabled: false, languageSetupComplete: true,
+  quickOpenScope: "active", rootFolderExpansion: "independent", autoSave: false, agentUsageEnabled: false, languageSetupComplete: true,
 };
 
 function renderWith(value: AppSettings) {

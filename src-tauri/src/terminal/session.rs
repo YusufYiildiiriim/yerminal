@@ -7,6 +7,7 @@ use std::{
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use tauri::AppHandle;
 
+use super::attention::SessionAttention;
 use super::history::TerminalOutputSnapshot;
 use super::job::ProcessJob;
 use super::input::InputQueue;
@@ -17,6 +18,7 @@ use super::reader::{spawn_output_reader, OutputGate};
 use super::resources::{read_process_start_time, TerminalProcessRoot};
 use super::{ShellKind, TerminalInfo};
 
+mod idle;
 mod reap;
 #[cfg(test)]
 use reap::reap_all_bounded;
@@ -32,6 +34,7 @@ pub(super) struct TerminalSession {
     pub(super) child: Mutex<Box<dyn Child + Send + Sync>>,
     pub(super) output: Arc<SessionOutput>,
     pub(super) output_gate: Arc<OutputGate>,
+    pub(super) attention: Arc<SessionAttention>,
     pub(super) job: Option<ProcessJob>,
 }
 
@@ -78,6 +81,7 @@ pub struct TerminalInput(Arc<TerminalSession>);
 impl TerminalInput {
     pub fn write(&self, data: &str) -> Result<(), String> {
         validate_terminal_input(data)?;
+        self.0.attention.observe_input(data);
         self.0.pty_input.enqueue(data.as_bytes())
     }
 }
@@ -125,6 +129,7 @@ impl SessionManager {
             executable,
             Vec::new(),
             shell.label().to_owned(),
+            false,
             cwd,
             cols,
             rows,
@@ -159,6 +164,7 @@ impl SessionManager {
             executable,
             profile.args,
             profile.name,
+            true,
             cwd,
             cols,
             rows,
@@ -221,6 +227,7 @@ impl SessionManager {
         executable: String,
         args: Vec<String>,
         label: String,
+        program_root: bool,
         cwd: PathBuf,
         cols: u16,
         rows: u16,
@@ -275,6 +282,7 @@ impl SessionManager {
         let working_directory = cwd.to_string_lossy().into_owned();
         let output = SessionOutput::new(&id);
         let output_gate = Arc::new(OutputGate::new());
+        let attention = Arc::new(SessionAttention::new(program_root));
         let session = Arc::new(TerminalSession {
             process_id,
             process_start_time,
@@ -285,10 +293,11 @@ impl SessionManager {
             child: Mutex::new(child),
             output: Arc::clone(&output),
             output_gate: Arc::clone(&output_gate),
+            attention: Arc::clone(&attention),
             job,
         });
         self.sessions.insert(id.clone(), Arc::clone(&session));
-        if let Err(error) = spawn_output_reader(app, id.clone(), reader, output, output_gate) {
+        if let Err(error) = spawn_output_reader(app, id.clone(), reader, output, output_gate, attention) {
             self.remove_and_reap(&id);
             return Err(error);
         }
@@ -307,30 +316,34 @@ impl SessionManager {
         if session_ids.len() > 128 {
             return Err("Too many terminal sessions requested".to_owned());
         }
-        Ok(session_ids
-            .iter()
-            .map(|id| {
-                let Some(session) = self.sessions.get(id) else {
-                    return TerminalProcessRoot {
-                        session_id: id.clone(),
-                        process_id: None,
-                        process_start_time: None,
-                        running: false,
-                    };
-                };
-                let running = session
-                    .child
-                    .lock()
-                    .map(|mut child| matches!(child.try_wait(), Ok(None)))
-                    .unwrap_or(false);
-                TerminalProcessRoot {
-                    session_id: id.clone(),
-                    process_id: session.process_id,
-                    process_start_time: session.process_start_time,
-                    running,
-                }
-            })
-            .collect())
+        Ok(session_ids.iter().map(|id| self.process_root(id)).collect())
+    }
+
+    /// Process roots of every session this manager owns, for the all-terminals total.
+    pub(crate) fn all_process_roots(&self) -> Vec<TerminalProcessRoot> {
+        self.sessions.keys().map(|id| self.process_root(id)).collect()
+    }
+
+    fn process_root(&self, id: &str) -> TerminalProcessRoot {
+        let Some(session) = self.sessions.get(id) else {
+            return TerminalProcessRoot {
+                session_id: id.to_owned(),
+                process_id: None,
+                process_start_time: None,
+                running: false,
+            };
+        };
+        let running = session
+            .child
+            .lock()
+            .map(|mut child| matches!(child.try_wait(), Ok(None)))
+            .unwrap_or(false);
+        TerminalProcessRoot {
+            session_id: id.to_owned(),
+            process_id: session.process_id,
+            process_start_time: session.process_start_time,
+            running,
+        }
     }
 
     /// Looks up a session's input handle so callers can release the manager

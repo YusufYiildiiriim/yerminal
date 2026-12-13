@@ -18,10 +18,12 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(), revealItemInDir:
 
 describe("workspace sidebar with the app dock open", () => {
   beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
     localStorage.setItem("yerminal.app-panel", JSON.stringify({ open: true, width: 380 }));
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     cleanup();
     localStorage.clear();
   });

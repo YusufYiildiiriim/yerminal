@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { forwardRef, useImperativeHandle, type HTMLAttributes, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import App from "../../src/App";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -23,6 +23,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   revealItemInDir: vi.fn(),
 }));
 
+const panelProps = vi.hoisted(() => ({ current: null as null | { onCollapse?: () => void; onExpand?: () => void } }));
+
 vi.mock("../../src/features/terminal/TerminalPane", () => ({
   default: () => <div data-testid="mock-terminal">Terminal Pane</div>,
 }));
@@ -34,11 +36,17 @@ vi.mock("../../src/features/terminal/TerminalPane", () => ({
 vi.mock("react-resizable-panels", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-resizable-panels")>();
   const FakePanel = forwardRef<unknown, HTMLAttributes<HTMLDivElement> & { children?: ReactNode }>(function FakePanel(props, ref) {
+    // Other Panels render too (the app dock); keep only the sidebar Panel.
+    if (props.className === "tools-panel") panelProps.current = props as unknown as typeof panelProps.current;
     useImperativeHandle(ref, () => ({ collapse() {}, expand() {}, resize() {}, getSize: () => 25, isCollapsed: () => false, isExpanded: () => true }));
     const { children, ...rest } = props;
     return <div {...rest}>{children}</div>;
   });
   return { ...actual, Panel: FakePanel };
+});
+
+beforeEach(() => {
+  localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({ workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "C:/repo", folderPaths: ["C:/repo"] }], activeId: "workspace-1" }));
 });
 
 afterEach(() => {
@@ -116,7 +124,7 @@ describe("workspace panel auto-hide", () => {
   it("stays open when focus moves to a control elsewhere inside the rail", async () => {
     const user = userEvent.setup();
     await openAutoHidePanel(user);
-    await user.click(screen.getByRole("button", { name: /help & settings/i }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.keyboard("{Escape}");
     expect(isCollapsed()).toBe(false);
   });
@@ -151,8 +159,8 @@ describe("workspace panel auto-hide", () => {
   it("stays open for presses on a menu opened from the panel", async () => {
     const user = userEvent.setup();
     await openAutoHidePanel(user);
-    await user.click(screen.getByRole("button", { name: "Workspace actions" }));
-    const [menuItem] = screen.getAllByRole("menuitem");
+    await user.click(screen.getByRole("button", { name: /^Workspace / }));
+    const [menuItem] = await screen.findAllByRole("menuitem");
     press(menuItem);
     expect(isCollapsed()).toBe(false);
   });
@@ -160,7 +168,7 @@ describe("workspace panel auto-hide", () => {
   it("stays open for presses on the backdrop of a modal opened from the sidebar", async () => {
     const user = userEvent.setup();
     await openAutoHidePanel(user);
-    await user.click(screen.getByRole("button", { name: /help & settings/i }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     const backdrop = document.querySelector<HTMLElement>(".settings-overlay");
     if (!backdrop) throw new Error("settings dialog not rendered");
     press(backdrop);
@@ -204,5 +212,71 @@ describe("workspace panel auto-hide", () => {
     expect(isCollapsed()).toBe(false);
     act(() => outside.focus());
     expect(isCollapsed()).toBe(true);
+  });
+});
+
+// Issue #108: the collapsed sidebar keeps its content in the layout (only clipped), so its controls stayed in the Tab order.
+describe("collapsed sidebar focus order (issue #108)", () => {
+  function sidebarContent(): HTMLElement {
+    const content = document.querySelector<HTMLElement>(".workspace-sidebar-content");
+    if (!content) throw new Error("sidebar content not rendered");
+    return content;
+  }
+
+  it("makes the sidebar content inert while auto-hide collapses it, and restores it when expanded", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(sidebarContent().hasAttribute("inert")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: /automatically hide workspace panel/i }));
+    expect(isCollapsed()).toBe(true);
+    expect(sidebarContent().hasAttribute("inert")).toBe(true);
+    expect(sidebarContent().querySelector(".ts-group-more")).not.toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /disable automatic hiding/i }));
+    expect(isCollapsed()).toBe(false);
+    expect(sidebarContent().hasAttribute("inert")).toBe(false);
+  });
+
+  it("makes the content inert when the rail is double-clicked to collapse it, and keeps the rail reachable", () => {
+    render(<App />);
+    fireEvent.click(railItem(), { detail: 1 });
+    fireEvent.click(railItem(), { detail: 2 });
+    expect(isCollapsed()).toBe(true);
+    expect(sidebarContent().hasAttribute("inert")).toBe(true);
+    expect(document.querySelector(".tool-sidebar")?.closest("[inert]")).toBeNull();
+    expect(railItem().closest("[inert]")).toBeNull();
+  });
+});
+
+describe("collapsed sidebar follows the Panel's own collapse and expand (issue #108)", () => {
+  function sidebarContent(): HTMLElement {
+    const content = document.querySelector<HTMLElement>(".workspace-sidebar-content");
+    if (!content) throw new Error("sidebar content not rendered");
+    return content;
+  }
+
+  it("a handle drag that collapses the Panel makes the content inert, and a drag that expands it restores it", () => {
+    render(<App />);
+    expect(sidebarContent().hasAttribute("inert")).toBe(false);
+
+    act(() => panelProps.current?.onCollapse?.());
+    expect(toolsPanel().dataset.autohideCollapsed).toBe("true");
+    expect(sidebarContent().hasAttribute("inert")).toBe(true);
+
+    act(() => panelProps.current?.onExpand?.());
+    expect(toolsPanel().dataset.autohideCollapsed).toBe("false");
+    expect(sidebarContent().hasAttribute("inert")).toBe(false);
+  });
+
+  it("a drag expand after auto-hide collapsed the panel leaves the visible sidebar focusable", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: /automatically hide workspace panel/i }));
+    expect(isCollapsed()).toBe(true);
+
+    act(() => panelProps.current?.onExpand?.());
+    expect(isCollapsed()).toBe(false);
+    expect(sidebarContent().hasAttribute("inert")).toBe(false);
   });
 });

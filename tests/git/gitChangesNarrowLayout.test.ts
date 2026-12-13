@@ -39,11 +39,6 @@ describe("Git Changes panel keeps its controls readable in a narrow rail", () =>
     expect(label).toMatch(/text-overflow:\s*ellipsis/);
   });
 
-  it("keeps the Git Changes header and its refresh button from shrinking into each other", () => {
-    expect(declarations(".git-changes-view .tool-header > div")).toMatch(/min-width:\s*0/);
-    expect(declarations(".git-changes-view .tool-header .refresh-button")).toMatch(/flex:\s*none/);
-  });
-
   it("keeps each repository block at its content height so the Git Changes list scrolls instead of squeezing it", () => {
     expect(declarations(".git-repository-section")).toMatch(/flex(?:-shrink)?:\s*(?:none|0)\b/);
     const list = declarations(".git-changes-view .git-repository-list");

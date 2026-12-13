@@ -1,0 +1,74 @@
+/* Welcome screen and open-workspace dialog, matched to the first-run and open-workspace references. Tokens only; see tests/styles/workspaceUiTokens.test.ts. */
+
+.ws-welcome { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 12px; overflow: auto; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-text); }
+.ws-welcome-inner { width: min(560px, 100%); display: flex; flex-direction: column; gap: 24px; }
+.ws-welcome-intro { display: flex; flex-direction: column; gap: 8px; }
+.ws-welcome-mark { width: 56px; height: 56px; flex: none; display: block; }
+.ws-welcome h1 { margin: 0; padding-top: 4px; font: 600 var(--fs-xl)/28px var(--font-display); letter-spacing: -.01em; color: var(--theme-text); }
+.ws-welcome p { margin: 0; font: 400 var(--fs-md)/18px var(--font-text); color: var(--text-muted); }
+.ws-welcome-actions { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+.ws-welcome-actions button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer; }
+.ws-welcome-actions button:hover, .ws-welcome-actions button:focus-visible { background: var(--hover); outline: none; }
+.ws-welcome-actions .ws-welcome-primary { border-color: transparent; background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); }
+.ws-welcome-actions .ws-welcome-primary:hover, .ws-welcome-actions .ws-welcome-primary:focus-visible { background: var(--theme-accent); opacity: .9; }
+.ws-welcome-recent { display: flex; flex-direction: column; gap: 8px; }
+.ws-welcome-label { padding: 0 4px; font: 500 var(--fs-sm)/16px var(--font-text); color: var(--text-muted); }
+.ws-welcome-recent-list { display: flex; flex-direction: column; gap: 4px; }
+.ws-welcome-recent-row { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); text-align: left; cursor: pointer; }
+.ws-welcome-recent-row:hover, .ws-welcome-recent-row:focus-visible { background: var(--hover); outline: none; }
+.ws-welcome-recent-main { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.ws-welcome-recent-main svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ws-welcome-recent-name { flex: none; font: 500 var(--fs-md)/18px var(--font-text); color: var(--theme-text); }
+.ws-welcome-recent-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-welcome-recent-time { flex: none; padding-left: 8px; font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-welcome-hint { font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+
+.ws-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
+.ws-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-text); }
+.ws-dialog-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--theme-border); }
+.ws-dialog-head h2 { margin: 0; font: 600 var(--fs-lg)/22px var(--font-display); letter-spacing: -.01em; color: var(--theme-text); }
+.ws-dialog-close { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.ws-dialog-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ws-dialog-close:hover, .ws-dialog-close:focus-visible { background: var(--hover); color: var(--theme-text); outline: none; }
+.ws-dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow: auto; }
+.ws-dialog-search { position: relative; display: flex; align-items: center; }
+.ws-dialog-search svg { position: absolute; left: 12px; width: 16px; height: 16px; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.ws-dialog-search input { width: 100%; box-sizing: border-box; padding: 8px 12px 8px 36px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-background); color: var(--theme-text); font: 400 var(--fs-md)/18px var(--font-text); transition: border-color 150ms; }
+.ws-dialog-search input::placeholder { color: var(--text-muted); opacity: 1; }
+.ws-dialog-search input:focus { outline: none; border-color: var(--theme-accent); }
+.ws-dialog-list { display: flex; flex-direction: column; gap: 4px; }
+.ws-dialog-empty { margin: 8px 4px; font: 400 var(--fs-md)/18px var(--font-text); color: var(--text-muted); }
+.ws-dialog-row { min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); cursor: pointer; transition: background-color 150ms; }
+.ws-dialog-row:hover { background: var(--hover); }
+.ws-dialog-row.active { padding: 12px; border-color: var(--theme-accent); background: var(--theme-selected, var(--hover)); }
+.ws-dialog-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ws-dialog-main { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.ws-dialog-layers { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--text-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ws-dialog-row.active .ws-dialog-layers { stroke: var(--theme-accent); }
+.ws-dialog-text { min-width: 0; display: flex; flex-direction: column; }
+.ws-dialog-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-md)/18px var(--font-text); color: var(--theme-text); }
+.ws-dialog-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-dialog-side { flex: none; display: flex; align-items: center; gap: 8px; }
+.ws-dialog-last { font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-dialog-row-actions { display: flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 150ms; }
+.ws-dialog-row.active .ws-dialog-row-actions, .ws-dialog-row:hover .ws-dialog-row-actions, .ws-dialog-row-actions:focus-within { opacity: 1; }
+.ws-dialog-row-actions button { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.ws-dialog-row-actions button:hover, .ws-dialog-row-actions button:focus-visible { background: var(--theme-selected, var(--hover)); color: var(--theme-text); outline: none; }
+.ws-dialog-row-actions .ws-dialog-delete:hover, .ws-dialog-row-actions .ws-dialog-delete:focus-visible { color: var(--theme-error); }
+.ws-dialog-row-actions svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ws-dialog-folder-lines { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 0 0 24px; border-top: 1px solid color-mix(in srgb, var(--theme-border) 60%, transparent); }
+.ws-dialog-folders { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-dialog-new { padding-top: 8px; border-top: 1px solid var(--theme-border); }
+.ws-dialog-new button { box-sizing: border-box; width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer; transition: background-color 150ms; }
+.ws-dialog-new button:hover, .ws-dialog-new button:focus-visible { background: var(--hover); outline: none; }
+.ws-dialog-new-label { display: flex; align-items: center; gap: 8px; }
+.ws-dialog-new-label svg { width: 16px; height: 16px; fill: none; stroke: var(--theme-accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ws-dialog-new kbd { font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-dialog-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--theme-border); }
+.ws-dialog-hint { font: 400 var(--fs-sm)/16px var(--font-code); color: var(--text-muted); }
+.ws-dialog-actions { display: flex; align-items: center; gap: 8px; }
+.ws-dialog-foot button { padding: 6px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font: 500 var(--fs-md)/18px var(--font-text); cursor: pointer; }
+.ws-dialog-foot button:hover, .ws-dialog-foot button:focus-visible { background: var(--hover); color: var(--theme-text); outline: none; }
+.ws-dialog-foot .ws-dialog-primary { background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); }
+.ws-dialog-foot .ws-dialog-primary:hover:not(:disabled), .ws-dialog-foot .ws-dialog-primary:focus-visible { background: var(--theme-accent); color: var(--theme-on-accent, var(--theme-background)); opacity: .9; }
+.ws-dialog-foot .ws-dialog-primary:disabled { opacity: .5; cursor: default; }

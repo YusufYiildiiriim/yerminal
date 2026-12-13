@@ -1,7 +1,14 @@
 export type WorkspaceEntry = { name: string; path: string; isDir: boolean; size: number | null; extension: string | null };
 
+// Windows canonical paths from the backend carry a verbatim prefix
+// (\\?\C:\... or \\?\UNC\server\...) while workspace roots usually do not;
+// both forms must compare as the same folder.
+function stripVerbatimPrefix(path: string) {
+  return path.replace(/^[\\/]{2}\?[\\/]UNC[\\/]/i, "\\\\").replace(/^[\\/]{2}\?[\\/]/, "");
+}
+
 function normalizeTreePath(path: string) {
-  const normalized = path.replace(/[\\/]+/g, "\\").toLowerCase();
+  const normalized = stripVerbatimPrefix(path).replace(/[\\/]+/g, "\\").toLowerCase();
   return normalized.length > 3 ? normalized.replace(/\\+$/, "") : normalized;
 }
 

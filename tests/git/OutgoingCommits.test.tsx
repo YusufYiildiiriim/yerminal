@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock, isTauri: () => true
 import { OutgoingCommits } from "../../src/features/git/OutgoingCommits";
 
 const now = Math.floor(Date.now() / 1000);
-const commit = { id: "a".repeat(40), shortId: "aaaaaaaa", message: "Add graph view", author: "Yusuf", timestamp: now - 30 * 60, parents: ["b".repeat(40)], branches: ["develop"] };
+const commit = { id: "a".repeat(40), shortId: "aaaaaaaa", message: "Add graph view", author: "Alex", timestamp: now - 30 * 60, parents: ["b".repeat(40)], branches: ["develop"] };
 const file = { path: "src/app.ts", kind: "modified" };
 
 beforeEach(() => {
@@ -30,14 +30,21 @@ describe("OutgoingCommits", () => {
     expect(screen.queryByRole("region", { name: "Outgoing commits" })).not.toBeInTheDocument();
   });
 
+  it("shows the empty label instead of nothing when one is given", async () => {
+    invokeMock.mockImplementation(async () => []);
+    render(<OutgoingCommits repoPath="C:/repo" refreshKey={0} emptyLabel="No outgoing commits" onError={vi.fn()} onOpenFile={vi.fn()} />);
+
+    expect(await screen.findByText("No outgoing commits")).toBeInTheDocument();
+  });
+
   it("lists each outgoing commit with its hash, subject, author and time", async () => {
     render(<OutgoingCommits repoPath="C:/repo" refreshKey={0} onError={vi.fn()} onOpenFile={vi.fn()} />);
 
     const region = await screen.findByRole("region", { name: "Outgoing commits" });
-    expect(within(region).getByText("1")).toBeInTheDocument();
+    expect(within(region).getByText("Outgoing commits (1)")).toBeInTheDocument();
     expect(within(region).getByText("Add graph view")).toBeInTheDocument();
     expect(within(region).getByText("aaaaaaa")).toBeInTheDocument();
-    expect(within(region).getByText("Yusuf")).toBeInTheDocument();
+    expect(within(region).getByText("Alex")).toBeInTheDocument();
     expect(within(region).getByText("30 min ago")).toBeInTheDocument();
   });
 
@@ -52,13 +59,13 @@ describe("OutgoingCommits", () => {
     expect(onOpenFile).toHaveBeenCalledWith(commit, file);
   });
 
-  it("renders an opened commit's files inside a capped scroll box", async () => {
+  it("renders an opened commit's files without a nested scroll box", async () => {
     const user = userEvent.setup();
     render(<OutgoingCommits repoPath="C:/repo" refreshKey={0} onError={vi.fn()} onOpenFile={vi.fn()} />);
 
     await user.click(await screen.findByRole("button", { name: /Add graph view/ }));
     const list = await screen.findByRole("list", { name: "Changed files in aaaaaaaa" });
-    expect(list.closest(".gb-files-scroll")).not.toBeNull();
+    expect(list.closest(".gb-files-scroll")).toBeNull();
   });
 
   it("reports a failed load through onError", async () => {

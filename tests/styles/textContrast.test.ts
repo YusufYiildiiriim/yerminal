@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
 const srcDir = join(root, "src");
-const THEMES = ["obsidian", "nordic", "foundry"] as const;
+const THEMES = ["obsidian", "nordic", "foundry", "ember"] as const;
 const SURFACES = ["--theme-background", "--theme-surface", "--theme-raised", "--theme-chrome", "--theme-editor", "--theme-terminal"];
 const TEXT_TOKENS = ["--text-muted", "--text-amber", "--text-green", "--text-violet"];
 const FILL_TOKENS = ["--fill-amber", "--fill-green", "--fill-violet"];

@@ -4,7 +4,7 @@ import { mergeWorkspaceFolders, normalizeWorkspaceFolders, readWorkspace } from 
 
 export type TerminalWorkspaceState = { workspaces: TerminalWorkspace[]; activeId: string };
 type PersistedTerminalGroup = { id: string; name: string };
-export type PersistedTerminalWorkspace = { id: string; name: string; rootPath: string; folderPaths: string[]; groups: PersistedTerminalGroup[]; activeGroupId: string };
+export type PersistedTerminalWorkspace = { id: string; name: string; rootPath: string; folderPaths: string[]; groups: PersistedTerminalGroup[]; activeGroupId: string; lastUsedAt?: number };
 
 export const TERMINAL_WORKSPACES_STORAGE_KEY = "yerminal.terminal-workspaces";
 
@@ -88,6 +88,7 @@ export function readTerminalWorkspaceState(): TerminalWorkspaceState {
           terminalIds: [],
           activeTerminalId: null,
           layout: null,
+          ...(typeof workspace.lastUsedAt === "number" && Number.isFinite(workspace.lastUsedAt) ? { lastUsedAt: workspace.lastUsedAt } : {}),
           ...restoreTerminalGroups(workspace.groups, workspace.activeGroupId),
         });
       }

@@ -111,7 +111,7 @@ pub(super) fn resolve_changed_path(raw: &Path) -> Option<PathBuf> {
     let mut missing: Vec<std::ffi::OsString> = Vec::new();
     let mut current = raw;
     loop {
-        if let Ok(resolved) = fs::canonicalize(current) {
+        if let Ok(resolved) = crate::display_path::canonicalize(current) {
             return Some(
                 missing
                     .iter()

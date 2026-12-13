@@ -27,9 +27,9 @@ beforeEach(() => {
   runtime.value = "const a = 1;";
   runtime.version = 1;
   runtime.model = { getValue: () => runtime.value, setValue: vi.fn(), getAlternativeVersionId: () => runtime.version, updateOptions: vi.fn(), dispose: vi.fn() };
-  runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn(), updateOptions: vi.fn(), dispose: vi.fn() };
+  runtime.instance = { onDidChangeModelContent: vi.fn((callback: () => void) => { runtime.changed = callback; return { dispose: vi.fn() }; }), addCommand: vi.fn(), getDomNode: vi.fn(() => null), updateOptions: vi.fn(), dispose: vi.fn() };
   runtime.create.mockImplementation(() => runtime.instance);
-  runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn(() => runtime.model), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048 }, KeyCode: { KeyS: 49 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled, attach: vi.fn() } });
+  runtime.load.mockResolvedValue({ monaco: { editor: { createModel: vi.fn(() => runtime.model), create: runtime.create, setModelLanguage: vi.fn(), defineTheme: vi.fn(), setTheme: vi.fn() }, Uri: { parse: (value: string) => value }, KeyMod: { CtrlCmd: 2048, Shift: 1024 }, KeyCode: { KeyS: 49, Equal: 81, Minus: 83, Digit0: 21, NumpadAdd: 100, NumpadSubtract: 102, Numpad0: 98 } }, languages: { ensure: runtime.ensure, setEnabled: runtime.setEnabled, attach: vi.fn() } });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); releaseEditorTabModel(TAB); });
 

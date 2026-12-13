@@ -3,8 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 
 pub(super) fn canonical_root(root: &str) -> Result<PathBuf, String> {
-    let path = Path::new(root)
-        .canonicalize()
+    let path = crate::display_path::canonicalize(Path::new(root))
         .map_err(|error| format!("Cannot open workspace folder: {error}"))?;
     if !path.is_dir() {
         return Err("Workspace root is not a folder".to_owned());
@@ -39,7 +38,7 @@ pub(super) fn is_within_root(root: &Path, path: &Path) -> bool {
 }
 
 pub(super) fn canonical_scoped_path(root: &Path, requested_path: &str) -> Result<PathBuf, String> {
-    let candidate = match Path::new(requested_path).canonicalize() {
+    let candidate = match crate::display_path::canonicalize(Path::new(requested_path)) {
         Ok(path) => path,
         // A missing item is not an access failure: the explorer silently drops
         // entries reported with this marker instead of showing an error banner

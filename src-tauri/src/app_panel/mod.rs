@@ -12,7 +12,9 @@
 //! work lives behind `#[cfg(windows)]` and other platforms get an error stub.
 
 use crate::app_panel_apps::{self, Launch};
-use crate::app_panel_rescue::{self, RescueFile, RescueWindow};
+use crate::app_panel_rescue::{self, RescueFile};
+#[cfg(windows)]
+use crate::app_panel_rescue::RescueWindow;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -20,6 +22,7 @@ mod capture;
 mod commands;
 mod free_plan;
 mod geometry;
+mod icon;
 mod placement;
 mod registry;
 mod restore;
@@ -40,6 +43,7 @@ pub use capture::*;
 pub use commands::*;
 pub use free_plan::*;
 pub use geometry::*;
+pub use icon::*;
 pub use placement::*;
 pub use registry::*;
 pub use restore::*;

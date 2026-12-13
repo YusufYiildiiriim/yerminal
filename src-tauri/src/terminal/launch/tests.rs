@@ -13,23 +13,6 @@ fn validate_terminal_directory_accepts_existing_folders() {
     assert!(validate_terminal_directory(&dir.path().to_string_lossy()).is_ok());
 }
 
-#[cfg(windows)]
-#[test]
-fn normalize_windows_working_directory_strips_extended_prefixes() {
-    assert_eq!(
-        normalize_windows_working_directory(PathBuf::from(r"\\?\UNC\server\share\dir")),
-        PathBuf::from(r"\\server\share\dir")
-    );
-    assert_eq!(
-        normalize_windows_working_directory(PathBuf::from(r"\\?\C:\Proj")),
-        PathBuf::from(r"C:\Proj")
-    );
-    assert_eq!(
-        normalize_windows_working_directory(PathBuf::from(r"C:\Proj\Sub")),
-        PathBuf::from(r"C:\Proj\Sub")
-    );
-}
-
 #[test]
 fn resolve_working_directory_rejects_missing_folders() {
     let error =

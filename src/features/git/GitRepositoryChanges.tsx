@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { ChevronGlyph } from "../../components/ChevronGlyph";
 import { LoadingState } from "../../components/LoadingState";
 import { BranchPicker } from "./BranchPicker";
 import { GitCard } from "./GitCard";
+import { GitSectionTabs, type GitSection } from "./GitSectionTabs";
 import { HistorySection } from "./HistorySection";
 import { MergeConflicts } from "./MergeConflicts";
 import { OutgoingCommits } from "./OutgoingCommits";
@@ -27,12 +28,17 @@ export type FileChange = { path: string; kind: string; staged: boolean; unstaged
 /** What the discard confirmation names: one file (old single-file command) or a folder / all changes (batched command). */
 type DiscardTarget = { label: string; paths: string[]; single: boolean };
 
-export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onOpenDiff, onOpenFile, onOpenCommitFile, onError }: { repoInfo: RepositoryInfo; refreshNonce: number; onBranchChanged: () => void; onOpenDiff: (root: string, change: FileChange, staged: boolean) => void; onOpenFile: (root: string, relativePath: string) => void; onOpenCommitFile: (root: string, commit: CommitInfo, file: CommitFileChange) => void; onError: (message: string) => void }) {
+export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onPendingChange, onOpenDiff, onOpenFile, onOpenCommitFile, onError }: { repoInfo: RepositoryInfo; refreshNonce: number; onBranchChanged: () => void; onPendingChange?: (root: string, pending: boolean) => void; onOpenDiff: (root: string, change: FileChange, staged: boolean, summary: string) => void; onOpenFile: (root: string, relativePath: string) => void; onOpenCommitFile: (root: string, commit: CommitInfo, file: CommitFileChange) => void; onError: (message: string) => void }) {
   const repoPath = repoInfo.root;
   const [changes, setChanges] = useState<FileChange[]>([]);
   /** The commit draft lives in a ref: typing never re-renders this component or its change rows. */
   const draftRef = useRef("");
   const [fileAction, setFileAction] = useState<{ path: string; action: string } | null>(null);
+  const [publishSlot, setPublishSlot] = useState<HTMLElement | null>(null);
+  // Mount points the merge UI portals into: Abort merge in the action row, Commit merge under the tabs, Conflicts above Merged.
+  const [abortSlot, setAbortSlot] = useState<HTMLElement | null>(null);
+  const [commitSlot, setCommitSlot] = useState<HTMLElement | null>(null);
+  const [conflictsSlot, setConflictsSlot] = useState<HTMLElement | null>(null);
   const [discardTarget, setDiscardTarget] = useState<DiscardTarget | null>(null);
   const [isCommitting, setIsCommitting] = useState(false);
   const expansionKey = repoExpansionKey(repoPath);
@@ -48,6 +54,16 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
   const [statusLoaded, setStatusLoaded] = useState(false);
   /** The reason git_status failed, or null. A failed read shows an error line and a retry instead of counts. */
   const [statusError, setStatusError] = useState<string | null>(null);
+  /** The selected Changes | Outgoing | History section. It lives as long as this repository card is mounted, so it resets when the card remounts. */
+  const [section, setSection] = useState<GitSection>("changes");
+  /** Key of the one row whose diff is open; only that row is highlighted. */
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const sectionPanelId = useId();
+  // Reports whether this repository has pending work (changes or unpushed commits); the list header counts those. Unmount clears it.
+  useEffect(() => {
+    onPendingChange?.(repoPath, changes.length > 0 || aheadCount > 0);
+    return () => onPendingChange?.(repoPath, false);
+  }, [repoPath, changes.length, aheadCount, onPendingChange]);
   const stagedChanges = changes.filter((change) => change.staged);
   const unstagedChanges = changes.filter((change) => change.unstaged);
   const conflictedPaths = changes.filter((change) => change.kind === "conflicted").map((change) => change.path);
@@ -193,12 +209,15 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
   useEffect(() => { void refresh(); }, [refresh, refreshNonce]);
   useEffect(() => { draftRef.current = ""; setDiscardTarget(null); }, [repoPath]);
 
-  const renderChangeRow = (change: FileChange, staged: boolean, depth = -1) => <div className="change-row" key={`${staged ? "staged" : "unstaged"}:${change.path}`}>
-    <button className="change-main-row" onClick={() => onOpenDiff(repoInfo.root, change, staged)} type="button" title={change.path} style={depth >= 0 ? { paddingLeft: 13 + depth * 12 } : undefined}>
+  const renderChangeRow = (change: FileChange, staged: boolean, depth = -1) => { const rowKey = `${staged ? "staged" : "unstaged"}:${change.path}`; return <div className={`change-row${selectedKey === rowKey ? " selected" : ""}`} key={rowKey}>
+    <button className="change-main-row" aria-current={selectedKey === rowKey ? "true" : undefined} onClick={() => { setSelectedKey(rowKey); onOpenDiff(repoInfo.root, change, staged, `${repoInfo.branch} · ${stagedChanges.length} staged · ${unstagedChanges.length} changed`); }} type="button" title={change.path} style={depth >= 0 ? { paddingLeft: 13 + depth * 12 } : undefined}>
+      {/* Reference row: a file glyph, name and folder on the left, the status letter on the right. The group says which list it is. */}
+      <svg className="change-file-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
+      <span className="change-name">
+        <span className="change-path" title={change.path}>{baseName(change.path)}</span>
+        {depth < 0 && change.path.includes("/") && <span className="change-folder">{change.path.slice(0, change.path.lastIndexOf("/"))}</span>}
+      </span>
       <span className={`change-kind ${change.kind}`}>{change.kind === "modified" ? "M" : change.kind === "deleted" ? "D" : change.kind === "untracked" ? "?" : change.kind === "renamed" ? "R" : "A"}</span>
-      <span className="change-path" title={change.path}>{depth >= 0 ? baseName(change.path) : change.path}</span>
-      {staged && <span className="change-badge">S</span>}
-      {!staged && <span className="change-badge unstaged">U</span>}
     </button>
     <div className="change-row-actions">
       <button className={`change-action ${staged ? "unstage" : "stage"}`} aria-label={`${staged ? "Unstage" : "Stage"} ${change.path}`} title={`${staged ? "Unstage" : "Stage"} change`} disabled={Boolean(fileAction)} onClick={() => void runFileAction(staged ? "unstage" : "stage", change.path)} type="button">
@@ -206,7 +225,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
       </button>
       {!staged && <button className="change-action discard" aria-label={`Discard working tree changes to ${change.path}`} title="Discard working tree changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: change.path, paths: [change.path], single: true })} type="button"><span aria-hidden="true">↶</span></button>}
     </div>
-  </div>;
+  </div>; };
 
   const renderDirRow = (node: Extract<FlatTreeRow<FileChange>, { kind: "dir" }>["node"], staged: boolean, depth: number) => {
     const key = `${staged ? "s" : "u"}:${node.path}`;
@@ -237,6 +256,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
     }} />;
   };
 
+  const merging = current.state === "merge in progress";
   const repoName = repoInfo.root.split(/[\\/]/).filter(Boolean).pop() ?? repoInfo.root;
   const toggleExpanded = () => {
     const next = !expanded;
@@ -246,31 +266,49 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
 
   return <section className={`git-repository-section${expanded ? " is-expanded" : ""}`}>
     <header className="git-repository-heading">
+      {/* Reference: the repository selector (amber button) with the ahead count as a badge; the Repository label and counts sit in the list header (GitChanges). */}
       <button className="git-repository-toggle" aria-expanded={expanded} onClick={toggleExpanded} type="button" title={repoInfo.root}>
-        <span className="git-repository-chevron" aria-hidden="true"><ChevronGlyph open={expanded} /></span>
+        <span className="git-repository-dot" aria-hidden="true" />
+        {/* The counts moved to the group headers; this line keeps them for screen readers and for the loaded state. */}
+        {statusLoaded && !statusError && <span className="git-repository-summary">{stagedChanges.length} staged · {unstagedChanges.length} changes</span>}
         <span className="git-repository-name"><strong>{repoName}</strong></span>
-        {statusLoaded && !statusError && <span className="git-repository-counts">{stagedChanges.length} staged · {unstagedChanges.length} changes{aheadCount > 0 ? ` · ↑${aheadCount}` : ""}</span>}
+        {statusLoaded && conflictedPaths.length > 0 && <span className="git-repository-conflicts">{conflictedPaths.length} {conflictedPaths.length === 1 ? "conflict" : "conflicts"}</span>}
+        {statusLoaded && !statusError && aheadCount > 0 && <span className="git-repository-ahead" title="Commits waiting to be pushed">↑{aheadCount}</span>}
+        <span className="git-repository-chevron" aria-hidden="true"><ChevronGlyph open={expanded} /></span>
       </button>
     </header>
     <div className="git-repository-body" hidden={!expanded}>
       <div className="git-action-row">
         <div className="git-repository-branch-row"><span className="git-action-label">Branch</span><BranchPicker repoPath={repoPath} currentBranch={current.branch} onChanged={onBranchChanged} onError={onError} createRequest={branchCreateRequest} showCreate={false} /></div>
-        <SyncBar repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onChanged={onBranchChanged} onError={onError} onAheadChange={setAheadCount} onNewBranch={() => setBranchCreateRequest((value) => value + 1)} onRefresh={onBranchChanged} view={changeView} onViewChange={chooseChangeView} />
+        <span ref={setAbortSlot} className="git-merge-abort-slot" />
+        <SyncBar repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onChanged={onBranchChanged} onError={onError} onAheadChange={setAheadCount} onNewBranch={() => setBranchCreateRequest((value) => value + 1)} onRefresh={onBranchChanged} view={changeView} onViewChange={chooseChangeView} publishSlot={publishSlot} onDiscardAll={unstagedChanges.length > 0 && !fileAction ? () => setDiscardTarget({ label: "All changes", paths: unstagedChanges.map((change) => change.path), single: false }) : undefined} />
       </div>
       {!statusLoaded && <LoadingState label="Loading changes…" centered />}
       {statusError && <div className="git-status-error" role="alert" title={statusError}>
         <span>Could not read changes</span>
         <button type="button" onClick={() => void refresh()}>Try again</button>
       </div>}
-      {statusLoaded && stagedChanges.length > 0 && <CommitBox key={repoPath} draft={draftRef.current} stagedCount={stagedChanges.length} busy={isCommitting || Boolean(fileAction)} committing={isCommitting} onDraftChange={(message) => { draftRef.current = message; }} onCommit={commitStaged} />}
-      {statusLoaded && stagedChanges.length === 0 && changes.length > 0 && <div className="git-commit-min">Stage a change to commit</div>}
-      {statusLoaded && <MergeConflicts repoPath={repoPath} merging={current.state === "merge in progress"} conflicts={conflictedPaths} onChanged={onBranchChanged} onError={onError} onOpenFile={(relativePath) => onOpenFile(repoInfo.root, relativePath)} />}
-      <div className="git-cards">
-        {statusLoaded && stagedChanges.length > 0 && <GitCard label="Staged changes" title="Staged Changes" count={stagedChanges.length} action={<button className="change-action unstage" type="button" aria-label="Unstage all changes" title="Unstage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("unstage", stagedChanges.map((change) => change.path))}><span aria-hidden="true">−</span></button>}>{renderChangeGroup(stagedChanges, true)}</GitCard>}
-        {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<><button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button><button className="change-action discard" type="button" aria-label="Discard all changes" title="Discard all changes" disabled={Boolean(fileAction)} onClick={() => setDiscardTarget({ label: "All changes", paths: unstagedChanges.map((change) => change.path), single: false })}><span aria-hidden="true">↶</span></button></>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}
-        <OutgoingCommits repoPath={repoPath} refreshKey={syncNonce + refreshNonce} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
+      {!merging && <div ref={setPublishSlot} className="git-publish-slot" />}
+      {statusLoaded && <MergeConflicts slots={{ abort: abortSlot, commit: commitSlot, conflicts: conflictsSlot }} repoPath={repoPath} merging={merging} conflicts={conflictedPaths} onChanged={onBranchChanged} onError={onError} onOpenFile={(relativePath) => onOpenFile(repoInfo.root, relativePath)} />}
+      <GitSectionTabs value={section} changeCount={new Set(changes.map((change) => change.path)).size} outgoingCount={aheadCount} panelId={sectionPanelId} onChange={setSection} />
+      <div className="git-section-panel" id={sectionPanelId} role="tabpanel" aria-labelledby={`git-section-tab-${section}`}>
+        {section === "changes" && <>
+          {merging && <div ref={setCommitSlot} className="git-merge-commit-slot" />}
+          {merging && <div ref={setPublishSlot} className="git-publish-slot" />}
+          {statusLoaded && !merging && stagedChanges.length > 0 && <CommitBox key={repoPath} draft={draftRef.current} stagedCount={stagedChanges.length} busy={isCommitting || Boolean(fileAction)} committing={isCommitting} onDraftChange={(message) => { draftRef.current = message; }} onCommit={commitStaged} />}
+          {statusLoaded && !merging && stagedChanges.length === 0 && changes.length > 0 && <div className="git-commit-min">Stage a change to commit</div>}
+          <div className="git-cards">
+            {merging && <div ref={setConflictsSlot} className="git-merge-conflicts-slot" />}
+            {statusLoaded && stagedChanges.length > 0 && <GitCard label="Staged changes" title={merging ? "Merged" : "Staged"} count={stagedChanges.length} action={<button className="change-action unstage" type="button" aria-label="Unstage all changes" title="Unstage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("unstage", stagedChanges.map((change) => change.path))}><span aria-hidden="true">−</span></button>}>{renderChangeGroup(stagedChanges, true)}</GitCard>}
+            {statusLoaded && unstagedChanges.length > 0 && <GitCard label="Changes" title="Changes" count={unstagedChanges.length} action={<><button className="change-action stage" type="button" aria-label="Stage all changes" title="Stage all changes" disabled={Boolean(fileAction)} onClick={() => void runFolderAction("stage", unstagedChanges.map((change) => change.path))}><span aria-hidden="true">+</span></button></>}>{renderChangeGroup(unstagedChanges, false)}</GitCard>}
+          </div>
+          {statusLoaded && !statusError && !merging && changes.length === 0 && <div className="git-section-empty">No changes</div>}
+        </>}
+        {section === "outgoing" && <div className="git-cards">
+          <OutgoingCommits repoPath={repoPath} refreshKey={syncNonce + refreshNonce} emptyLabel="No outgoing commits" onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
+        </div>}
+        {section === "history" && <HistorySection embedded repoPath={repoPath} repoKey={expansionKey} branch={repoInfo.branch} headKey={dependentsSignature(current)} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />}
       </div>
-      <HistorySection repoPath={repoPath} repoKey={expansionKey} branch={repoInfo.branch} headKey={dependentsSignature(current)} onError={onError} onOpenFile={(commit, file) => onOpenCommitFile(repoInfo.root, commit, file)} />
       {discardTarget && createPortal(
         <div className="git-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDiscardTarget(null); }}>
           <section className="git-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-title" aria-describedby="discard-description">
@@ -280,7 +318,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
             <footer><button type="button" onClick={() => setDiscardTarget(null)}>Cancel</button><button className="git-confirm-danger" type="button" disabled={Boolean(fileAction)} onClick={() => { const target = discardTarget; setDiscardTarget(null); void runDiscard(target); }}>Discard changes</button></footer>
           </section>
         </div>,
-        document.body,
+        document.querySelector<HTMLElement>(".app-shell") ?? document.body, // theme tokens live on .app-shell[data-theme]
       )}
     </div>
   </section>;

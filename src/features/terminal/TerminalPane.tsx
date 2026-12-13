@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -11,16 +12,30 @@ import { webglRenderers, type TerminalRendererHandle } from "./terminalRenderer"
 import "@xterm/xterm/css/xterm.css";
 
 type ShellKind = "powershell" | "bash" | "zsh";
-type TerminalPaneProps = { sessionId: string; shell: ShellKind; profileId?: string; workingDirectory: string | null; active: boolean; visible: boolean; onLinkHint?: (message: string) => void; onFocus: (sessionId: string) => void; onExit: (sessionId: string, options?: TerminalExitOptions) => void };
+type TerminalPaneProps = { sessionId: string; shell: ShellKind; profileId?: string; workingDirectory: string | null; active: boolean; visible: boolean; onLinkHint?: (message: string) => void; onFocus: (sessionId: string) => void; onExit: (sessionId: string, options?: TerminalExitOptions) => void; startCommand?: string; focusOnStart?: boolean };
+// Run commands already written in this app run. A pane that mounts again for the same session must not run them twice.
+const startCommandSent = new Set<string>();
 /** startFailed: the shell could not start at all (not a process that ran and ended). */
+// WebKitGTK rejects navigator.clipboard.readText, so go through the Tauri clipboard plugin and fall back to the web API only if it throws.
+async function readClipboard(): Promise<string> {
+  try { return (await readText()) ?? ""; } catch {
+    try { return (await navigator.clipboard?.readText()) ?? ""; } catch { return ""; }
+  }
+}
+async function writeClipboard(text: string): Promise<void> {
+  try { await writeText(text); } catch { await navigator.clipboard?.writeText(text).catch(() => {}); }
+}
+
 export type TerminalExitOptions = { startFailed?: boolean };
 
-export function TerminalPane({ sessionId, shell, profileId, workingDirectory, active, visible, onLinkHint, onFocus, onExit }: TerminalPaneProps) {
+export function TerminalPane({ sessionId, shell, profileId, workingDirectory, active, visible, onLinkHint, onFocus, onExit, startCommand, focusOnStart }: TerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const resizeSyncRef = useRef<() => void>(() => {});
   const activeRef = useRef(active);
+  // "Focus after opening" off: the first focus this pane would take on open is skipped; later activations focus as usual.
+  const suppressFocusRef = useRef(focusOnStart === false);
   const visibleRef = useRef(visible);
   const onLinkHintRef = useRef(onLinkHint);
   const onFocusRef = useRef(onFocus);
@@ -112,30 +127,25 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       const key = event.key.toLowerCase();
       if (key === "c") {
         event.preventDefault();
-        if (terminal.hasSelection()) void navigator.clipboard?.writeText(terminal.getSelection()).catch(() => {});
+        if (terminal.hasSelection()) void writeClipboard(terminal.getSelection());
         return false;
       }
       if (key === "v") {
         event.preventDefault();
-        void navigator.clipboard?.readText().then((text) => {
+        void readClipboard().then((text) => {
           if (text && !disposed) terminal.paste(text);
-        }).catch(() => {});
+        });
         return false;
       }
       return true;
     });
     const handleFocus = () => onFocusRef.current(sessionId);
     hostRef.current.addEventListener("focusin", handleFocus);
-    // Right-click: copy the selection (and clear it). Without a selection it pastes nothing; paste is Ctrl+Shift+V / Ctrl+V only,
-    // because agent TUIs (Claude Code, Codex) already paste on right-click and a second paste doubles the input.
+    // Right-click does nothing: copy is Ctrl+Shift+C, paste is Ctrl+Shift+V (agent TUIs also paste on right-click themselves).
     // The event is still prevented and stopped so the webview menu and the pane menu stay out of the terminal body.
     const handleContextMenu = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (!terminal.hasSelection()) return;
-      const selection = terminal.getSelection();
-      terminal.clearSelection();
-      void navigator.clipboard?.writeText(selection).catch(() => {});
     };
     hostRef.current.addEventListener("contextmenu", handleContextMenu);
 
@@ -247,6 +257,14 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
         console.warn(`Could not attach terminal output for ${sessionId}:`, error);
       }
       if (disposed) return;
+      if (startCommand && !startCommandSent.has(sessionId)) {
+        startCommandSent.add(sessionId);
+        try {
+          await invoke<void>("write_terminal", { sessionId, data: startCommand + "\r" });
+        } catch (error) {
+          terminal.writeln(`\r\n[run command error: ${String(error)}]`);
+        }
+      }
       const queueInput = createTerminalInputQueue(
         (chunk) => invoke<void>("write_terminal", { sessionId, data: chunk }),
         (error) => terminal.writeln(`\r\n[terminal input error: ${String(error)}]`),
@@ -315,7 +333,8 @@ export function TerminalPane({ sessionId, shell, profileId, workingDirectory, ac
       resizeSyncRef.current();
       const terminal = terminalRef.current;
       if (terminal && isTauri() && activeRef.current) {
-        terminal.focus();
+        if (suppressFocusRef.current) suppressFocusRef.current = false;
+        else terminal.focus();
       }
     });
   }, [active, visible, sessionId]);

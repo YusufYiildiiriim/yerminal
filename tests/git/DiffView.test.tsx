@@ -43,22 +43,28 @@ const complexDiff = [
   "+++ new final header",
 ].join("\n");
 
+describe("DiffView footer summary", () => {
+  it("shows the caller's summary on the left of the footer and keeps the strip to the full path and counts", () => {
+    render(<DiffView diff={diff} path="src/app.ts" root="C:/work/repo" staged={false} summary="main · 2 staged · 3 changed" />);
+    const footer = screen.getByRole("contentinfo", { name: "Diff navigation" });
+    expect(within(footer).getByText("main · 2 staged · 3 changed")).toBeInTheDocument();
+    expect(screen.getByText("src/app.ts", { selector: ".diff-view-file" })).toBeInTheDocument();
+  });
+});
+
 describe("DiffView", () => {
   it("preserves diff metadata and renders numbered additions and removals", () => {
     render(<DiffView diff={diff} path="src/app.ts" root="C:/work/repo" staged={false} />);
 
-    expect(screen.getByText("app.ts")).toBeInTheDocument();
-    expect(screen.getByText("repo")).toBeInTheDocument();
-    expect(screen.getByText("Working Tree")).toBeInTheDocument();
-    const details = screen.getByText("Diff details").closest("details");
-    expect(details).not.toHaveAttribute("open");
-    const rawHeaders = details?.querySelector("pre");
-    expect(rawHeaders).toHaveTextContent("diff --git a/src/app.ts b/src/app.ts");
-    expect(rawHeaders).not.toBeVisible();
-    fireEvent.click(screen.getByText("Diff details"));
-    expect(rawHeaders).toHaveTextContent("index 1234567..abcdef0 100644");
-    expect(rawHeaders).toBeVisible();
-    const separator = screen.getByText("3 hidden lines");
+    expect(screen.getByText("src/app.ts")).toBeInTheDocument();
+    expect(screen.queryByText("repo")).toBeNull();
+    expect(screen.queryByText("Working Tree")).toBeNull();
+    const toggle = screen.getByRole("button", { name: "Raw headers" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/diff --git a\/src\/app\.ts/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByText(/index 1234567\.\.abcdef0 100644/)).toBeVisible();
+    const separator = screen.getByText("··· 3 unchanged lines");
     expect(separator.closest("[role=row]")).toHaveClass("hunk");
     expect(separator).toHaveAttribute("title", "@@ -4,2 +4,3 @@ function run()");
     expect(screen.queryByText(/^@@ /)).not.toBeInTheDocument();
@@ -78,7 +84,7 @@ describe("DiffView", () => {
     expect(within(paired!).getByText("const newA = 10;")).toBeInTheDocument();
     expect(within(paired!).getByText("const oldA = 1;")).toBeInTheDocument();
     expect(rows.filter((row) => row.classList.contains("hunk"))).toHaveLength(4);
-    expect(rows.filter((row) => row.classList.contains("hunk")).map((row) => row.textContent)).toEqual(["1 hidden line", "24 hidden lines", "17 hidden lines", "9 hidden lines"]);
+    expect(rows.filter((row) => row.classList.contains("hunk")).map((row) => row.textContent)).toEqual(["··· 1 unchanged line", "··· 24 unchanged lines", "··· 17 unchanged lines", "··· 9 unchanged lines"]);
 
     const oldBRow = rows.find((row) => within(row).queryByText("const oldB = 2;"));
     expect(oldBRow).toHaveClass("has-removed");
@@ -147,7 +153,7 @@ describe("DiffView", () => {
     const dashItem = screen.getByText("- dash item");
     expect(dashItem.closest("[role=row]")).toHaveClass("removed-only");
     expect(dashItem.closest(".diff-view-cell")?.querySelector(".diff-view-number")).toHaveTextContent("3");
-    expect(screen.getByText("Diff details").closest("details")?.querySelector("pre")).not.toHaveTextContent("legacy comment");
+    expect(document.querySelector(".diff-view-raw")).toBeNull();
   });
 
   it("restarts line numbering for each file in a multi-file diff", () => {
@@ -175,7 +181,8 @@ describe("DiffView", () => {
     expect(numberOf("second new")).toBe("1");
     // The second file's headers are metadata, not removed/added code rows.
     expect(document.querySelectorAll(".diff-view-cell.removed")).toHaveLength(2);
-    expect(screen.getByText("Diff details").closest("details")?.querySelector("pre")).toHaveTextContent("--- a/second.ts");
+    fireEvent.click(screen.getByRole("button", { name: "Raw headers" }));
+    expect(screen.getByText(/--- a\/second\.ts/)).toBeInTheDocument();
   });
 
   it("shows no separator when a hunk starts right after the previous one or at the first line", () => {

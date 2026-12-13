@@ -87,6 +87,22 @@ pub(crate) fn a_placement_request_older_than_the_last_applied_one_is_ignored() {
     assert_eq!(last, 6);
 }
 
+#[test]
+pub(crate) fn a_show_older_than_the_last_hide_does_not_bring_the_window_back() {
+    let (mut shown, mut last) = (true, 0u64);
+    // The app selection opens: its hide (11) lands before the show (10) sent just before it.
+    assert!(accept_visible(&mut shown, &mut last, false, 11));
+    assert!(
+        !accept_visible(&mut shown, &mut last, true, 10),
+        "late arrival of an older show"
+    );
+    assert!(!shown, "the window stays hidden under the selection");
+    // The selection closes: the newer show counts.
+    assert!(accept_visible(&mut shown, &mut last, true, 12));
+    assert!(shown);
+    assert_eq!(last, 12);
+}
+
 // ---------------------------------------------------------------------------
 // Own apps: window selection by the launched executable, process tree, native framing
 // ---------------------------------------------------------------------------

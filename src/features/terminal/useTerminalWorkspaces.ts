@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { askWorkspaceName } from "../workspace/workspaceNameStore";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { createInitialTerminalGroups, closeTerminalGroup as closeTerminalGroupState, createTerminalGroup, moveTerminalBetweenGroups, renameTerminalGroup as renameTerminalGroupState, selectTerminalGroup as selectTerminalGroupState } from "./terminalWorkspaceActions";
@@ -7,8 +8,10 @@ import type { TerminalDockEdge } from "./floatingTerminalLayout";
 import type { LayoutNode, TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { syncTerminalGroups, updateActiveTerminalGroup, updateTerminalGroup, changeDirectoryCommand, TERMINAL_WORKSPACES_STORAGE_KEY, type PersistedTerminalWorkspace, type TerminalWorkspaceState } from "./terminalWorkspaceState";
 import { mergeWorkspaceFolders } from "../workspace/workspaceFolders";
+import { isPristineWorkspace, resolveOpenFolder } from "../workspace/workspaceMatch";
 import { editorOperationKey, isEditorTabUnsaved, withoutEditorTabs, type EditorWorkspaceState } from "../editor/editorWorkspaceState";
 import { releaseEditorTabModel } from "../editor/editorModelStore";
+import { askTerminalConfirm } from "./terminalConfirm";
 
 type TerminalWorkspacesArgs = {
   terminalWorkspaceState: TerminalWorkspaceState;
@@ -112,13 +115,14 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
   useEffect(() => {
     try {
       localStorage.setItem(TERMINAL_WORKSPACES_STORAGE_KEY, JSON.stringify({
-        workspaces: terminalWorkspaceState.workspaces.map(({ id, name, rootPath, folderPaths, groups, activeGroupId }) => ({
+        workspaces: terminalWorkspaceState.workspaces.map(({ id, name, rootPath, folderPaths, groups, activeGroupId, lastUsedAt }) => ({
           id,
           name,
           rootPath,
           folderPaths,
           groups: groups.map(({ id: groupId, name: groupName }) => ({ id: groupId, name: groupName })),
           activeGroupId,
+          ...(lastUsedAt !== undefined ? { lastUsedAt } : {}),
         } satisfies PersistedTerminalWorkspace)),
         activeId: terminalWorkspaceState.activeId,
       }));
@@ -155,7 +159,12 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
   const activateWorkspace = useCallback((id: string) => {
     if (!terminalWorkspaceState.workspaces.some((workspace) => workspace.id === id)) return;
     setEditingTerminalId(null);
-    setTerminalWorkspaceState((current) => ({ ...current, activeId: id }));
+    const lastUsedAt = Date.now();
+    setTerminalWorkspaceState((current) => ({
+      ...current,
+      activeId: id,
+      workspaces: current.workspaces.map((workspace) => workspace.id === id ? { ...workspace, lastUsedAt } : workspace),
+    }));
   }, [terminalWorkspaceState.workspaces]);
 
   const sendTerminalDirectoryCommand = useCallback((workspaceId: string, terminal: TerminalSession, path: string) => {
@@ -200,9 +209,9 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
     }
   }, [activeTerminalWorkspace, sendTerminalDirectoryCommand, showToast, terminals, updateTerminalWorkspace]);
 
-  const createWorkspace = useCallback(() => {
+  const createWorkspace = useCallback(async () => {
     const ordinal = terminalWorkspaceState.workspaces.length + 1;
-    const name = window.prompt("Workspace name", `Workspace ${ordinal}`)?.trim();
+    const name = await askWorkspaceName({ title: "New workspace", initialName: `Workspace ${ordinal}`, confirmLabel: "Create" });
     if (!name) return;
     if (terminalWorkspaceState.workspaces.some((workspace) => workspace.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       showToast("Choose a unique workspace name.");
@@ -221,25 +230,29 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
     setTerminalWorkspaceState((current) => ({ workspaces: [...current.workspaces, workspace], activeId: workspace.id }));
   }, [showToast, terminalWorkspaceState.workspaces]);
 
-  const renameWorkspace = useCallback(() => {
-    if (!activeTerminalWorkspace) return;
-    const name = window.prompt("Workspace name", activeTerminalWorkspace.name)?.trim();
+  // Renames the given workspace (a row action) or the active one through the name dialog.
+  const renameWorkspace = useCallback(async (workspaceId?: string) => {
+    const target = terminalWorkspaceState.workspaces.find((workspace) => workspace.id === (workspaceId ?? activeTerminalWorkspace?.id));
+    if (!target) return;
+    const name = await askWorkspaceName({ title: "Rename workspace", initialName: target.name, confirmLabel: "Rename" });
     if (!name) return;
-    if (terminalWorkspaceState.workspaces.some((workspace) => workspace.id !== activeTerminalWorkspace.id && workspace.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    if (terminalWorkspaceState.workspaces.some((workspace) => workspace.id !== target.id && workspace.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
       showToast("Choose a unique workspace name.");
       return;
     }
-    updateTerminalWorkspace(activeTerminalWorkspace.id, (workspace) => ({ ...workspace, name }));
-  }, [activeTerminalWorkspace, showToast, terminalWorkspaceState.workspaces, updateTerminalWorkspace]);
+    updateTerminalWorkspace(target.id, (workspace) => ({ ...workspace, name }));
+  }, [activeTerminalWorkspace?.id, showToast, terminalWorkspaceState.workspaces, updateTerminalWorkspace]);
 
-  const deleteWorkspace = useCallback(async () => {
-    const target = activeTerminalWorkspace;
+  // Deletes the given workspace (a row action) or the active one; always confirmed first.
+  const deleteWorkspace = useCallback(async (workspaceId?: string) => {
+    const target = terminalWorkspaceState.workspaces.find((workspace) => workspace.id === (workspaceId ?? activeTerminalWorkspace?.id));
     if (!target || terminalWorkspaceState.workspaces.length <= 1) return;
     const unsavedTabs = (editorWorkspaces[target.id]?.tabs ?? []).filter(isEditorTabUnsaved);
     const unsavedWarning = unsavedTabs.length > 0
       ? ` Unsaved changes in ${unsavedTabs.map((tab) => tab.name).join(", ")} will be discarded.`
       : "";
-    if (!(await window.confirm(`Delete workspace "${target.name}" and close its terminals?${unsavedWarning}`))) return;
+    const confirmed = await askTerminalConfirm({ title: `Delete workspace "${target.name}"?`, message: `Its terminals will be closed.${unsavedWarning}`, confirmLabel: "Delete workspace" });
+    if (!confirmed) return;
     for (const tab of editorWorkspaces[target.id]?.tabs ?? []) releaseEditorTabModel(tab.id, target.id);
     for (const key of [...editorOperationIdsRef.current.keys()]) {
       if ((JSON.parse(key) as [string, string])[0] === target.id) editorOperationIdsRef.current.delete(key);
@@ -259,7 +272,7 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
       const workspaces = current.workspaces.filter((workspace) => workspace.id !== target.id);
       return { workspaces, activeId: current.activeId === target.id ? workspaces[0]?.id ?? "" : current.activeId };
     });
-  }, [activeTerminalWorkspace, editorWorkspaces, showToast, terminalWorkspaceState.workspaces]);
+  }, [activeTerminalWorkspace?.id, editorWorkspaces, showToast, terminalWorkspaceState.workspaces]);
 
   const addWorkspaceFolders = useCallback(async () => {
     if (!isTauri()) {
@@ -279,7 +292,51 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
     await activateWorkspaceFolder(additions[additions.length - 1], additions, { changeTerminalDirectory: false });
   }, [activeTerminalWorkspace, activateWorkspaceFolder, dismissToast, repoPath, showToast]);
 
-  const removeWorkspaceFolder = useCallback((path: string) => {
+  // Open folder: a folder that belongs to a saved workspace opens that workspace; any other folder gets a new one.
+  const openFolderWorkspace = useCallback(async () => {
+    if (!isTauri()) {
+      showToast("Launch the desktop app to open a folder.");
+      return;
+    }
+    const selection = await open({ directory: true, multiple: false, title: "Open Folder", defaultPath: repoPath || undefined });
+    if (typeof selection !== "string" || selection === "") return;
+    dismissToast();
+    // The active workspace is taken over only when nothing in it is in use; otherwise a new workspace is created.
+    const editorTabs = activeTerminalWorkspace ? editorWorkspaces[activeTerminalWorkspace.id]?.tabs.length ?? 0 : 0;
+    const pristineId = activeTerminalWorkspace && isPristineWorkspace(activeTerminalWorkspace, editorTabs) ? activeTerminalWorkspace.id : null;
+    const decision = resolveOpenFolder(selection, terminalWorkspaceState.workspaces, { reuseId: pristineId });
+    if (decision.kind === "existing") {
+      activateWorkspace(decision.id);
+      return;
+    }
+    if (decision.kind === "reuse") {
+      const lastUsedAt = Date.now();
+      setEditingTerminalId(null);
+      setTerminalWorkspaceState((current) => ({
+        ...current,
+        activeId: decision.id,
+        workspaces: current.workspaces.map((workspace) => workspace.id === decision.id
+          ? { ...workspace, name: decision.name, rootPath: selection, folderPaths: [selection], lastUsedAt }
+          : workspace),
+      }));
+      return;
+    }
+    const workspace: TerminalWorkspace = {
+      id: crypto.randomUUID(),
+      name: decision.name,
+      rootPath: selection,
+      folderPaths: [selection],
+      terminalIds: [],
+      activeTerminalId: null,
+      layout: null,
+      lastUsedAt: Date.now(),
+      ...createInitialTerminalGroups(),
+    };
+    setEditingTerminalId(null);
+    setTerminalWorkspaceState((current) => ({ workspaces: [...current.workspaces, workspace], activeId: workspace.id }));
+  }, [activateWorkspace, activeTerminalWorkspace, dismissToast, editorWorkspaces, repoPath, showToast, terminalWorkspaceState.workspaces]);
+
+  const removeWorkspaceFolder = useCallback(async (path: string) => {
     const workspace = activeTerminalWorkspace;
     if (!workspace || !workspace.folderPaths.includes(path)) return;
     // Tabs under this folder close with it, so ask first and leave the folder in place if the user cancels.
@@ -290,7 +347,7 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
       unsavedNames.length > 0 ? `Discard unsaved changes to ${unsavedNames.join(", ")}?` : "",
       savingNames.length > 0 ? `${savingNames.join(", ")} still saving. Remove anyway? The save will finish in the background.` : "",
     ].filter(Boolean);
-    if (prompts.length > 0 && !window.confirm(prompts.join("\n"))) return;
+    if (prompts.length > 0 && !(await askTerminalConfirm({ title: "Remove folder from this workspace?", message: prompts.join("\n"), confirmLabel: "Remove folder" }))) return;
     if (folderTabs.length > 0) {
       const removedIds = new Set(folderTabs.map((tab) => tab.id));
       for (const tabId of removedIds) {
@@ -322,6 +379,6 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
   return {
     activeTerminalWorkspace, updateTerminalWorkspace, addTerminalGroup, chooseTerminalGroup, moveTerminalToGroup, closeTerminalGroup,
     dockTerminalToTiledLayout, renameTerminalGroup, focusTerminal, moveTerminal, resizeLayoutSplit, activateWorkspace, createWorkspace,
-    renameWorkspace, deleteWorkspace, addWorkspaceFolders, activateWorkspaceFolder, removeWorkspaceFolder,
+    renameWorkspace, deleteWorkspace, addWorkspaceFolders, activateWorkspaceFolder, removeWorkspaceFolder, openFolderWorkspace,
   };
 }

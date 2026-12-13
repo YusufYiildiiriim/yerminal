@@ -18,10 +18,10 @@ pub(super) fn validated_worktree_path(repo: &Repository, file_path: &str) -> Res
         return Err("Git metadata files cannot be changed from Git Changes".to_owned());
     }
 
-    let root = repo
+    let workdir = repo
         .workdir()
-        .ok_or_else(|| "Git worktree is unavailable".to_owned())?
-        .canonicalize()
+        .ok_or_else(|| "Git worktree is unavailable".to_owned())?;
+    let root = crate::display_path::canonicalize(workdir)
         .map_err(|error| format!("Could not resolve Git worktree: {error}"))?;
     let mut parent = root.clone();
     for component in components.iter().take(components.len().saturating_sub(1)) {
@@ -29,8 +29,7 @@ pub(super) fn validated_worktree_path(repo: &Repository, file_path: &str) -> Res
             parent.push(part);
         }
         if parent.exists() {
-            parent = parent
-                .canonicalize()
+            parent = crate::display_path::canonicalize(&parent)
                 .map_err(|error| format!("Could not resolve file path: {error}"))?;
             if !parent.starts_with(&root) {
                 return Err("File path escapes the Git worktree".to_owned());

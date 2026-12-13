@@ -37,18 +37,16 @@ function setup() {
 afterEach(() => cleanup());
 
 describe("Git Changes refresh reads", () => {
-  it("reads each repository's status once per refresh, not once per re-read of its info", async () => {
+  it("reads each repository's status once on load, and the info read adds no status read", async () => {
+    // The manual Refresh button left with the reference layout; status refresh is automatic (useGitStatusRefresh).
     const user = userEvent.setup();
     setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Git" }));
     await screen.findByText("b.ts");
-    expect(callsOf("git_status")).toBe(1);
-
-    await user.click(screen.getByRole("button", { name: "Refresh repositories and changes" }));
-    await waitFor(() => expect(callsOf("git_repository_info")).toBe(2));
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    expect(callsOf("git_status")).toBe(2);
+    expect(callsOf("git_repository_info")).toBe(1);
+    expect(callsOf("git_status")).toBe(1);
   });
 });

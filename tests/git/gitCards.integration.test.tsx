@@ -43,7 +43,7 @@ afterEach(() => cleanup());
 const published: Remote = { branch: "develop", upstream: "origin/develop", ahead: 0, behind: 0, hasRemote: true };
 
 describe("Git Changes section cards: structure", () => {
-  it("renders Staged, Changes and Outgoing as cards with a header band and a body", async () => {
+  it("renders Staged and Changes as cards, and Outgoing as a card in its own segment", async () => {
     const user = userEvent.setup();
     setup([
       { path: "a.ts", kind: "modified", staged: true, unstaged: false },
@@ -51,13 +51,19 @@ describe("Git Changes section cards: structure", () => {
     ], { ...published, ahead: 1 }, [{ id: "d".repeat(40), shortId: "ddddddd", message: "Pending", author: "Test", timestamp: 1700000000, parents: [], branches: [] }]);
     await openGit(user);
 
-    for (const name of ["Staged changes", "Changes", "Outgoing commits"]) {
+    for (const name of ["Staged changes", "Changes"]) {
       const card = await screen.findByRole("region", { name });
       expect(card).toHaveClass("git-card");
       const band = within(card).getByRole("button", { expanded: true, name: new RegExp(name.split(" ")[0], "i") });
       expect(band).toHaveClass("git-card-band");
       expect(card.querySelector(".git-card-body")).not.toBeNull();
     }
+
+    // Outgoing is its own segment section, so its card appears only after the tab is chosen.
+    await user.click(screen.getByRole("tab", { name: /^Outgoing/ }));
+    const outgoing = await screen.findByRole("region", { name: "Outgoing commits" });
+    expect(outgoing).toHaveClass("git-card");
+    expect(within(outgoing).getByRole("button", { expanded: true, name: /Outgoing/i })).toHaveClass("git-card-band");
   });
 
   it("hides cards that have nothing to show", async () => {
@@ -123,14 +129,14 @@ describe("Git Changes section cards: collapse and keyboard", () => {
 });
 
 describe("Git Changes section cards: action row", () => {
-  it("shows Push only when there is something to push", async () => {
+  it("keeps Push visible but disabled when there is nothing to push", async () => {
     const user = userEvent.setup();
     setup([{ path: "b.ts", kind: "modified", staged: false, unstaged: true }], published, []);
     await openGit(user);
 
     await screen.findByRole("region", { name: "Changes" });
-    expect(screen.queryByRole("button", { name: "Push to remote" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "More git actions" }));
+    expect(screen.getByRole("button", { name: "Push to remote" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
     expect(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "New branch…" })).toBeInTheDocument();
   });
 
@@ -167,8 +173,9 @@ describe("Git Changes section cards: action row", () => {
     setup([{ path: "a.ts", kind: "modified", staged: true, unstaged: false }], { ...published, ahead: 2 }, []);
     await openGit(user);
 
-    const summary = await screen.findByText("1 staged · 0 changes · ↑2");
-    expect(summary.closest(".git-repository-toggle")?.querySelector(".git-repository-name strong")).toHaveTextContent("repo");
-    await waitFor(() => expect(summary).toBeVisible());
+    const summary = await screen.findByText("1 staged · 0 changes");
+    const toggle = summary.closest(".git-repository-toggle") as HTMLElement;
+    expect(toggle.querySelector(".git-repository-name strong")).toHaveTextContent("repo");
+    expect(toggle.querySelector(".git-repository-ahead")).toHaveTextContent("↑2");
   });
 });

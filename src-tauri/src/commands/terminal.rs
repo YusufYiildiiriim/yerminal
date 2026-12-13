@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{ipc::Channel, Manager, State};
 use crate::terminal::{
     AgentProfileInfo, SessionManager, ShellKind, TerminalInfo, TerminalOutputBatch,
-    TerminalOutputSnapshot, TerminalResourceMonitor, TerminalResourceUsage,
+    TerminalOutputSnapshot, TerminalResourceMonitor, TerminalResourceReport,
 };
 
 #[tauri::command(async)]
@@ -10,15 +10,19 @@ pub(crate) fn terminal_resource_usage(
     manager: State<'_, Mutex<SessionManager>>,
     monitor: State<'_, Mutex<TerminalResourceMonitor>>,
     session_ids: Vec<String>,
-) -> Result<Vec<TerminalResourceUsage>, String> {
-    let roots = manager
-        .lock()
-        .map_err(|_| "Terminal manager is unavailable".to_owned())?
-        .process_roots(&session_ids)?;
+) -> Result<TerminalResourceReport, String> {
+    // One call per tick: the requested sessions for the per-terminal stats and
+    // every session for the all-terminals total share one process-table refresh.
+    let (roots, all_roots) = {
+        let manager = manager
+            .lock()
+            .map_err(|_| "Terminal manager is unavailable".to_owned())?;
+        (manager.process_roots(&session_ids)?, manager.all_process_roots())
+    };
     monitor
         .lock()
         .map_err(|_| "Terminal resource monitor is unavailable".to_owned())
-        .map(|mut monitor| monitor.collect(roots))
+        .map(|mut monitor| monitor.collect_report(roots, all_roots))
 }
 
 /// Local agent usage summary. `enabled` is the frontend's copy of the "Agent usage"
@@ -157,4 +161,22 @@ pub(crate) fn create_agent_terminal(
         .lock()
         .map_err(|_| "Terminal manager is unavailable".to_owned())?
         .create_agent(app, session_id, &profile_id, working_directory, cols, rows)
+}
+
+/// Mirrors the "Agent notifications" and "Detect idle agents" settings to the backend.
+#[tauri::command]
+pub(crate) fn configure_terminal_attention(enabled: bool, detect_idle: bool) {
+    crate::terminal::configure_attention(enabled, detect_idle);
+}
+
+/// Shows the desktop toast for a terminal that needs attention. The frontend
+/// decides whether to call it (setting on, terminal not in view).
+#[tauri::command]
+pub(crate) fn show_terminal_attention_toast(
+    app: tauri::AppHandle,
+    session_id: String,
+    title: String,
+    body: Option<String>,
+) -> Result<(), String> {
+    crate::terminal::show_attention_toast(&app, session_id, title, body)
 }

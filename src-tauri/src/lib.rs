@@ -2,6 +2,7 @@ pub mod agent_usage;
 pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
+pub mod display_path;
 pub mod git;
 pub mod git_gate;
 pub mod git_remote;
@@ -24,6 +25,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(Mutex::new(SessionManager::default()))
         .manage(Mutex::new(TerminalResourceMonitor::default()))
         .manage(workspace_watch::WorkspaceWatchState::default())
@@ -37,6 +40,8 @@ pub fn run() {
             resize_terminal,
             close_terminal,
             terminal_resource_usage,
+            configure_terminal_attention,
+            show_terminal_attention_toast,
             agent_usage_snapshot,
             app_panel::app_panel_open,
             app_panel_apps::app_panel_apps_list,
@@ -52,6 +57,7 @@ pub fn run() {
             app_panel::app_panel_set_mode,
             app_panel::app_panel_snapshot,
             app_panel::app_panel_state,
+            app_panel::app_panel_app_icon,
             attach_terminal_output,
             detach_terminal_output,
             ack_terminal_output,
@@ -77,6 +83,7 @@ pub fn run() {
             git_github_status,
             git_create_github_repo,
             git_checkout_branch,
+            git_checkout_commit,
             git_create_branch,
             git_delete_branch,
             git_rename_branch,
@@ -100,6 +107,14 @@ pub fn run() {
             // Windows a dead yerminal left hidden or clipped are given back (own thread: a hung browser must not delay start).
             let handle = _app.handle().clone();
             std::thread::spawn(move || app_panel::rescue_orphans(&handle));
+            // Toast clicks are only reported for toasts shown after a handler exists.
+            terminal::register_attention_actions(_app.handle());
+            terminal::spawn_attention_monitor(_app.handle().clone());
+            // Linux: X11 docks read the window icon at runtime (dev runs have no .desktop file).
+            #[cfg(target_os = "linux")]
+            if let (Some(icon), Some(window)) = (_app.default_window_icon().cloned(), _app.get_webview_window("main")) {
+                let _ = window.set_icon(icon);
+            }
             #[cfg(debug_assertions)]
             app_panel::debug_autoopen(_app.handle().clone());
             Ok(())

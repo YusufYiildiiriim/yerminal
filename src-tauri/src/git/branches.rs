@@ -22,6 +22,21 @@ pub(super) fn branch_labels(repo: &Repository) -> std::collections::HashMap<Stri
                 .push(name.to_owned());
         }
     }
+    // Tags sit on their commit as "tag: <name>", the way git log --decorate shows them.
+    if let Ok(tags) = repo.tag_names(None) {
+        for tag in tags.iter().flatten() {
+            let Ok(object) = repo.revparse_single(&format!("refs/tags/{tag}")) else {
+                continue;
+            };
+            let Ok(commit) = object.peel_to_commit() else {
+                continue;
+            };
+            labels
+                .entry(commit.id().to_string())
+                .or_default()
+                .push(format!("tag: {tag}"));
+        }
+    }
     labels
 }
 
@@ -168,6 +183,20 @@ pub fn checkout_branch(path: &str, name: &str) -> Result<RepositoryInfo, String>
         .map_err(|error| format!("Could not read '{local_name}': {error}"))?;
     checkout_commit_tree(&repo, &commit)?;
     repo.set_head(&reference_name)
+        .map_err(|error| format!("Could not move HEAD: {error}"))?;
+    repository_info(path)
+}
+
+/// Checks out a commit by id: HEAD detaches there and the work tree shows that commit.
+pub fn checkout_commit(path: &str, commit_id: &str) -> Result<RepositoryInfo, String> {
+    let repo = open_repository(path)?;
+    require_clean_state(&repo, "switching to a commit")?;
+    let commit = repo
+        .revparse_single(commit_id)
+        .and_then(|object| object.peel_to_commit())
+        .map_err(|error| format!("Commit '{commit_id}' was not found: {error}"))?;
+    checkout_commit_tree(&repo, &commit)?;
+    repo.set_head_detached(commit.id())
         .map_err(|error| format!("Could not move HEAD: {error}"))?;
     repository_info(path)
 }

@@ -133,10 +133,9 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
     setExpandedPaths((current) => {
       if (!expand) return { ...current, [path]: false };
       if (!collapseOtherFolders) return { ...current, [path]: true };
-      const ancestors = Object.keys(current).filter((candidate) =>
-        current[candidate] && isSameOrDescendantTreePath(root, candidate) && isSameOrDescendantTreePath(candidate, path),
-      );
-      return Object.fromEntries([...ancestors, path].map((candidate) => [candidate, true]));
+      // Collapsing applies across workspace roots only: inside one root, sibling folders stay open together.
+      const sameRoot = Object.keys(current).filter((candidate) => current[candidate] && isSameOrDescendantTreePath(root, candidate));
+      return Object.fromEntries([root, ...sameRoot, path].map((candidate) => [candidate, true]));
     });
     // Re-read on every expand so a folder that disappeared or changed while
     // collapsed is reconciled with the disk before its children are shown.

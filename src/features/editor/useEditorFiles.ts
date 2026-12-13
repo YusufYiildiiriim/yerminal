@@ -14,7 +14,7 @@ import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey,
 const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
 const AUTO_SAVE_DELAY_MS = 1000;
 type EditorSnapshot = { shortId: string; message: string; changeKind: string; author: string; timestamp: number };
-type EditorFileRequest = { id: string; root: string; path: string; name: string; size?: number; sourceCommitId?: string; sourceLabel?: string; snapshot?: EditorSnapshot; view?: "text" | "diff"; diffStaged?: boolean };
+type EditorFileRequest = { diffSummary?: string; id: string; root: string; path: string; name: string; size?: number; sourceCommitId?: string; sourceLabel?: string; snapshot?: EditorSnapshot; view?: "text" | "diff"; diffStaged?: boolean };
 
 type UseEditorFilesArgs = {
   activeTerminalWorkspace: TerminalWorkspace | undefined;
@@ -66,7 +66,7 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
       });
       const tabs = currentTab
         ? currentWorkspace.tabs.map((tab) => tab.id === tabId && (tab.status === "error" || (isDiffRequest && tab.view === "diff")) ? { ...tab, status: "loading" as const, error: null } : tab)
-        : [...currentWorkspace.tabs, { id: tabId, root: request.root, path: request.path, name: request.name, status: "loading" as const, content: null, savedContent: null, error: null, sourceLabel: request.sourceLabel ?? null, sourceCommitId: request.sourceCommitId ?? null, snapshot: request.snapshot ?? null, view: request.view, diffStaged: request.diffStaged ?? null, isSaving: false, saveError: null }];
+        : [...currentWorkspace.tabs, { id: tabId, root: request.root, path: request.path, name: request.name, status: "loading" as const, content: null, savedContent: null, error: null, sourceLabel: request.sourceLabel ?? null, sourceCommitId: request.sourceCommitId ?? null, snapshot: request.snapshot ?? null, view: request.view, diffStaged: request.diffStaged ?? null, diffSummary: request.diffSummary ?? null, isSaving: false, saveError: null }];
       return { ...current, [workspaceId]: { ...currentWorkspace, tabs, groups, activeGroupId: targetGroupId } };
     });
     if (!shouldLoad || operationId === null) return;

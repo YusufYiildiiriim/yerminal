@@ -22,21 +22,24 @@ type Props = {
   onCancel: () => void;
 };
 
-const NEW_GROUP = "__new__";
+/** Quick run-command choices under the field; a click fills the field. */
+const RUN_COMMAND_CHIPS = ["claude", "codex", "npm run tauri dev", "git status"];
 
 /** Asked before a terminal opens when "Use defaults when opening a terminal" is off. Cancel opens nothing. */
 export function TerminalOpenDialog({ ask, folders, initialFolder, groups, activeGroupId, fixedGroupId = null, automaticNameFor, onBrowse, onConfirm, onCancel }: Props) {
   const titleId = useId();
   const [folderList, setFolderList] = useState<string[]>(() => [...folders]);
   const [folder, setFolder] = useState<string | null>(initialFolder ?? folders[0] ?? null);
-  const [groupChoice, setGroupChoice] = useState<string>(activeGroupId);
-  const [newName, setNewName] = useState("");
+  // The group list and the new-group name field are gone; the box alone picks a new group.
+  const [openInNewGroup, setOpenInNewGroup] = useState(false);
   const [terminalName, setTerminalName] = useState("");
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [subfolders, setSubfolders] = useState<Record<string, SubfolderEntry[]>>({});
   const [loadingFolders, setLoadingFolders] = useState<Record<string, boolean>>({});
   const [failedFolders, setFailedFolders] = useState<Record<string, boolean>>({});
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const [command, setCommand] = useState("");
+  const [focusAfter, setFocusAfter] = useState(true);
 
   useEffect(() => { confirmRef.current?.focus(); }, []);
 
@@ -102,11 +105,11 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
   };
 
   const confirm = () => {
-    const group: TerminalGroupChoice | null = !ask.group ? null
-      : groupChoice === NEW_GROUP ? { kind: "new", name: newName.trim() }
-      : { kind: "existing", id: groupChoice };
+    // A new group takes its automatic name; without the box the active group (or the fixed one) is used.
+    const group: TerminalGroupChoice | null = ask.group && openInNewGroup ? { kind: "new", name: "" } : null;
     const name = normalizeTerminalName(terminalName);
-    onConfirm({ folder: ask.folder ? folder : null, group, ...(name ? { name } : {}) });
+    const startCommand = command.trim();
+    onConfirm({ folder: ask.folder ? folder : null, group, ...(name ? { name } : {}), ...(startCommand ? { command: startCommand } : {}), ...(focusAfter ? {} : { focus: false }) });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -124,37 +127,44 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
   };
 
   // The group the new terminal will land in: the chosen one, the fixed one, or the active one. A new group has no terminals yet.
-  const targetGroupId = ask.group ? (groupChoice === NEW_GROUP ? null : groupChoice) : (fixedGroupId ?? activeGroupId);
+  const targetGroupId = ask.group ? (openInNewGroup ? null : activeGroupId) : (fixedGroupId ?? activeGroupId);
+
+  const groupName = ask.group && openInNewGroup ? "New group" : (groups.find((group) => group.id === targetGroupId)?.name ?? "");
 
   return <div className="terminal-open-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
     <section className="terminal-open-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}>
-      <h2 id={titleId}>{ask.folder && !ask.group ? "Terminal Folder" : "Open terminal"}</h2>
+      <header className="terminal-open-head">
+        <div>
+          <h2 id={titleId}>New terminal</h2>
+          <p className="terminal-open-subtitle">in group {groupName}</p>
+        </div>
+        <button className="terminal-open-close" type="button" aria-label="Close" onClick={onCancel}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
+      </header>
+      <div className="terminal-open-body">
+      {ask.folder && <label className="terminal-open-field"><span>Start in</span><input type="text" readOnly aria-label="Start in" value={folder ?? ""} /></label>}
       {ask.folder && <fieldset className="terminal-open-group">
-        <legend>Folder</legend>
+        <legend className="terminal-open-sr">Folder</legend>
         <div className="terminal-open-options">
           {folderList.flatMap((path) => renderFolder(path, path, path, 0))}
         </div>
         <button className="terminal-open-browse" type="button" aria-label="Browse for a folder" onClick={() => void browse()}>Browse…</button>
       </fieldset>}
-      {ask.group && <fieldset className="terminal-open-group">
-        <legend>Group</legend>
-        <div className="terminal-open-options">
-          {groups.map((group) => <label className="terminal-open-option" key={group.id}>
-            <input type="radio" name="terminal-open-group" value={group.id} checked={groupChoice === group.id} onChange={() => setGroupChoice(group.id)} />
-            <span>{group.name}{group.id === activeGroupId ? " (active)" : ""}</span>
-          </label>)}
-          <label className="terminal-open-option">
-            <input type="radio" name="terminal-open-group" value={NEW_GROUP} checked={groupChoice === NEW_GROUP} onChange={() => setGroupChoice(NEW_GROUP)} />
-            <span>New group</span>
-          </label>
-        </div>
-        {groupChoice === NEW_GROUP && <input className="terminal-open-name" type="text" aria-label="New group name" placeholder="Terminal name" maxLength={80} value={newName} onChange={(event) => setNewName(event.currentTarget.value)} />}
-      </fieldset>}
       <label className="terminal-open-field">
-        <span>Name (optional)</span>
+        <span>Run command (optional)</span>
+        <input className="terminal-open-name" type="text" aria-label="Run command" autoComplete="off" value={command} onChange={(event) => setCommand(event.currentTarget.value)} />
+      </label>
+      <div className="terminal-open-chips">{RUN_COMMAND_CHIPS.map((chip) => <button key={chip} type="button" onClick={() => setCommand(chip)}>{chip}</button>)}</div>
+      <label className="terminal-open-field">
+        <span>Name</span>
         <input className="terminal-open-name" type="text" aria-label="Terminal name" placeholder={automaticNameFor(targetGroupId)} maxLength={TERMINAL_NAME_MAX_LENGTH} autoComplete="off" value={terminalName} onChange={(event) => setTerminalName(event.currentTarget.value)} onKeyDown={onNameKeyDown} />
       </label>
+      <div className="terminal-open-options-row">
+        {ask.group && <label className="terminal-open-check"><input type="checkbox" checked={openInNewGroup} onChange={(event) => setOpenInNewGroup(event.currentTarget.checked)} /><span>Open in a new group</span></label>}
+        <label className="terminal-open-check"><input type="checkbox" checked={focusAfter} onChange={(event) => setFocusAfter(event.currentTarget.checked)} /><span>Focus after opening</span></label>
+      </div>
+      </div>
       <footer className="terminal-open-actions">
+        <span className="terminal-open-hint">Enter to open · Esc to cancel</span>
         <button type="button" onClick={onCancel}>Cancel</button>
         <button ref={confirmRef} className="is-primary" type="button" onClick={confirm} disabled={ask.folder && !folder}>Open terminal</button>
       </footer>

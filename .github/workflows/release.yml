@@ -59,11 +59,11 @@ jobs:
             if (!release) {
               const releaseName = `yerminal v${config.version} (build ${context.runNumber})`;
               const releaseBody = [
-                'Automated build from main. Windows installers are unsigned and may show a',
-                'SmartScreen warning. See the README for local build instructions and current',
-                'platform support status.',
+                'Automated build from main. Assets: Windows installers (.exe, .msi) and Linux',
+                'packages (.deb, .AppImage). Windows installers are unsigned and may show a',
+                'SmartScreen warning. See the README for install and local build instructions.',
                 '',
-                'This release is published after the Windows build finishes successfully.',
+                'This release is published after all platform builds finish successfully.',
               ].join('\n');
               ({ data: release } = await github.rest.repos.createRelease({
                 owner: context.repo.owner,
@@ -91,9 +91,18 @@ jobs:
         include:
           - platform: windows-latest
             bundles: nsis,msi
+          - platform: ubuntu-22.04
+            bundles: deb,appimage
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Install Linux system dependencies
+        if: ${{ startsWith(matrix.platform, 'ubuntu') }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file patchelf libssl-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
 
       - uses: actions/setup-node@v5
         with:

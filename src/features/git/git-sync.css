@@ -23,3 +23,7 @@
 .change-dir-count { margin-left: auto; padding: 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--theme-text, #fff) 10%, transparent); color: var(--text-muted); font-size: var(--fs-xs); }
 .change-dir-actions { display: flex; flex: none; opacity: .3; transition: opacity .12s ease; }
 .change-dir-row:hover .change-dir-actions, .change-dir-row:focus-within .change-dir-actions { opacity: 1; }
+/* Reference: Push is the solid primary button beside the branch chip; the more menu is a horizontal-dots icon. */
+.sync-button.primary { background: var(--theme-accent); border-color: var(--theme-accent); color: var(--theme-background); font-weight: 600; }
+.sync-button.primary .sync-count { background: color-mix(in srgb, var(--theme-background) 22%, transparent); color: inherit; }
+.sync-button.sync-more svg { width: 16px; height: 16px; }

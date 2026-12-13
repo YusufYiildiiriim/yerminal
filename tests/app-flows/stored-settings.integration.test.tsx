@@ -12,7 +12,7 @@ describe("Stored settings and workspace migration", () => {
     localStorage.setItem("yerminal.app-settings.v1", "{not json");
     render(<App />);
 
-    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "obsidian"));
+    await waitFor(() => expect(document.documentElement).toHaveAttribute("data-theme", "ember"));
     expect(rootStyle().getPropertyValue("--editor-font-size")).toBe("13px");
     expect(rootStyle().getPropertyValue("--terminal-font-size")).toBe("13px");
   });
@@ -30,10 +30,10 @@ describe("Stored settings and workspace migration", () => {
 
     await waitFor(() => expect(rootStyle().getPropertyValue("--editor-font-size")).toBe("32px"));
     expect(rootStyle().getPropertyValue("--terminal-font-size")).toBe("8px");
-    expect(document.documentElement).toHaveAttribute("data-theme", "obsidian");
+    expect(document.documentElement).toHaveAttribute("data-theme", "ember");
     expect(rootStyle().getPropertyValue("--editor-font-family")).toBe('"Cascadia Code", Consolas, monospace');
     expect(JSON.parse(localStorage.getItem("yerminal.app-settings.v1") ?? "{}")).toMatchObject({
-      theme: "obsidian", editorFontSize: 32, terminalFontSize: 8, quickOpenScope: "active", autoSave: false,
+      theme: "ember", editorFontSize: 32, terminalFontSize: 8, quickOpenScope: "active", autoSave: false,
     });
   });
 

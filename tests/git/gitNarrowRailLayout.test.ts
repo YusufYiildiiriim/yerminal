@@ -50,9 +50,34 @@ describe("Git Changes action row stacks in the narrow rail instead of crushing t
   it("lets the branch picker take the free width and truncate, with the More button fixed at the end", () => {
     const branch = ruleBody(".git-action-row > .git-repository-branch-row");
     expect(branch).toMatch(/flex:\s*1\s+1\s+(?:0|auto|0%)/);
+    // The branch may shrink to 0 and never pushes the sync toolbar past the row: a fixed branch minimum overflowed the row at narrow content.
     expect(branch).toMatch(/min-width:\s*0/);
     expect(ruleBody(".git-action-row > .sync-bar")).toMatch(/flex:\s*none/);
     expect(ruleBody(".sync-bar .sync-more")).toMatch(/flex:\s*0 0 var\(--hit-icon\)|flex:\s*none/);
+  });
+
+  it("trims the branch trigger's side padding in the action row so a typical branch name fits its minimum", () => {
+    expect(ruleBody(".git-action-row .bp-trigger")).toMatch(/padding:\s*0\s+4px/);
+  });
+
+  it("shows the Publish or Push button as its icon and count in the narrow rail, so the branch keeps the width", () => {
+    const narrow = narrowContainers();
+    expect(narrow).toMatch(/\.git-action-row \.sync-button\.primary\s*\{[^}]*flex:\s*none/);
+    expect(narrow).toMatch(/\.git-action-row \.sync-button\.primary > span\s*\{[^}]*display:\s*none/);
+  });
+
+  it("keeps Publish icon-only up to the action row content width where its word fits beside the branch label (336 px)", () => {
+    // The container query measures the action row's content box (its 12 px padding is outside it), so 336 px content is a 360 px body.
+    const iconBlocks = [...css.matchAll(/@container\s*\(max-width:\s*(\d+)px\)\s*\{([\s\S]*?)\n\}/g)]
+      .filter((match) => /\.git-action-row \.sync-button\.primary\s*\{/.test(match[2]));
+    expect(iconBlocks).toHaveLength(1);
+    expect(Number(iconBlocks[0][1])).toBe(336);
+  });
+
+  it("hides the Branch word in the same range as the icon-only Publish, so the branch label keeps its width", () => {
+    const labelBlocks = [...css.matchAll(/@container\s*\(max-width:\s*(\d+)px\)\s*\{([\s\S]*?)\n\}/g)]
+      .filter((match) => /\.git-action-label\s*\{\s*display:\s*none/.test(match[2]));
+    expect(labelBlocks.map((match) => Number(match[1]))).toEqual([336]);
   });
 
   it("keeps the branch picker out of absolute or fixed positioning", () => {
@@ -103,10 +128,6 @@ describe("Hover-only row actions take no width while hidden", () => {
     expect(ruleBody(".tool-content .change-row")).toMatch(/position:\s*relative/);
   });
 
-  it("overlays the terminal group actions on hover instead of pushing the group name", () => {
-    const shown = ruleBody(".app-shell[data-theme] .workspace-terminal-group-header:hover .workspace-terminal-group-acts");
-    expect(shown).toMatch(/position:\s*absolute/);
-  });
 });
 
 describe("Git commit hint line truncates as a block, not an anonymous flex item", () => {

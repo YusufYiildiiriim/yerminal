@@ -89,19 +89,22 @@ fn create_directory_rejects_paths_outside_root() {
         "{outside_error}"
     );
 
-    let escape = format!("{}\\..\\escape", dir.path().to_string_lossy());
-    let escape_error = create_directory(&root, &escape).unwrap_err();
-    assert!(
-        escape_error.contains("outside the included folder"),
-        "{escape_error}"
-    );
+    #[cfg(windows)]
+    {
+        let escape = format!("{}\\..\\escape", dir.path().to_string_lossy());
+        let escape_error = create_directory(&root, &escape).unwrap_err();
+        assert!(
+            escape_error.contains("outside the included folder"),
+            "{escape_error}"
+        );
 
-    let parent_escape = format!("{}\\..", dir.path().to_string_lossy());
-    let name_error = create_directory(&root, &parent_escape).unwrap_err();
-    assert!(
-        name_error.contains("Invalid workspace folder name"),
-        "{name_error}"
-    );
+        let parent_escape = format!("{}\\..", dir.path().to_string_lossy());
+        let name_error = create_directory(&root, &parent_escape).unwrap_err();
+        assert!(
+            name_error.contains("Invalid workspace folder name"),
+            "{name_error}"
+        );
+    }
 }
 
 #[test]

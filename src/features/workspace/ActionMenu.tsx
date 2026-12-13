@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { handleMenuNavigationKey } from "./menuKeyboard";
+import { isolatedMenuEvents, menuPortalHost, useAnchoredMenu } from "./anchoredMenu";
 
 export type ActionMenuItem = {
   label: string;
@@ -16,12 +18,15 @@ type ActionMenuProps = {
   items: ActionMenuItem[];
 };
 
-// Small popover menu for the "..." buttons. Closes on outside click and Escape;
+// Small popover menu for the "..." buttons. The menu is drawn in the app shell with fixed
+// positioning, so no panel can clip it. Closes on outside press, page scroll and Escape;
 // Escape returns focus to the trigger.
 export function ActionMenu({ label, title, className, children, items }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const dismiss = useCallback(() => setOpen(false), []);
+  useAnchoredMenu(open, triggerRef, menuRef, dismiss);
 
   useEffect(() => {
     if (!open) return;
@@ -53,10 +58,10 @@ export function ActionMenu({ label, title, className, children, items }: ActionM
     <button ref={triggerRef} className={className} type="button" aria-label={label} title={title} aria-haspopup="menu" aria-expanded={open} onClick={(event) => { event.stopPropagation(); setOpen((value) => !value); }}>
       {children}
     </button>
-    {open && <div ref={menuRef} className="shell-menu" role="menu" aria-label={label}>
+    {open && createPortal(<div ref={menuRef} className="shell-menu" role="menu" aria-label={label} {...isolatedMenuEvents}>
       {items.map((item) => <button key={item.label} className="shell-menu-item" type="button" role="menuitem" disabled={item.disabled} title={item.title} onClick={() => { setOpen(false); triggerRef.current?.focus(); item.onSelect(); }}>
         {item.label}
       </button>)}
-    </div>}
+    </div>, menuPortalHost())}
   </div>;
 }

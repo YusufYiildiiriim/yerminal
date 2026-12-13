@@ -3,7 +3,7 @@ import { createTerminalGroup, renameTerminalGroup, selectTerminalGroup, type Ter
 /** Where a new terminal goes: a folder (null = the workspace root, as before) and a group (null = the active group). */
 export type TerminalGroupChoice = { kind: "existing"; id: string } | { kind: "new"; name: string };
 /** Name typed in the prompt. Undefined means the automatic name ("Terminal N"). */
-export type TerminalOpenChoice = { folder: string | null; group: TerminalGroupChoice | null; name?: string };
+export type TerminalOpenChoice = { folder: string | null; group: TerminalGroupChoice | null; name?: string; command?: string; focus?: boolean };
 
 /** Longest terminal name, in characters. Longer names are cut when the prompt confirms. */
 export const TERMINAL_NAME_MAX_LENGTH = 40;
@@ -76,10 +76,23 @@ export function applyTerminalGroupChoice(state: TerminalGroups, choice: Terminal
   const existing = findGroupByName(state.groups, choice.name);
   if (existing) return selectTerminalGroup(state, existing.id);
   const created = createTerminalGroup(state);
-  return renameTerminalGroup(created, created.activeGroupId, choice.name);
+  // A blank name (the box form) keeps the automatic group name.
+  return choice.name ? renameTerminalGroup(created, created.activeGroupId, choice.name) : created;
 }
 
 function findGroupByName<T extends { name: string }>(groups: readonly T[], name: string): T | undefined {
   const key = name.trim().toLocaleLowerCase();
   return groups.find((group) => group.name.trim().toLocaleLowerCase() === key);
+}
+
+/**
+ * The folder a terminal added from a group row starts in: the folder of the group's last terminal that has one,
+ * else the fallback (the workspace root or first folder). Null when neither exists, so the terminal uses the app default.
+ */
+export function groupTerminalFolder(terminalIds: readonly string[], terminals: readonly { id: string; workingDirectory?: string | null }[], fallback: string | undefined): string | null {
+  for (let index = terminalIds.length - 1; index >= 0; index--) {
+    const found = terminals.find((terminal) => terminal.id === terminalIds[index]);
+    if (found?.workingDirectory) return found.workingDirectory;
+  }
+  return fallback || null;
 }

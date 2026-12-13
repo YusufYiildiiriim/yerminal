@@ -24,6 +24,7 @@ vi.mock("../../src/features/terminal/TerminalPane", async () => {
 });
 
 import App from "../../src/App";
+import { activeGroupAction, addTerminalFromSidebar, switchToGroup } from "../support/terminalGroupMenu";
 
 afterEach(() => {
   cleanup();
@@ -31,7 +32,7 @@ afterEach(() => {
 
 /** The sidebar row buttons, in order. */
 function sidebarRows(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(".workspace-terminal-select"));
+  return Array.from(document.querySelectorAll<HTMLElement>(".ts-card"));
 }
 
 /** The name span of the first sidebar terminal row. */
@@ -53,7 +54,7 @@ async function renderWithTwoTerminals() {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByTestId("mock-terminal");
-  await user.click(screen.getByRole("button", { name: "Add terminal to group" }));
+  addTerminalFromSidebar();
   await waitFor(() => expect(screen.getAllByTestId("mock-terminal")).toHaveLength(2));
   return user;
 }
@@ -63,7 +64,7 @@ describe("sidebar terminal name rename (double-click)", () => {
     localStorage.clear();
     localStorage.setItem("yerminal.app-settings.v1", JSON.stringify({ terminalUseDefaults: true }));
     localStorage.setItem("yerminal.terminal-workspaces", JSON.stringify({
-      workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "", folderPaths: [] }],
+      workspaces: [{ id: "workspace-1", name: "Workspace 1", rootPath: "C:/repo", folderPaths: ["C:/repo"] }],
       activeId: "workspace-1",
     }));
     tauri.invoke.mockReset();

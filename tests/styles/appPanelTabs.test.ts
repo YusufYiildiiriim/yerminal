@@ -12,57 +12,36 @@ function body(selector: string): string {
   return found.join(";");
 }
 
-// One 36 px row: title, tabs, add, collapse. The tabs follow the editor file tabs: hairline
-// between tabs, a 2px accent line on the active one, no rounded boxes.
-describe("app panel single row uses the editor tab language", () => {
-  it("is one flat 36 px row: chrome background, one bottom divider, no frame, no second strip", () => {
+// One row: the active app (icon + name), add, collapse. No tab strip.
+describe("app panel single row uses the Stitch chip language", () => {
+  it("is one transparent row inside the card: no frame, no second strip", () => {
     const row = body(".app-panel-header");
-    expect(row).toMatch(/height:\s*36px/);
-    expect(row).toContain("background: var(--theme-chrome)");
-    expect(row).toContain("border-bottom: 1px solid var(--theme-border)");
-    expect(row).not.toMatch(/border-radius/);
+    expect(row).toContain("background: transparent");
+    expect(row).toContain("padding: 12px 12px 8px");
+    expect(row).not.toMatch(/border/);
     expect(() => body(".app-panel-tabs-row")).toThrow();
   });
 
-  it("keeps the title, the add button and the collapse button fixed while the tabs take the space", () => {
-    expect(body(".app-panel-header h2")).toMatch(/flex:\s*none/);
-    expect(body(".app-panel-add")).toMatch(/flex:\s*none/);
+  it("keeps the icon button fixed while the active app name shrinks with an ellipsis", () => {
+    expect(() => body(".app-panel-add")).toThrow();
     expect(body(".app-panel-icon-button")).toMatch(/flex:\s*none/);
-    const tabs = body(".app-panel-tabs");
-    expect(tabs).toMatch(/flex:\s*1 1 auto/);
-    expect(tabs).toMatch(/min-width:\s*0/);
-    expect(tabs).toMatch(/overflow-x:\s*auto/);
+    expect(body(".app-panel-header h2.app-panel-current")).toMatch(/min-width:\s*0/);
+    expect(body(".app-panel-current-select")).toMatch(/min-width:\s*0/);
+    expect(body(".app-panel-current-name")).toMatch(/text-overflow:\s*ellipsis/);
+    expect(() => body(".app-panel-tabs")).toThrow();
+    expect(() => body(".app-panel-tab")).toThrow();
   });
 
-  it("sizes every tab to its content (no min-width gap, active included), caps long names with an ellipsis, then scrolls on a thin 3 px bar", () => {
-    const tab = body(".app-panel-tab");
-    expect(tab).toMatch(/flex:\s*0 0 auto/);
-    expect(tab).not.toMatch(/min-width:\s*[1-9]/);
-    expect(tab).toMatch(/max-width:\s*200px/);
-    expect(body('.app-panel-tab[data-active="true"]')).not.toMatch(/min-width/);
-    expect(body(".app-panel-tab-select")).toMatch(/text-overflow:\s*ellipsis/);
-    expect(body(".app-panel-tab-select")).toMatch(/min-width:\s*0/);
-    expect(body(".app-panel-tabs")).toMatch(/scrollbar-width:\s*thin/);
-    expect(body(".app-panel-tabs::-webkit-scrollbar")).toMatch(/height:\s*3px/);
+  it("draws the active app icon as a 28 px tile with an 8 px radius", () => {
+    const icon = body(".app-panel-current-icon");
+    expect(icon).toMatch(/width:\s*28px/);
+    expect(icon).toMatch(/height:\s*28px/);
+    expect(icon).toMatch(/border-radius:\s*8px/);
+    expect(icon).toContain("border: 1px solid var(--theme-border)");
   });
 
-  it("draws exactly one 1 px divider between neighbours: right border on every tab, left border only on the first", () => {
-    const tab = body(".app-panel-tab");
-    expect(tab).toContain("border-right: 1px solid var(--theme-border)");
-    expect(tab).not.toMatch(/border-left/);
-    expect(body(".app-panel-tab:first-child")).toMatch(/^\s*border-left: 1px solid var\(--theme-border\);?\s*$/);
-  });
-
-  it("tabs are not rounded boxes and mark the active one with the accent line", () => {
-    const tab = body(".app-panel-tab");
-    expect(tab).not.toMatch(/border-radius/);
-    expect(tab).toContain("border-right: 1px solid var(--theme-border)");
-    expect(body('.app-panel-tab[data-active="true"]')).toContain("box-shadow: inset 0 2px 0 var(--theme-accent)");
-    expect(body(".app-panel-tab-select")).not.toMatch(/border-radius/);
-  });
-
-  it("keeps the 32 px hit area on the close and add buttons", () => {
-    expect(body(".app-panel-tab-close")).toMatch(/width:\s*var\(--hit-icon\)/);
-    expect(body(".app-panel-icon-button")).toMatch(/width:\s*var\(--hit-icon\)/);
+  it("keeps 28 px icon buttons and a 24 px close", () => {
+    expect(body(".app-panel-current-close")).toMatch(/width:\s*24px/);
+    expect(body(".app-panel-icon-button")).toMatch(/width:\s*28px/);
   });
 });

@@ -14,7 +14,7 @@ export function createTauriMocks() {
   };
 }
 
-afterEach(() => disposeAllEditorTabModelsForTests());
+afterEach(() => { disposeAllEditorTabModelsForTests(); });
 
 Object.defineProperty(globalThis, "ResizeObserver", {
   configurable: true,

@@ -125,7 +125,7 @@ describe("global keyboard shortcuts", () => {
     expect(screen.queryByRole("tab", { name: "Git Changes", selected: true })).not.toBeInTheDocument();
 
     fireEvent.keyDown(quickOpen, { key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: /^More actions for/ }));
+    fireEvent.contextMenu(document.querySelector("[data-terminal-id]") as HTMLElement);
     fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const renameInput = await screen.findByRole("textbox", { name: /new name for/i });
     renameInput.focus();
@@ -161,5 +161,20 @@ describe("global keyboard shortcuts", () => {
 
     expect(mocks.terminalKeyEvents).toContain("c");
     expect(screen.queryByRole("tab", { name: "Git Changes", selected: true })).not.toBeInTheDocument();
+  });
+
+  it("does not close or split on plain Ctrl+W / Ctrl+V, and splits vertically on Ctrl+Shift+J only", async () => {
+    const terminalInput = await renderWithTerminal();
+    terminalInput.focus();
+
+    fireEvent.keyDown(terminalInput, { key: "w", ctrlKey: true });
+    fireEvent.keyDown(terminalInput, { key: "v", ctrlKey: true });
+    fireEvent.keyDown(terminalInput, { key: "V", ctrlKey: true, shiftKey: true });
+    expect(screen.queryByText("Close terminal session?")).not.toBeInTheDocument();
+    expect(terminalCount()).toBe(1);
+    expect(mocks.terminalKeyEvents).toEqual(expect.arrayContaining(["w", "v", "V"]));
+
+    fireEvent.keyDown(terminalInput, { key: "J", ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(terminalCount()).toBe(2));
   });
 });

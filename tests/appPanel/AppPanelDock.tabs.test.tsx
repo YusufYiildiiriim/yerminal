@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({
@@ -27,39 +27,52 @@ describe("AppPanelDock", () => {
     vi.restoreAllMocks();
   });
 
-  it("offers the ready-made apps in the plus menu and opens one inside the dock content rect", async () => {
+  it("offers the ready-made apps in the selection and opens one inside the dock content rect", async () => {
     tauri.invoke.mockImplementation(async (command: string) =>
       command === "app_panel_open" ? { apps: ["youtube-music"], active: "youtube-music" } : empty);
-    setup();
+    setup({ browse: true });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
-    const menu = screen.getByRole("menu", { name: "Apps" });
-    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["YouTube Music", "YouTube", "X", "Add app…"]);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "YouTube Music" }));
+    const selection = screen.getByRole("group", { name: "Apps" });
+    expect(within(selection).getAllByRole("button", { name: /^Open / }).map((item) => item.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Open YouTube Music", "Open YouTube", "Open X"]));
+    fireEvent.click(within(selection).getByRole("button", { name: "Open YouTube Music" }));
 
     // The page names an app by its id only: no url, no title hint, no path.
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_open", { id: "youtube-music", rect: RECT }));
-    expect(await screen.findByRole("tab", { name: "YouTube Music", selected: true })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "YouTube Music" })).toBeTruthy();
   });
 
   it("shows the catalog as the empty state so no one types a path", () => {
     setup();
-    const names = screen.getAllByRole("button", { name: /^Open / }).map((b) => b.textContent);
-    expect(names).toEqual(expect.arrayContaining(["YouTube Music", "YouTube", "X"]));
+    const names = screen.getAllByRole("button", { name: /^Open / }).map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual(expect.arrayContaining(["Open YouTube Music", "Open YouTube", "Open X"]));
   });
 
-  it("restores open tabs from the backend and switches the active one", async () => {
+  it("restores open apps from the backend and switches the shown one on a rail request", async () => {
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "app_panel_state") return { apps: ["youtube-music", "x"], active: "x" };
       if (command === "app_panel_activate") return { apps: ["youtube-music", "x"], active: "youtube-music" };
       return undefined;
     });
-    setup();
+    const view = render(<AppPanelDock open onClose={vi.fn()} />);
 
-    expect(await screen.findByRole("tab", { name: "X", selected: true })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "YouTube Music" }));
+    expect(await screen.findByRole("heading", { name: "X" })).toBeTruthy();
+    // Only the shown app is named in the header: the rail lists the others.
+    expect(screen.queryByRole("heading", { name: "YouTube Music" })).toBeNull();
+    view.rerender(<AppPanelDock open onClose={vi.fn()} activateRequest={{ id: "youtube-music", seq: 1 }} />);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_activate", { id: "youtube-music", rect: RECT }));
-    expect(await screen.findByRole("tab", { name: "YouTube Music", selected: true })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "YouTube Music" })).toBeTruthy();
+  });
+
+  it("shows the shown app's rail mark next to its name: the chosen icon, or its initials", async () => {
+    tauri.invoke.mockImplementation(async (command: string) =>
+      command === "app_panel_state" ? { apps: ["youtube-music", "x"], active: "youtube-music" } : undefined);
+    const view = render(<AppPanelDock open onClose={vi.fn()} />);
+
+    const title = await screen.findByRole("button", { name: "YouTube Music" });
+    expect(title.querySelector(".app-panel-current-icon")?.textContent).toBe("YM");
+    view.rerender(<AppPanelDock open onClose={vi.fn()} appIcons={{ "youtube-music": "music" }} />);
+    expect(title.querySelector(".app-panel-current-icon svg")).not.toBeNull();
+    expect(title.querySelector(".app-panel-current-icon")?.textContent).toBe("");
   });
 
   it("closes an app from its tab", async () => {
@@ -72,7 +85,7 @@ describe("AppPanelDock", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Close X" }));
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_close", { id: "x", rect: RECT }));
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "X" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "X" })).toBeNull());
   });
 
   it("drops the tab of a window that was closed outside the panel", async () => {
@@ -80,11 +93,11 @@ describe("AppPanelDock", () => {
       command === "app_panel_state" ? { apps: ["youtube-music", "x"], active: "x" } : undefined);
     setup();
 
-    expect(await screen.findByRole("tab", { name: "X", selected: true })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "X" })).toBeTruthy();
     await waitFor(() => expect(events.handlers.has("app-panel-state")).toBe(true));
     act(() => events.handlers.get("app-panel-state")?.({ payload: { apps: ["youtube-music"], active: "youtube-music" } }));
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "X" })).toBeNull());
-    expect(screen.getByRole("tab", { name: "YouTube Music", selected: true })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "X" })).toBeNull());
+    expect(screen.getByRole("heading", { name: "YouTube Music" })).toBeTruthy();
   });
 
   it("sends the dock rect in device pixels using the webview pixel ratio", async () => {
@@ -102,27 +115,25 @@ describe("AppPanelDock", () => {
     let finish: (value: unknown) => void = () => undefined;
     tauri.invoke.mockImplementation((command: string) =>
       command === "app_panel_open" ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(command === "app_panel_state" ? empty : undefined));
-    setup();
+    // No onBrowseChange: the selection stays open while the first launch is pending.
+    render(<AppPanelDock open browse onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Open X" }));
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_open", expect.anything()));
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
-    const item = screen.getByRole("menuitem", { name: "YouTube" });
+    const item = screen.getByRole("button", { name: "Open YouTube" });
     fireEvent.click(item);
     fireEvent.click(item);
     expect(tauri.invoke.mock.calls.filter(([command]) => command === "app_panel_open")).toHaveLength(1);
     await act(async () => { finish({ apps: ["x"], active: "x" }); });
   });
 
-  it("activates the tab instead of opening an app that is already open", async () => {
+  it("activates an app that is already open instead of opening it again", async () => {
     tauri.invoke.mockImplementation(async (command: string) => {
       if (command === "app_panel_state") return { apps: ["x"], active: "x" };
       if (command === "app_panel_activate") return { apps: ["x"], active: "x" };
       return undefined;
     });
-    setup();
-    await screen.findByRole("tab", { name: "X" });
-    fireEvent.click(screen.getByRole("button", { name: "Add app" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "X" }));
+    setup({ browse: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Show X" }));
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_activate", { id: "x", rect: RECT }));
     expect(tauri.invoke.mock.calls.filter(([command]) => command === "app_panel_open")).toHaveLength(0);
   });
@@ -134,7 +145,7 @@ describe("AppPanelDock", () => {
     tauri.invoke.mockImplementation(async (command: string) =>
       command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
     setup();
-    await screen.findByRole("tab", { name: "X" });
+    await screen.findByRole("heading", { name: "X" });
     await settle();
     const places = () => tauri.invoke.mock.calls.filter(([command]) => command === "app_panel_place");
     const flush = () => { frames.splice(0).forEach((cb) => cb(0)); };

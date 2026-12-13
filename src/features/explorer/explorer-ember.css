@@ -1,0 +1,21 @@
+/* Explorer tree and folder menu, Ember (issue #102). Rows take the 8 px radius and the Ember hover; folder and
+   chevron icons stay in the muted tone; names use the Ember body face. Colours come from the Ember tokens. */
+.app-shell[data-theme] .workspace-explorer .workspace-tree-row { border-radius: 8px; padding-right: 8px; }
+.app-shell[data-theme] .workspace-explorer .workspace-tree-row:hover { background: var(--hover); }
+.app-shell[data-theme] .workspace-explorer .workspace-tree-entry { font-family: var(--font-text); }
+.app-shell[data-theme] .workspace-explorer .workspace-tree-entry:hover { color: var(--theme-text); }
+.app-shell[data-theme] .workspace-explorer .workspace-tree-file-icon.folder,
+.app-shell[data-theme] .workspace-explorer .workspace-tree-toggle { color: var(--text-muted); }
+.app-shell[data-theme] .workspace-explorer .workspace-tree-entry:focus-visible { outline: 1px solid var(--theme-accent); outline-offset: -1px; }
+
+/* Folder context menu: a raised card with 8 px rows; the hover uses the selected surface. */
+.app-shell[data-theme] .folder-context-menu {
+  padding: 4px;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  background: var(--theme-raised);
+}
+.app-shell[data-theme] .folder-context-menu button { border-radius: 4px; color: var(--theme-text); font-family: var(--font-text); }
+.app-shell[data-theme] .folder-context-menu button:hover,
+.app-shell[data-theme] .folder-context-menu button:focus-visible { background: var(--theme-selected, color-mix(in srgb, var(--theme-text) 12%, var(--theme-surface))); color: var(--theme-text); }
+.app-shell[data-theme] .folder-context-menu button:disabled { color: var(--text-muted); }

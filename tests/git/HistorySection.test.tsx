@@ -91,15 +91,15 @@ describe("HistorySection", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
   });
 
-  it("keeps Load more inside the capped scroll box that holds the commit list", async () => {
+  it("keeps Load more at the end of the commit list in the same section", async () => {
     const user = userEvent.setup();
     renderSection();
 
     await user.click(historyToggle());
     const list = await screen.findByRole("list", { name: "Pushed commits" });
-    const scrollBox = list.closest(".hist-list-scroll");
-    expect(scrollBox).not.toBeNull();
-    expect(within(scrollBox as HTMLElement).getByRole("button", { name: "Load more" })).toBeInTheDocument();
+    const section = list.closest(".hist-section") as HTMLElement;
+    expect(section).not.toBeNull();
+    expect(within(section).getByRole("button", { name: "Load more" })).toBeInTheDocument();
   });
 
   it("shows the short hash and relative time of each commit but not its author", async () => {
@@ -168,7 +168,7 @@ describe("HistorySection", () => {
     await user.click(await screen.findByText("Pushed change 0"));
     expect(invokeMock).toHaveBeenCalledWith("git_commit_files", { path: "C:/repo", commitId: serverHistory[0].id });
     const files = await screen.findByRole("list", { name: `Changed files in ${hashOf(0)}` });
-    expect(files.closest(".gb-files-scroll")).not.toBeNull();
+    expect(files.closest(".gb-files-scroll")).toBeNull();
 
     await user.click(await screen.findByRole("button", { name: "src/app.ts" }));
     expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ id: serverHistory[0].id }), file);
@@ -229,5 +229,14 @@ describe("HistorySection refresh by HEAD and upstream", () => {
 
     rerender(<HistorySection {...props} refreshKey={2} headKey="head-2" />);
     await waitFor(() => expect(calls("git_pushed_history")).toHaveLength(2));
+  });
+});
+
+describe("history cap", () => {
+  it("stops offering more once the cap is reached or the page is short", async () => {
+    const { historyHasMore, HISTORY_MAX_COMMITS, HISTORY_PAGE_SIZE } = await import("../../src/features/git/HistorySection");
+    expect(historyHasMore(HISTORY_PAGE_SIZE, HISTORY_PAGE_SIZE)).toBe(true);
+    expect(historyHasMore(HISTORY_PAGE_SIZE - 1, 10)).toBe(false);
+    expect(historyHasMore(HISTORY_PAGE_SIZE, HISTORY_MAX_COMMITS)).toBe(false);
   });
 });

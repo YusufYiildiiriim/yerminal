@@ -30,6 +30,7 @@ pub(crate) fn wanted(
         free: None,
         moving: false,
         drag_ended: false,
+        settling: false,
     }
 }
 
