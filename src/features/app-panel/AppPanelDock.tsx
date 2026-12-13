@@ -22,9 +22,11 @@ import { AppDropGuide } from "./AppDropGuide";
 import { useTabDrag } from "./useTabDrag";
 import { useHostedWindow } from "./useHostedWindow";
 import { AppNameForm } from "./AppNameForm";
+import { AddWithAiDialog } from "./AddWithAiDialog";
+import { isWindowsPlatform } from "./platform";
 import { resolveAppMark } from "./appIcons";
 import { useRealAppIcons } from "./realAppIcons";
-import { addOwnApps, claimHosted, copyOwnApps, rememberActive, removeOwnApp, scopePanel, trackHosted, type PanelState } from "./workspaceApps";
+import { addOwnApps, adoptUnlistedApps, claimHosted, copyOwnApps, rememberActive, removeOwnApp, scopePanel, trackHosted, type PanelState } from "./workspaceApps";
 import type { AppScope } from "./useWorkspaceApps";
 
 const PANEL_PLACEMENT: AppPlacement = { mode: "panel" };
@@ -36,7 +38,7 @@ const PICKER_WIDTH = 168;
 
 const EMPTY_STATE: PanelState = { apps: [], active: null };
 /** Ids of the user's own (saved) apps in a list. */
-const ownIds = (list: readonly AppInfo[]) => list.filter((app) => app.kind === "custom").map((app) => app.id);
+const ownIds = (list: readonly AppInfo[]) => list.filter((app) => app.kind === "custom" || app.kind === "web").map((app) => app.id);
 /** Sent by the backend when a hosted window went away on its own (see `STATE_EVENT`). */
 const STATE_EVENT = "app-panel-state";
 const KEY_STEP = 16;
@@ -91,6 +93,9 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const [apps, setApps] = useState<AppInfo[]>([...READY_MADE_APPS]);
   /** The saved apps came from the backend (until then only the ready-made ones are known). */
   const [listLoaded, setListLoaded] = useState(false);
+  /** Counts the lists the backend sent; each new one is checked once for saved apps no workspace lists. */
+  const [listVersion, setListVersion] = useState(0);
+  const adoptedVersion = useRef(0);
   const seenNames = useRef(new Map<string, string>());
   const [editor, setEditor] = useState<Editor | null>(null);
   /** The button that opened the dialog; focus returns to it when the dialog closes. */
@@ -108,6 +113,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const [draftArgs, setDraftArgs] = useState("");
   const [confirming, setConfirming] = useState<AppInfo | null>(null);
   const [picking, setPicking] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [opening, setOpening] = useState<{ name: string } | null>(null);
   const [message, setMessage] = useState("");
   const [query, setQuery] = useState("");
@@ -162,11 +168,19 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     return () => { cancelled = true; stop?.(); };
   }, []);
 
+  const appsRef = useRef<AppInfo[]>(apps);
+  appsRef.current = apps;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const listLoadedRef = useRef(listLoaded);
+  listLoadedRef.current = listLoaded;
+
   const applyList = useCallback((list: unknown) => {
     if (!Array.isArray(list)) return;
     for (const app of list as AppInfo[]) seenNames.current.set(app.id, app.name);
     setApps(list as AppInfo[]);
     setListLoaded(true);
+    setListVersion((version) => version + 1);
   }, []);
 
   // The app list (ready-made and saved apps) is kept by the backend; the page never sees a path.
@@ -177,6 +191,40 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       .then((list) => { if (!cancelled) applyList(list); })
       .catch(() => undefined);
     return () => { cancelled = true; };
+  }, [applyList]);
+
+  // Opening the app selection reads the list again, so a change whose event the page missed still shows.
+  useEffect(() => {
+    if (!isTauri() || !browse) return;
+    let cancelled = false;
+    invoke<AppInfo[]>("app_panel_apps_list")
+      .then((list) => { if (!cancelled) applyList(list); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [browse, applyList]);
+
+  // An app added through the MCP bridge arrives as the full list.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    listen<AppInfo[]>("app-panel-apps-changed", (event) => {
+      if (cancelled) return;
+      const list = event.payload;
+      const previous = ownIds(appsRef.current);
+      // Before the first list the previous one is unknown; the check for unlisted apps covers that case.
+      const known = listLoadedRef.current;
+      applyList(list);
+      // An app added from outside is listed in the workspace the user is in; its own-app list would hide it.
+      const live = scopeRef.current;
+      if (live && known && Array.isArray(list)) {
+        const added = ownIds(list).filter((id) => !previous.includes(id));
+        if (added.length > 0) live.update((map) => addOwnApps(map, live.workspaceId, added, previous));
+      }
+    })
+      .then((unlisten) => { if (cancelled) unlisten(); else stop = unlisten; })
+      .catch(() => undefined);
+    return () => { cancelled = true; stop?.(); };
   }, [applyList]);
 
   // The app's header (tab) and the hosted window follow the stage: the menu's onHosted reports what is hosted.
@@ -335,6 +383,16 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       scope.update((map) => copyOwnApps(map, scope.workspaceId, own));
     }
   }, [scope, listLoaded, apps]);
+
+  // A saved app no workspace lists (saved through the bridge while this page was not listening) is
+  // listed here; otherwise it stays hidden everywhere. Checked once per list from the backend, so a
+  // removal that still waits for the backend is not undone.
+  useEffect(() => {
+    if (!scope || scope.entry.own === null || adoptedVersion.current === listVersion) return;
+    adoptedVersion.current = listVersion;
+    const own = ownIds(apps);
+    scope.update((map) => adoptUnlistedApps(map, scope.workspaceId, own));
+  }, [scope, listVersion, apps]);
 
   // The app shown is remembered for the workspace, so it comes back when the workspace does.
   useEffect(() => {
@@ -606,6 +664,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
                         <button className="app-panel-empty-item" data-sub={app.kind === "builtin" ? "web" : "stopped"} type="button" aria-label={`Open ${app.name}`} onPointerDown={(event) => onTabPointerDown(app.id, event)} onContextMenu={(event) => openIconPicker(event)} data-app-id={app.id} onClick={() => launch(app.id, app.name)}>
                           <span className="app-panel-row-mark" aria-hidden="true"><RowMark id={app.id} name={app.name} /></span>
                           <span className="app-panel-empty-name" title={app.name}>{app.name}</span>
+                          {app.kind === "web" && <span className="app-panel-web-badge">web</span>}
                         </button>
                         {label === "Your apps" && <>
                           <button className="app-panel-menu-action" type="button" aria-label={`Edit ${app.name}`} title="Edit" onClick={(event) => startEdit(app, event.currentTarget)}>
@@ -623,6 +682,10 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
               {shownReady.length + shownOwn.length === 0 && <p className="app-panel-no-match">No app matches</p>}
             </div>
             <div className="app-panel-empty-footer">
+              <button className="app-panel-empty-ai" type="button" disabled={!isWindowsPlatform()} title={isWindowsPlatform() ? undefined : "Windows only for now"} onClick={() => setAiOpen(true)}>
+                <svg {...iconProps}><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" /></svg>
+                <span>Add with AI</span>
+              </button>
               <button className="app-panel-empty-add" type="button" disabled={picking} onClick={() => void addApp()}>Add app…</button>
             </div>
           </div>
@@ -635,6 +698,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       onClose={() => setPicker(null)}
       onPick={(iconId) => { onAppIconChange(picker.id, iconId); setPicker(null); }}
     />}
+    {aiOpen && <AddWithAiDialog onClose={() => setAiOpen(false)} />}
     {stageNode}
     {guideNode}
     </>

@@ -59,6 +59,30 @@ pub fn default_name(exe_path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// A web app address: trimmed, http or https with a host, at most `MAX_URL_LEN` characters, no
+/// control character or space.
+pub fn clean_url(raw: &str) -> Result<String, String> {
+    let url = raw.trim();
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("The address contains characters that are not allowed".to_owned());
+    }
+    if url.chars().count() > MAX_URL_LEN {
+        return Err(format!(
+            "The address is longer than {MAX_URL_LEN} characters"
+        ));
+    }
+    let lower = url.to_ascii_lowercase();
+    let rest = lower
+        .strip_prefix("http://")
+        .or_else(|| lower.strip_prefix("https://"))
+        .ok_or("The address must start with http:// or https://")?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() || host.starts_with('@') || host.starts_with(':') {
+        return Err("The address has no host".to_owned());
+    }
+    Ok(url.to_owned())
+}
+
 pub fn clean_name(raw: &str) -> Result<String, String> {
     let name = raw.trim();
     if name.is_empty() {

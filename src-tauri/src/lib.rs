@@ -2,6 +2,7 @@ pub mod agent_usage;
 pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
+pub mod bridge;
 pub mod display_path;
 pub mod git;
 pub mod git_gate;
@@ -49,6 +50,9 @@ pub fn run() {
             app_panel_apps::app_panel_app_register,
             app_panel_apps::app_panel_app_update,
             app_panel_apps::app_panel_app_remove,
+            bridge::bridge_status,
+            bridge::approval_app::bridge_approval_current,
+            bridge::approval_app::bridge_approval_resolve,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
             app_panel::app_panel_close_all,
@@ -110,6 +114,8 @@ pub fn run() {
             // Toast clicks are only reported for toasts shown after a handler exists.
             terminal::register_attention_actions(_app.handle());
             terminal::spawn_attention_monitor(_app.handle().clone());
+            // Local IPC bridge for the MCP helpers; runs without it when the endpoint is taken.
+            bridge::start(_app.handle().clone());
             // Linux: X11 docks read the window icon at runtime (dev runs have no .desktop file).
             #[cfg(target_os = "linux")]
             if let (Some(icon), Some(window)) = (_app.default_window_icon().cloned(), _app.get_webview_window("main")) {
@@ -120,10 +126,14 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if should_close_sessions(event) {
+            if window.label() == "main" && should_close_sessions(event) {
                 // The main window is being destroyed: give hosted app windows back to the desktop (they stay open).
                 app_panel::release_all();
                 close_all_sessions(window.app_handle());
+                // A waiting approval must not keep the app alive without its main window (closing it cancels).
+                if let Some(approval) = window.app_handle().get_webview_window(bridge::approval::APPROVAL_WINDOW) {
+                    let _ = approval.destroy();
+                }
             }
         })
         .build(tauri::generate_context!())

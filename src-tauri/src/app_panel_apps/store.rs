@@ -46,14 +46,32 @@ pub(crate) fn sanitize(apps: Vec<CustomApp>) -> Vec<CustomApp> {
         let Ok(name) = clean_name(&app.name) else {
             continue;
         };
-        let fine = app.kind == CUSTOM_KIND
-            && app.id.starts_with(CUSTOM_PREFIX)
-            && check_exe_syntax(&app.exe_path).is_ok()
-            && !kept
-                .iter()
-                .any(|k| k.id == app.id || same_exe(&k.exe_path, &app.exe_path));
+        let own = app.id.starts_with(CUSTOM_PREFIX) && !kept.iter().any(|k| k.id == app.id);
+        let fine = own
+            && match app.kind.as_str() {
+                CUSTOM_KIND => {
+                    app.url.is_empty()
+                        && check_exe_syntax(&app.exe_path).is_ok()
+                        && !kept
+                            .iter()
+                            .any(|k| k.kind == CUSTOM_KIND && same_exe(&k.exe_path, &app.exe_path))
+                }
+                WEB_KIND => {
+                    app.exe_path.is_empty()
+                        && clean_url(&app.url).is_ok_and(|u| u == app.url)
+                        && !kept
+                            .iter()
+                            .any(|k| k.kind == WEB_KIND && same_url(&k.url, &app.url))
+                }
+                _ => false,
+            };
         if fine {
             app.name = name;
+            if app.kind == WEB_KIND {
+                app.args = String::new();
+                kept.push(app);
+                continue;
+            }
             // Unusable arguments (hand-edited file) are dropped; the entry itself stays.
             app.args = clean_args(&app.args).unwrap_or_default();
             kept.push(app);

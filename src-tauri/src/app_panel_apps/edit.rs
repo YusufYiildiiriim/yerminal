@@ -39,6 +39,39 @@ pub fn add(
         exe_path: exe_path.to_owned(),
         kind: CUSTOM_KIND.to_owned(),
         args,
+        url: String::new(),
+    };
+    list.push(app.clone());
+    Ok(app)
+}
+
+pub(crate) fn same_url(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/')
+        .eq_ignore_ascii_case(b.trim_end_matches('/'))
+}
+
+/// Adds a web app (a site shown as a browser `--app` window). The same address twice is refused.
+pub fn add_web(
+    list: &mut Vec<CustomApp>,
+    name: &str,
+    url: &str,
+    seed: u128,
+) -> Result<CustomApp, String> {
+    let name = clean_name(name)?;
+    let url = clean_url(url)?;
+    if list
+        .iter()
+        .any(|a| a.kind == WEB_KIND && same_url(&a.url, &url))
+    {
+        return Err("That app is already in the list".to_owned());
+    }
+    let app = CustomApp {
+        id: new_id(list, seed),
+        name,
+        exe_path: String::new(),
+        kind: WEB_KIND.to_owned(),
+        args: String::new(),
+        url,
     };
     list.push(app.clone());
     Ok(app)
@@ -51,7 +84,12 @@ pub fn update(list: &mut [CustomApp], id: &str, name: &str, args: &str) -> Resul
     let args = clean_args(args)?;
     let app = list.iter_mut().find(|a| a.id == id).ok_or("Unknown app")?;
     app.name = name;
-    app.args = args;
+    // A web entry has no arguments.
+    app.args = if app.kind == WEB_KIND {
+        String::new()
+    } else {
+        args
+    };
     Ok(())
 }
 

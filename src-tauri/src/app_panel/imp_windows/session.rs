@@ -10,7 +10,7 @@ pub fn open(
     rect: DockRect,
 ) -> Result<PanelState, String> {
     match launch {
-        Launch::Browser(ready) => open_url(app, id, ready.url, ready.title_hint, ready.mode, rect),
+        Launch::Browser(site) => open_url(app, id, &site.url, &site.title_hint, site.mode, rect),
         Launch::Custom(own) => {
             // The stored path is checked again: the file may have gone or been replaced since it was saved.
             let exe = app_panel_apps::revalidate(&own.exe_path)?;

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "bridge-approval",
+  "description": "The add_app approval window: reads the waiting request, answers it, listens for changes.",
+  "windows": ["bridge-approval"],
+  "permissions": ["core:event:default"]
+}
