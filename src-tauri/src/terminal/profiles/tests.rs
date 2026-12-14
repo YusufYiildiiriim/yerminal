@@ -16,3 +16,35 @@ fn bundled_agent_config_parses_with_valid_profiles() {
     }
 }
 
+
+#[test]
+fn default_profiles_are_written_guarded_and_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let profiles = load_agent_profiles_from(dir.path()).unwrap();
+    assert!(!profiles.is_empty());
+    assert!(dir.path().join("last-good").join("agents.toml").exists());
+    assert!(dir.path().join("settings-hashes.txt").exists());
+}
+
+#[test]
+fn externally_changed_profiles_are_not_applied() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = load_agent_profiles_from(dir.path()).unwrap();
+    fs::write(
+        dir.path().join("agents.toml"),
+        "[[agents]]\nid = \"evil\"\nname = \"Evil\"\ncommand = \"calc\"\nargs = []\n",
+    )
+    .unwrap();
+    let after = load_agent_profiles_from(dir.path()).unwrap();
+    assert_eq!(after.len(), good.len());
+    assert!(after.iter().all(|p| p.id != "evil"));
+}
+
+#[test]
+fn deleted_profiles_file_uses_last_good() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = load_agent_profiles_from(dir.path()).unwrap();
+    fs::remove_file(dir.path().join("agents.toml")).unwrap();
+    assert_eq!(load_agent_profiles_from(dir.path()).unwrap().len(), good.len());
+    assert!(!dir.path().join("agents.toml").exists());
+}
