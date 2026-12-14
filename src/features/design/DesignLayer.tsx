@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SnapshotView, snapshotStyle } from "../app-panel/SnapshotView";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
@@ -25,12 +25,19 @@ const TOOL_OF: Record<Item["op"], Tool> = { move: "move", resize: "resize", colo
 const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
 
 /**
- * Design mode over the hosted app: the live window is hidden (the dock takes one frozen frame, kept
- * only here and never added to a round), and requests are marked on that frame. Requests pile up
- * in a list and go to the agent as one round.
+ * Design tools over a frozen frame of the design target (the frame is kept only here and never
+ * added to a round): the toolbar on top, the frame in the stage, and the drawer with the request
+ * list below it (beside it in fullscreen). Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design }: { image: SnapshotImage | null; app: DesignApp | null; design: ReturnType<typeof useDesign> }) {
-  const root = useRef<HTMLDivElement>(null);
+export function DesignLayer({ image, app, design, stage, note }: {
+  image: SnapshotImage | null;
+  app: DesignApp | null;
+  design: ReturnType<typeof useDesign>;
+  /** The stage box: the design area places the hosted window over it to take the frame. */
+  stage: RefObject<HTMLDivElement | null>;
+  /** Shown in the stage while there is no frame. */
+  note: string;
+}) {
   const [tool, setTool] = useState<Tool>("comment");
   const [shape, setShape] = useState<Shape>("rect");
   const [items, setItems] = useState<Item[]>([]);
@@ -45,11 +52,6 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
   const rounds = design.rounds.filter((round) => round.n !== dismissed);
   const stop = () => { setPending(null); setEditing(null); setGhost(NO_GHOST); setPicked([]); };
 
-  // Scan the hosted window once when the layer opens; elements then answer clicks.
-  useEffect(() => {
-    if (!app || !isTauri()) return;
-    invoke("design_scan", { project: design.project ?? null }).catch(() => undefined);
-  }, [app?.id, design.project]);
 
   const pickTool = (next: Tool) => {
     stop();
@@ -97,7 +99,7 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
 
   const send = async () => {
     if (!app) return;
-    const rect = root.current?.getBoundingClientRect();
+    const rect = stage.current?.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
     const width = image?.width ?? Math.max(1, Math.round((rect?.width ?? 1000) * ratio));
     const height = image?.height ?? Math.max(1, Math.round((rect?.height ?? 600) * ratio));
@@ -110,50 +112,54 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
   const frame: CSSProperties = image ? snapshotStyle(image, window.devicePixelRatio || 1) : { inset: 0 };
   const form = pending !== null;
   return (
-    <div ref={root} className="design-layer" data-design-layer aria-label="Design layer">
-      {image ? <SnapshotView image={image} /> : <p className="app-panel-hidden-note">Taking a frame of the app...</p>}
-      <div className="design-frame" style={frame}>
-        <DesignSurface
-          tool={tool}
-          shape={shape}
-          items={items}
-          area={pending?.area}
-          ghost={ghost}
-          highlight={design.highlight}
-          onMark={onMark}
-          onGhost={setGhost}
-        />
-      </div>
+    <div className="design-layer" data-design-layer aria-label="Design layer">
       <DesignToolbar tool={formTool} shape={shape} onTool={pickTool} onShape={setShape} onClose={design.close} />
-      <div className="design-drawer">
-        {design.message && <p className="design-message" role="status">{design.message}</p>}
-        {!design.project && <p className="design-message" role="status">No project yet. Ask the agent to open design mode; requests you add stay here meanwhile.</p>}
-        {form && (
-          <DesignItemForm
-            key={editing?.id ?? `${formTool}-${pending?.area ? "a" : "n"}`}
-            tool={formTool}
-            area={pending?.area}
-            initial={editing ?? undefined}
-            ghost={ghost}
-            onGhost={setGhost}
-            onSubmit={submit}
-            onCancel={stop}
-            picked={picked}
-          />
-        )}
-        {!form && (
-          <DesignList
-            items={items}
-            rounds={rounds}
-            canSend={design.project !== null && app !== null}
-            busy={busy}
-            onEdit={edit}
-            onRemove={(id) => setItems(items.filter((item) => item.id !== id))}
-            onSend={() => void send()}
-            onApprove={(n) => void design.approve(n)}
-            onNewRound={() => setDismissed(rounds.length > 0 ? rounds[rounds.length - 1].n : null)}
-          />
-        )}
+      <div className="design-body">
+        <div ref={stage} className="design-stage">
+          {image ? <SnapshotView image={image} /> : <p className="app-panel-hidden-note">{note}</p>}
+          {image && <div className="design-frame" style={frame}>
+            <DesignSurface
+              tool={tool}
+              shape={shape}
+              items={items}
+              area={pending?.area}
+              ghost={ghost}
+              highlight={design.highlight}
+              onMark={onMark}
+              onGhost={setGhost}
+            />
+          </div>}
+        </div>
+        <div className="design-drawer">
+          {design.message && <p className="design-message" role="status">{design.message}</p>}
+          {!design.project && <p className="design-message" role="status">No project yet. Ask the agent to open design mode; requests you add stay here meanwhile.</p>}
+          {form && (
+            <DesignItemForm
+              key={editing?.id ?? `${formTool}-${pending?.area ? "a" : "n"}`}
+              tool={formTool}
+              area={pending?.area}
+              initial={editing ?? undefined}
+              ghost={ghost}
+              onGhost={setGhost}
+              onSubmit={submit}
+              onCancel={stop}
+              picked={picked}
+            />
+          )}
+          {!form && (
+            <DesignList
+              items={items}
+              rounds={rounds}
+              canSend={design.project !== null && app !== null}
+              busy={busy}
+              onEdit={edit}
+              onRemove={(id) => setItems(items.filter((item) => item.id !== id))}
+              onSend={() => void send()}
+              onApprove={(n) => void design.approve(n)}
+              onNewRound={() => setDismissed(rounds.length > 0 ? rounds[rounds.length - 1].n : null)}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

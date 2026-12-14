@@ -6,6 +6,8 @@ import { AppPanelDock } from "./features/app-panel/AppPanelDock";
 import { useAppPanelAutoHide } from "./features/app-panel/useAppPanelAutoHide";
 import { isWindowsPlatform } from "./features/app-panel/platform";
 import { RightActivityRail } from "./shell/RightActivityRail";
+import { DesignPane } from "./features/design/DesignPane";
+import { useDesign } from "./features/design/useDesign";
 import { useWorkspaceApps } from "./features/app-panel/useWorkspaceApps";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
@@ -93,6 +95,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const appsSupported = isWindowsPlatform();
+  const design = useDesign();
   const [appPanelOpen, setAppPanelOpen] = useState(() => appsSupported && readDockPrefs().open);
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
   const { visible: appPanelVisible, autoHide: appPanelAutoHide, toggleAutoHide: toggleAppPanelAutoHide } = useAppPanelAutoHide({ open: appPanelOpen, setOpen: setAppPanel });
@@ -328,7 +331,8 @@ function App() {
         </Panel>
       </PanelGroup>
       {appsSupported && <AppPanelDock open={appPanelVisible} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />}
-      <RightActivityRail unsupported={!appsSupported} appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} />
+      {appsSupported && design.active && <DesignPane design={design} />}
+      <RightActivityRail unsupported={!appsSupported} appsOpen={appPanelVisible && appBrowse} onToggleApps={toggleAppBrowse} autoHide={appPanelAutoHide} onToggleAutoHide={toggleAppPanelAutoHide} designOpen={design.active} onToggleDesign={appsSupported ? () => (design.active ? design.close() : void design.open()) : undefined} />
       </div>
       {quickOpenOpen && <QuickOpenDialog
         workspaces={terminalWorkspaceState.workspaces}

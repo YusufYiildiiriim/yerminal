@@ -25,6 +25,9 @@ export function useDesign() {
   const [rounds, setRounds] = useState<Round[]>([]);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  /** The app the agent asked to design (an app id), or a url the page cannot open by itself. */
+  const [target, setTarget] = useState<{ appId?: string; url?: string } | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
   const projectRef = useRef<string | null>(null);
   projectRef.current = project;
 
@@ -66,6 +69,10 @@ export function useDesign() {
     on<OpenPayload>("design-open", (payload) => {
       setProject(payload.project);
       projectRef.current = payload.project;
+      const goal = payload.target ?? null;
+      if (goal && "app_id" in goal && goal.app_id) setTarget({ appId: goal.app_id });
+      else if (goal && "url" in goal && goal.url) setTarget({ url: goal.url });
+      setFocusTick((tick) => tick + 1);
       setActive(true);
       setMessage(null);
       void refresh(payload.project);
@@ -108,5 +115,5 @@ export function useDesign() {
     catch (error) { setMessage(String(error)); }
   }, [refresh]);
 
-  return { active, project, rounds, highlight, message, setMessage, setHighlight, open, close, send, approve };
+  return { active, project, rounds, highlight, message, target, focusTick, setTarget, setMessage, setHighlight, open, close, send, approve };
 }

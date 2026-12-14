@@ -1,27 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { overlapsContent, overlayBoxes } from "./overlayGeometry";
 import { toDockRect, type DockRect } from "./dockRect";
-import { parseSnapshot, type SnapshotImage } from "./snapshotImage";
+import type { SnapshotImage } from "./snapshotImage";
+import { placeRequest, setHostVisible as setVisible, takeSnapshot } from "./hostCommands";
 
 /** Dialogs open and close in bursts; this keeps the overlay check off the hot path of terminal output. */
 const OVERLAY_CHECK_DELAY_MS = 50;
 
 /**
- * Numbers placement and hide/show requests upward so the backend can drop one that arrives late
- * (the commands run on separate threads). Starts at the clock so a reloaded page still counts
- * higher than the numbers the backend saw before.
- */
-let requestSeq = Date.now();
-const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: ++requestSeq });
-/** A show sent before the app selection opened must not land after its hide and bring the window back. */
-const setVisible = (visible: boolean) => invoke("app_panel_set_visible", { visible, seq: ++requestSeq });
-
-/**
  * The hosted native window and its still frame: it is placed over its box, hidden while a dialog or a
  * tab drag covers the box, and hidden while the stage is not drawn. Returns what the dock renders.
  */
-export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag, selection, design = false, width, placementKey, hostElement, stageElement, currentRect }: {
+export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag, selection, width, placementKey, hostElement, stageElement, currentRect }: {
   visibleHere: boolean;
   /**
    * The window the backend shows belongs to another workspace (apps per workspace): it is hidden at
@@ -36,8 +27,6 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
    * content (no still frame); with the app in the stage a still frame stands in there.
    */
   selection?: boolean;
-  /** Design mode is drawn over the content: the window hides and its still frame stays under the layer. */
-  design?: boolean;
   width: number;
   /** The stage host while the app is in it: a card clamped by a shrinking stage moves without resizing the content. */
   stageElement?: () => HTMLElement | null;
@@ -54,7 +43,7 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
   /** Measures and places the window now (the stage slot calls it while a card or divider moves). */
   const placeHook = useRef<(() => void) | null>(null);
   /** Dialogs, menus, a tab drag and the app selection cover the window: it is hidden and a still frame stands in. */
-  const covered = overlay || tabDrag || Boolean(selection) || design;
+  const covered = overlay || tabDrag || Boolean(selection);
 
   /** The window may be drawn here: its dock or stage box is there and the window is this workspace's. */
   const here = visibleHere && !parked;
@@ -103,12 +92,7 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
         }
         // A dialog, a menu or a tab drag: one still frame is taken while the window is still
         // drawn (a hidden window captures blank), then the window hides.
-        let image: SnapshotImage | null = null;
-        try {
-          image = parseSnapshot(await invoke<unknown>("app_panel_snapshot"));
-        } catch {
-          image = null;
-        }
+        const image = await takeSnapshot();
         if (cancelled) return;
         setSnapshot(image);
         await setVisible(false);
