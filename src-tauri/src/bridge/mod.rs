@@ -35,6 +35,7 @@
 
 pub mod approval;
 pub mod approval_app;
+pub mod design;
 pub mod protocol;
 mod server;
 
@@ -42,6 +43,8 @@ mod server;
 mod tests;
 #[cfg(test)]
 mod approval_tests;
+#[cfg(test)]
+mod design_tests;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -126,6 +129,7 @@ pub fn app_methods() -> MethodRegistry<tauri::AppHandle> {
     let mut registry = MethodRegistry::new();
     register_core(&mut registry);
     approval::register_add_app(&mut registry);
+    design::register(&mut registry);
     registry
 }
 
