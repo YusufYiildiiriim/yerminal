@@ -5,3 +5,4 @@ mod index_tests;
 mod key_tests;
 mod model_tests;
 mod rounds_tests;
+mod uia_tests;

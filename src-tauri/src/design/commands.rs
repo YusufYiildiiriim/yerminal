@@ -6,10 +6,11 @@ use serde_json::json;
 
 use super::host::DesignHost;
 use super::index::{upsert_keys, ElementKey};
-use super::model::{Item, Round, Target};
+use super::model::{Item, Rect01, Round, Target};
 use super::notify::{notify_round, NotifyOutcome};
 use super::rounds::{approve_round, list_rounds, submit_round};
 use super::session::{self, Session};
+use super::uia::{element_at_core, element_box_core, read_hosted, scan_core, ElementHit, ScanOutcome};
 use super::{resolve_project, DesignError};
 
 pub const ROUND_CHANGED_EVENT: &str = "design-round-changed";
@@ -95,4 +96,23 @@ pub fn design_session_current() -> Option<Session> {
 #[tauri::command]
 pub fn design_index_upsert(app: tauri::AppHandle, project: String, keys: Vec<ElementKey>) -> Result<Vec<String>, String> {
     upsert_core(&app, &project, &keys).map_err(String::from)
+}
+
+/// Reads the active hosted window's elements once (design mode opening) and, with a `project`,
+/// writes them to its UI index. `adapter: "none"` when the window gives no usable tree.
+#[tauri::command(async)]
+pub fn design_scan(app: tauri::AppHandle, project: Option<String>) -> Result<ScanOutcome, String> {
+    scan_core(&app, project.as_deref(), read_hosted()).map_err(String::from)
+}
+
+/// The deepest element of the last scan at point (`x`, `y`) of the layer (fractions).
+#[tauri::command]
+pub fn design_element_at(x: f64, y: f64) -> Option<ElementHit> {
+    element_at_core(x, y)
+}
+
+/// The box of element `el` in the project's UI index (a highlight that names only the element).
+#[tauri::command]
+pub fn design_element_box(app: tauri::AppHandle, project: String, el: String) -> Result<Option<Rect01>, String> {
+    element_box_core(&app, &project, &el).map_err(String::from)
 }

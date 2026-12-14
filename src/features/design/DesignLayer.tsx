@@ -1,4 +1,5 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SnapshotView, snapshotStyle } from "../app-panel/SnapshotView";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
 import { DesignItemForm, NO_GHOST, type Ghost, type Tool } from "./DesignItemForm";
@@ -11,7 +12,15 @@ import "./design.css";
 
 export interface DesignApp { id: string; name: string; kind: Target["kind"] }
 
-type Pending = { area?: Rect01 };
+type Pending = { area?: Rect01; el?: string };
+/** The element under a click (from the core's last scan of the hosted window). */
+interface ElementHit { id: string; role: string; name: string; bounds: Rect01 }
+
+/** The element at a point of the frame; null when the window gave no element tree. */
+async function elementAt([x, y]: [number, number]): Promise<ElementHit | null> {
+  if (!isTauri()) return null;
+  try { return await invoke<ElementHit | null>("design_element_at", { x, y }); } catch { return null; }
+}
 const TOOL_OF: Record<Item["op"], Tool> = { move: "move", resize: "resize", color: "color", text: "text", align: "align", draw: "draw", comment: "comment" };
 const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
 
@@ -30,15 +39,33 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
   const [ghost, setGhost] = useState<Ghost>(NO_GHOST);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState<number | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
 
   const formTool = editing ? TOOL_OF[editing.op] : tool;
   const rounds = design.rounds.filter((round) => round.n !== dismissed);
-  const stop = () => { setPending(null); setEditing(null); setGhost(NO_GHOST); };
+  const stop = () => { setPending(null); setEditing(null); setGhost(NO_GHOST); setPicked([]); };
+
+  // Scan the hosted window once when the layer opens; elements then answer clicks.
+  useEffect(() => {
+    if (!app || !isTauri()) return;
+    invoke("design_scan", { project: design.project ?? null }).catch(() => undefined);
+  }, [app?.id, design.project]);
 
   const pickTool = (next: Tool) => {
     stop();
     setTool(next);
     if (next === "align") setPending({});
+  };
+
+  const onClick = async (point: [number, number]) => {
+    const hit = await elementAt(point);
+    if (tool === "align") {
+      if (!hit) return;
+      setPicked((now) => (now.includes(hit.id) ? now : [...now, hit.id]));
+      return setPending({ area: hit.bounds });
+    }
+    if (hit) { setGhost(NO_GHOST); return setPending({ area: hit.bounds, el: hit.id }); }
+    if (tool === "comment") { setGhost(NO_GHOST); setPending({}); }
   };
 
   const onMark = (mark: Mark) => {
@@ -47,12 +74,14 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
       if (items.length >= MAX_ITEMS) return design.setMessage(`A round holds at most ${MAX_ITEMS} requests.`);
       return setItems([...items, { id: nextId(items), op: "draw", shape: mark.shape, points: mark.points }]);
     }
+    if (mark.kind === "click") return void onClick(mark.point);
     if (tool === "align") return;
-    if (mark.kind === "click") return tool === "comment" ? (setGhost(NO_GHOST), setPending({})) : undefined;
     if (NEEDS_AREA.includes(tool) || tool === "comment") { setGhost(NO_GHOST); setPending({ area: mark.area }); }
   };
 
-  const submit = (draft: Draft) => {
+  const submit = (raw: Draft) => {
+    const el = editing?.el ?? pending?.el;
+    const draft = el && raw.op !== "align" && raw.op !== "draw" ? ({ ...raw, el } as Draft) : raw;
     if (editing) setItems(replaceItem(items, { ...draft, id: editing.id } as Item));
     else if (items.length >= MAX_ITEMS) design.setMessage(`A round holds at most ${MAX_ITEMS} requests.`);
     else setItems([...items, { ...draft, id: nextId(items) } as Item]);
@@ -62,7 +91,7 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
   const edit = (item: Item) => {
     setTool(TOOL_OF[item.op]);
     setEditing(item);
-    setPending({ area: item.area });
+    setPending({ area: item.area, el: item.el });
     setGhost(item.op === "move" ? { ...NO_GHOST, dx: item.dx, dy: item.dy } : item.op === "resize" ? { ...NO_GHOST, dw: item.dw, dh: item.dh } : NO_GHOST);
   };
 
@@ -109,6 +138,7 @@ export function DesignLayer({ image, app, design }: { image: SnapshotImage | nul
             onGhost={setGhost}
             onSubmit={submit}
             onCancel={stop}
+            picked={picked}
           />
         )}
         {!form && (

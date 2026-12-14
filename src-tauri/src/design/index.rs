@@ -167,9 +167,36 @@ pub fn read_index(data_dir: &Path, key: &str, root: &str) -> Result<UiIndex, Des
 /// Gives every key its id and marks the rest of each scanned screen `missing`. Returns the ids in
 /// the order of `keys`.
 pub fn upsert_keys(data_dir: &Path, key: &str, root: &str, keys: &[ElementKey]) -> Result<Vec<String>, DesignError> {
+    upsert_inner(data_dir, key, root, keys, None)
+}
+
+/// `upsert_keys` for a scan that also measured its elements: `bounds[i]` (a fraction of the
+/// window) is stored on the element of `keys[i]`.
+pub fn upsert_scanned(
+    data_dir: &Path,
+    key: &str,
+    root: &str,
+    keys: &[ElementKey],
+    bounds: &[Option<Rect01>],
+) -> Result<Vec<String>, DesignError> {
+    upsert_inner(data_dir, key, root, keys, Some(bounds))
+}
+
+fn upsert_inner(
+    data_dir: &Path,
+    key: &str,
+    root: &str,
+    keys: &[ElementKey],
+    bounds: Option<&[Option<Rect01>]>,
+) -> Result<Vec<String>, DesignError> {
     let _one_at_a_time = lock();
     let mut index = load(data_dir, key, root)?;
-    let ids = keys.iter().map(|k| index.ensure_element(k)).collect();
+    let ids: Vec<String> = keys.iter().map(|k| index.ensure_element(k)).collect();
+    for (id, rect) in bounds.map(|b| ids.iter().zip(b)).into_iter().flatten() {
+        if let Some(element) = index.elements.get_mut(id) {
+            element.bounds = rect.filter(Rect01::is_valid);
+        }
+    }
     let mut screens: Vec<(&str, &str)> = keys.iter().map(|k| (k.app.as_str(), k.screen.as_str())).collect();
     screens.sort_unstable();
     screens.dedup();
@@ -179,6 +206,12 @@ pub fn upsert_keys(data_dir: &Path, key: &str, root: &str, keys: &[ElementKey]) 
     }
     save(data_dir, key, &index)?;
     Ok(ids)
+}
+
+/// The box (a fraction of the window) the last scan measured for element `el`.
+pub fn element_bounds(data_dir: &Path, key: &str, root: &str, el: &str) -> Result<Option<Rect01>, DesignError> {
+    let _one_at_a_time = lock();
+    Ok(load(data_dir, key, root)?.elements.get(el).and_then(|e| e.bounds))
 }
 
 /// `UiIndex::link` on the stored index.

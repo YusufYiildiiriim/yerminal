@@ -21,6 +21,7 @@ pub mod notify;
 pub mod rounds;
 pub mod session;
 pub mod stale;
+pub mod uia;
 
 #[cfg(test)]
 pub(crate) mod tests;

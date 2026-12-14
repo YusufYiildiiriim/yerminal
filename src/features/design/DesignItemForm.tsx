@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { isElementId, isHex, type AlignKind, type ColorProp, type Draft, type Item, type Rect01 } from "./designTypes";
 
 export type Tool = "move" | "resize" | "color" | "text" | "align" | "draw" | "comment";
@@ -16,7 +16,7 @@ const whole = (value: string) => (Number.isFinite(Number(value)) ? Math.round(Nu
  * The details of one request: the area was drawn on the frame, the rest is typed here. It makes the
  * item the core's schema describes (or says what is wrong); it is also how a listed item is edited.
  */
-export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, onCancel }: {
+export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, onCancel, picked }: {
   tool: Tool;
   area?: Rect01;
   initial?: Item;
@@ -24,6 +24,8 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
   onGhost: (next: Ghost) => void;
   onSubmit: (item: Draft) => void;
   onCancel: () => void;
+  /** Elements clicked on the frame (Align collects them instead of typed ids). */
+  picked?: string[];
 }) {
   const [prop, setProp] = useState<ColorProp>(initial?.op === "color" ? initial.prop : "fg");
   const [from, setFrom] = useState(initial?.op === "color" ? initial.from ?? "" : initial?.op === "text" ? initial.from : "");
@@ -31,6 +33,7 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
   const [align, setAlign] = useState<AlignKind>(initial?.op === "align" ? initial.align : "left");
   const [gap, setGap] = useState(initial?.op === "align" && initial.gap !== undefined ? String(initial.gap) : "");
   const [els, setEls] = useState(initial?.op === "align" ? initial.els.join(", ") : "");
+  useEffect(() => { if (picked && picked.length > 0) setEls(picked.join(", ")); }, [picked]);
   const [comment, setComment] = useState(initial?.comment ?? "");
   const [error, setError] = useState<string | null>(null);
 

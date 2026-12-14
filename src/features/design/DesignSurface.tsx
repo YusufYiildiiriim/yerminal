@@ -5,7 +5,7 @@ import type { Ghost, Tool } from "./DesignItemForm";
 type Point = [number, number];
 
 /** A finished mark on the frame; the layer decides what to do with it. */
-export type Mark = { kind: "area"; area: Rect01 } | { kind: "draw"; shape: Shape; points: Point[] } | { kind: "click" };
+export type Mark = { kind: "area"; area: Rect01 } | { kind: "draw"; shape: Shape; points: Point[] } | { kind: "click"; point: Point };
 
 const TINY = 0.008;
 
@@ -81,7 +81,7 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
     if (tool === "draw") {
       if (!small) onMark({ kind: "draw", shape, points: decimate(points) }, size());
     } else if (small) {
-      if (tool === "comment") onMark({ kind: "click" }, size());
+      onMark({ kind: "click", point: points[0] }, size());
     } else {
       onMark({ kind: "area", area: rectOf(points[0], last) }, size());
     }

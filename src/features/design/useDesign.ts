@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DesignSession, Highlight, Item, Round, Submitted, Target } from "./designTypes";
+import type { DesignSession, Highlight, Item, Rect01, Round, Submitted, Target } from "./designTypes";
 
 interface OpenPayload { project: string; target?: { app_id?: string } | { url?: string } | null }
 interface ChangedPayload { project: string; n: number; status: string }
@@ -74,7 +74,14 @@ export function useDesign() {
       if (payload.project === projectRef.current) void refresh(payload.project);
     });
     on<HighlightPayload>("design-highlight", (payload) => {
-      if (payload.project === projectRef.current) setHighlight({ el: payload.el, area: payload.area, label: payload.label });
+      if (payload.project !== projectRef.current) return;
+      setHighlight({ el: payload.el, area: payload.area, label: payload.label });
+      // Only the element was named: its box comes from the UI index (the last scan measured it).
+      if (payload.el && !payload.area) {
+        invoke<Rect01 | null>("design_element_box", { project: payload.project, el: payload.el })
+          .then((area) => { if (area && !cancelled) setHighlight((now) => (now?.el === payload.el ? { ...now, area } : now)); })
+          .catch(() => undefined);
+      }
     });
     return () => { cancelled = true; stops.forEach((stop) => stop()); };
   }, [refresh]);
