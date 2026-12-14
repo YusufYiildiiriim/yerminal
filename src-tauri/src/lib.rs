@@ -11,6 +11,7 @@ pub mod terminal;
 pub mod workspace_fs;
 pub mod workspace_watch;
 
+mod settings_guard;
 mod commands;
 #[cfg(test)]
 mod tests;
