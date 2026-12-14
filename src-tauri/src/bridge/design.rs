@@ -3,8 +3,14 @@
 //! path; the project root is the first folder at or above it that holds `.git`) and nothing
 //! else outside the listed fields (`bad_request`). The work is in [`crate::design`].
 //!
-//! - `design_open {project, target?: {app_id} | {url}}` -> `{project, session: true, pending: [n]}`;
-//!   asks the page to open design mode (`design-open`). Unknown `app_id`: `not_found`.
+//! - `design_open {project, target?: {app_id} | {url} | {command, args?, cwd?}}` -> `{project,
+//!   session: true, pending: [n], launched?: {app_id, pid}}`; asks the page to open design mode
+//!   (`design-open`). `target` holds exactly one of the three. Unknown `app_id`: `not_found`. `url`:
+//!   http(s) only, plain http only on `localhost`/`127.0.0.1` (the design area shows the page
+//!   itself; the agent starts its dev server first). `command`: Yerminal starts the program (no
+//!   shell; `cwd` absolute or relative to the project, default the project) and waits for its
+//!   window: it could not start: `launch_failed`; no window in time: `no_window` (it was stopped);
+//!   not Windows: `unsupported_platform`.
 //! - `design_get_round {project, n?}` -> `{round}`; no `n`: the newest open round. Items carry the
 //!   `ref` and `stale` of their element. No such round: `not_found`.
 //! - `design_resolve {project, n, note, items?: [id]}` -> `{n, status, done: [id]}`; no `items`:
@@ -22,6 +28,7 @@ use serde_json::{json, Value};
 use super::protocol::{codes, BridgeError};
 use super::{MethodRegistry, MethodResult};
 use crate::design::index::{link_element, refresh_refs};
+use crate::design::launch::{self, LaunchError};
 use crate::design::model::{check_text, is_element_id, Rect01};
 use crate::design::rounds::{get_round, open_numbers, resolve_round};
 use crate::design::session::{self, OpenTarget, Session};
@@ -56,6 +63,16 @@ impl From<DesignError> for BridgeError {
     }
 }
 
+impl From<LaunchError> for BridgeError {
+    fn from(error: LaunchError) -> Self {
+        match error {
+            LaunchError::Spawn(m) => BridgeError::new(codes::LAUNCH_FAILED, m),
+            LaunchError::NoWindow(m) => BridgeError::new(codes::NO_WINDOW, m),
+            LaunchError::Unsupported(m) => BridgeError::new(codes::UNSUPPORTED_PLATFORM, m),
+        }
+    }
+}
+
 fn parse<T: DeserializeOwned>(method: &str, params: Value) -> Result<T, BridgeError> {
     serde_json::from_value(params).map_err(|e| BridgeError::bad_request(format!("Bad {method} params: {e}")))
 }
@@ -78,11 +95,43 @@ where
 struct OpenParams {
     project: String,
     #[serde(default)]
-    target: Option<OpenTarget>,
+    target: Option<Value>,
+}
+
+/// Reads `target`: an object with exactly one of `app_id`, `url` and `command`.
+fn open_target(raw: Option<Value>) -> Result<Option<OpenTarget>, BridgeError> {
+    let Some(raw) = raw.filter(|v| !v.is_null()) else { return Ok(None) };
+    let Some(fields) = raw.as_object() else {
+        return Err(BridgeError::bad_request("`target` must be an object"));
+    };
+    let kinds = ["app_id", "url", "command"].iter().filter(|k| fields.contains_key(**k)).count();
+    if kinds != 1 {
+        return Err(BridgeError::bad_request("`target` needs exactly one of `app_id`, `url` and `command`"));
+    }
+    serde_json::from_value(raw).map(Some).map_err(|e| BridgeError::bad_request(format!("Bad target: {e}")))
+}
+
+/// A page the design area can show: http(s); plain http only on this machine (the frame policy
+/// of the app allows nothing else).
+fn check_url(url: &str) -> Result<(), BridgeError> {
+    let url = crate::app_panel_apps::clean_url(url).map_err(|e| BridgeError::bad_request(format!("target.url: {e}")))?;
+    let lower = url.to_ascii_lowercase();
+    if let Some(rest) = lower.strip_prefix("http://") {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host_port = authority.rsplit('@').next().unwrap_or(authority);
+        let host = host_port.rsplit_once(':').map_or(host_port, |(h, _)| h);
+        if host != "localhost" && host != "127.0.0.1" {
+            return Err(BridgeError::bad_request(
+                "target.url: plain http is only allowed for localhost and 127.0.0.1; use https",
+            ));
+        }
+    }
+    Ok(())
 }
 
 async fn design_open<C: DesignHost>(ctx: C, params: Value) -> MethodResult {
     let params: OpenParams = parse(DESIGN_OPEN, params)?;
+    let target = open_target(params.target)?;
     let client = super::current_client();
     let caller_pid = super::current_peer_pid();
     blocking(move || {
@@ -90,28 +139,32 @@ async fn design_open<C: DesignHost>(ctx: C, params: Value) -> MethodResult {
         if !Path::new(params.project.trim()).is_dir() {
             return Err(BridgeError::bad_request("`project` is not a folder"));
         }
-        match &params.target {
+        let pending = open_numbers(&data_dir(&ctx)?, &project.key)?;
+        let mut shown = target.as_ref().map(|t| json!(t));
+        let mut launched = None;
+        match &target {
             Some(OpenTarget::App { app_id }) if !ctx.app_exists(app_id) => {
                 return Err(BridgeError::new(codes::NOT_FOUND, format!("There is no app `{app_id}` in the dock")));
             }
-            Some(OpenTarget::Url { url }) => {
-                crate::app_panel_apps::clean_url(url).map_err(|e| BridgeError::bad_request(format!("target.url: {e}")))?;
+            Some(OpenTarget::Url { url }) => check_url(url)?,
+            Some(OpenTarget::Command { command, args, cwd }) => {
+                let spec = launch::validate(command, args, cwd.as_deref(), &project.root)?;
+                let started = ctx.launch(&spec)?;
+                let id = launch::remember(started);
+                shown = Some(json!({ "app_id": id, "name": spec.name(), "launched": true }));
+                launched = Some(json!({ "app_id": id, "pid": started.pid }));
             }
             _ => {}
         }
-        let pending = open_numbers(&data_dir(&ctx)?, &project.key)?;
         let root = project.root_text();
         let terminal_id = caller_pid.and_then(|pid| crate::design::caller::terminal_of(&ctx, pid));
-        session::set(Session {
-            project_key: project.key,
-            root: root.clone(),
-            client,
-            caller_pid,
-            terminal_id,
-            target: params.target.clone(),
-        });
-        ctx.emit(OPEN_EVENT, json!({ "project": root, "target": params.target, "pending": pending }));
-        Ok(json!({ "project": root, "session": true, "pending": pending }))
+        session::set(Session { project_key: project.key, root: root.clone(), client, caller_pid, terminal_id, target });
+        ctx.emit(OPEN_EVENT, json!({ "project": root, "target": shown, "pending": pending }));
+        let mut reply = json!({ "project": root, "session": true, "pending": pending });
+        if let Some(launched) = launched {
+            reply["launched"] = launched;
+        }
+        Ok(reply)
     })
     .await
 }

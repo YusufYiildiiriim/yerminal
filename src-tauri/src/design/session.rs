@@ -8,12 +8,20 @@ use serde::{Deserialize, Serialize};
 /// Sessions kept at once (the oldest is dropped).
 const MAX_SESSIONS: usize = 16;
 
-/// What `design_open` was asked to show: an app of the dock, or a web address.
+/// What `design_open` was asked to show: an app of the dock, a web address (the design area shows
+/// it itself), or a program Yerminal starts for the design area.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum OpenTarget {
     App { app_id: String },
     Url { url: String },
+    Command {
+        command: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        args: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cwd: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

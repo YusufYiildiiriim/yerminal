@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type RefObject } from "react";
+import { useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SnapshotView, snapshotStyle } from "../app-panel/SnapshotView";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
@@ -10,7 +10,7 @@ import { MAX_ITEMS, nextId, replaceItem, type Draft, type Item, type Rect01, typ
 import type { useDesign } from "./useDesign";
 import "./design.css";
 
-export interface DesignApp { id: string; name: string; kind: Target["kind"] }
+export interface DesignApp { id: string; name: string; kind: Target["kind"]; url?: string }
 
 type Pending = { area?: Rect01; el?: string };
 /** The element under a click (from the core's last scan of the hosted window). */
@@ -26,10 +26,10 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
 
 /**
  * Design tools over a frozen frame of the design target (the frame is kept only here and never
- * added to a round): the toolbar on top, the frame in the stage, and the drawer with the request
+ * added to a round), or over a live web page the design area shows itself: the toolbar on top, the frame in the stage, and the drawer with the request
  * list below it (beside it in fullscreen). Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, note }: {
+export function DesignLayer({ image, app, design, stage, note, live, interact = false }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
@@ -37,6 +37,10 @@ export function DesignLayer({ image, app, design, stage, note }: {
   stage: RefObject<HTMLDivElement | null>;
   /** Shown in the stage while there is no frame. */
   note: string;
+  /** A live view (a web page) to mark on instead of a frame; it has no element tree. */
+  live?: ReactNode;
+  /** The live view takes the pointer (to use the page); marking pauses. */
+  interact?: boolean;
 }) {
   const [tool, setTool] = useState<Tool>("comment");
   const [shape, setShape] = useState<Shape>("rect");
@@ -60,7 +64,7 @@ export function DesignLayer({ image, app, design, stage, note }: {
   };
 
   const onClick = async (point: [number, number]) => {
-    const hit = await elementAt(point);
+    const hit = live ? null : await elementAt(point);
     if (tool === "align") {
       if (!hit) return;
       setPicked((now) => (now.includes(hit.id) ? now : [...now, hit.id]));
@@ -104,20 +108,21 @@ export function DesignLayer({ image, app, design, stage, note }: {
     const width = image?.width ?? Math.max(1, Math.round((rect?.width ?? 1000) * ratio));
     const height = image?.height ?? Math.max(1, Math.round((rect?.height ?? 600) * ratio));
     setBusy(true);
-    const saved = await design.send({ app_id: app.id, app_name: app.name, title: app.name, kind: app.kind, window: { width, height } }, items);
+    const saved = await design.send({ app_id: app.id, app_name: app.name, title: app.name, kind: app.kind, url: app.url, window: { width, height } }, items);
     setBusy(false);
     if (saved) { setItems([]); stop(); }
   };
 
-  const frame: CSSProperties = image ? snapshotStyle(image, window.devicePixelRatio || 1) : { inset: 0 };
+  const frame: CSSProperties = image && !live ? snapshotStyle(image, window.devicePixelRatio || 1) : { inset: 0 };
+  const marking = Boolean(live) || image !== null;
   const form = pending !== null;
   return (
     <div className="design-layer" data-design-layer aria-label="Design layer">
       <DesignToolbar tool={formTool} shape={shape} onTool={pickTool} onShape={setShape} onClose={design.close} />
       <div className="design-body">
         <div ref={stage} className="design-stage">
-          {image ? <SnapshotView image={image} /> : <p className="app-panel-hidden-note">{note}</p>}
-          {image && <div className="design-frame" style={frame}>
+          {live ?? (image ? <SnapshotView image={image} /> : <p className="app-panel-hidden-note">{note}</p>)}
+          {marking && <div className="design-frame" style={frame} data-interact={interact}>
             <DesignSurface
               tool={tool}
               shape={shape}

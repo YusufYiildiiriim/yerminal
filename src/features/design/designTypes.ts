@@ -32,7 +32,31 @@ export interface Target {
   app_name: string;
   title: string;
   kind: "builtin" | "custom" | "web";
+  /** The page of a web target (the core requires it for `kind: "web"`). */
+  url?: string;
   window: { width: number; height: number };
+}
+
+/**
+ * What the design area shows: an app of the dock (`appId`), a program the agent had Yerminal start
+ * (`appId` with `launched`, hosted like an app), or a web page the area shows itself (`url`).
+ */
+export interface DesignTarget { appId?: string; url?: string; launched?: boolean; name?: string }
+
+/** The `target` of a `design-open` event, as the core sends it. */
+export interface OpenTargetPayload { app_id?: string; url?: string; name?: string; launched?: boolean }
+
+/** Reads the target of a `design-open` event; null when it names none. */
+export function targetOf(goal: OpenTargetPayload | null | undefined): DesignTarget | null {
+  if (!goal) return null;
+  if (goal.url) return { url: goal.url };
+  if (!goal.app_id) return null;
+  return goal.launched ? { appId: goal.app_id, launched: true, name: goal.name || goal.app_id } : { appId: goal.app_id };
+}
+
+/** A short name for a page: its host, or the address itself when it cannot be read. */
+export function hostOf(url: string): string {
+  try { return new URL(url).host || url; } catch { return url; }
 }
 
 export interface Round {

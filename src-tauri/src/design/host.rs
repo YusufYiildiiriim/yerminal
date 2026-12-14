@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use serde_json::Value;
 use tauri::{Emitter, Manager};
 
+use super::launch::{LaunchError, LaunchSpec, Started};
 use crate::terminal::SessionManager;
 
 pub trait DesignHost: Clone + Send + Sync + 'static {
@@ -22,6 +23,10 @@ pub trait DesignHost: Clone + Send + Sync + 'static {
     /// Writes `data` to the terminal `id` as typed input.
     fn terminal_write(&self, _id: &str, _data: &str) -> Result<(), String> {
         Err("no terminals".to_owned())
+    }
+    /// Starts a program for the design area and waits for its window (see [`super::launch`]).
+    fn launch(&self, _spec: &LaunchSpec) -> Result<Started, LaunchError> {
+        Err(LaunchError::Unsupported("Starting programs is not available here".to_owned()))
     }
 }
 
@@ -53,5 +58,9 @@ impl DesignHost for tauri::AppHandle {
             Ok(custom) => crate::app_panel_apps::list_all(&custom).iter().any(|a| a.id == id),
             Err(_) => false,
         }
+    }
+
+    fn launch(&self, spec: &LaunchSpec) -> Result<Started, LaunchError> {
+        crate::app_panel::launch_for_design(spec)
     }
 }

@@ -16,6 +16,7 @@ pub mod caller;
 pub mod commands;
 pub mod host;
 pub mod index;
+pub mod launch;
 pub mod model;
 pub mod notify;
 pub mod rounds;

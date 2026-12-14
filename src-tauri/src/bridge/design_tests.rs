@@ -225,3 +225,114 @@ fn index_link_refuses_bad_refs_and_unknown_elements() {
     assert_eq!(code(&extra), "bad_request");
     })
 }
+
+/// A fake pid no real process has (pids on Windows are multiples of 4).
+const FAKE_PID: u32 = 0xFFFF_FF01;
+
+fn started(_: &crate::design::launch::LaunchSpec) -> Result<crate::design::launch::Started, crate::design::launch::LaunchError> {
+    Ok(crate::design::launch::Started { pid: FAKE_PID, hwnd: 42 })
+}
+
+#[test]
+fn open_starts_a_command_and_shows_its_window() {
+    block_on(async {
+    let mut rig = Rig::new().await;
+    rig.shared.ctx.launcher = Some(started);
+    let (project, key) = rig.project("open_cmd");
+    std::fs::create_dir_all(std::path::Path::new(&project).join("app")).unwrap();
+    let target = json!({ "command": "C:/tools/myapp.exe", "args": ["--dev"], "cwd": "app" });
+    let reply = rig.call("design_open", json!({ "project": project, "target": target })).await;
+    let id = crate::design::launch::host_id(FAKE_PID);
+    assert_eq!(reply["result"]["launched"], json!({ "app_id": id, "pid": FAKE_PID }), "{reply}");
+    let spec = rig.host.launches.lock().unwrap()[0].clone();
+    assert_eq!(spec.args, vec!["--dev".to_owned()]);
+    assert_eq!(spec.cwd, std::path::Path::new(&project).join("app"));
+    let shown = &rig.host.events_named("design-open")[0]["target"];
+    assert_eq!(shown, &json!({ "app_id": id, "name": "myapp", "launched": true }));
+    assert!(crate::design::session::current_for(&key).is_some());
+    assert_eq!(crate::design::launch::hwnd_of(&id), Some(42));
+    assert!(crate::design::launch::stop(&id));
+    })
+}
+
+#[test]
+fn open_maps_launch_failures_to_their_codes() {
+    block_on(async {
+    let mut rig = Rig::new().await;
+    let (project, _) = rig.project("open_cmd_fail");
+    let call = json!({ "project": project, "target": { "command": "myapp.exe" } });
+    let unsupported = rig.call("design_open", call.clone()).await;
+    assert_eq!(code(&unsupported), "unsupported_platform");
+    rig.shared.ctx.launcher = Some(|_| Err(crate::design::launch::LaunchError::Spawn("not found".into())));
+    assert_eq!(code(&rig.call("design_open", call.clone()).await), "launch_failed");
+    rig.shared.ctx.launcher = Some(|_| Err(crate::design::launch::LaunchError::NoWindow("no window".into())));
+    let late = rig.call("design_open", call).await;
+    assert_eq!(code(&late), "no_window");
+    assert_eq!(rig.host.events_named("design-open").len(), 0);
+    })
+}
+
+#[test]
+fn open_refuses_bad_commands_before_starting_anything() {
+    block_on(async {
+    let mut rig = Rig::new().await;
+    rig.shared.ctx.launcher = Some(started);
+    let (project, _) = rig.project("open_cmd_bad");
+    let long = "a".repeat(5000);
+    let many: Vec<String> = (0..65).map(|i| i.to_string()).collect();
+    for target in [
+        json!({ "command": "" }),
+        json!({ "command": "   " }),
+        json!({ "command": "build.bat" }),
+        json!({ "command": "run.CMD" }),
+        json!({ "command": "a\nb" }),
+        json!({ "command": "a.exe", "args": many }),
+        json!({ "command": "a.exe", "args": [long] }),
+        json!({ "command": "a.exe", "cwd": "missing-folder" }),
+        json!({ "command": "a.exe", "shell": true }),
+        json!({ "command": 5 }),
+    ] {
+        let reply = rig.call("design_open", json!({ "project": project, "target": target })).await;
+        assert_eq!(code(&reply), "bad_request", "{target}: {reply}");
+    }
+    assert!(rig.host.launches.lock().unwrap().is_empty());
+    })
+}
+
+#[test]
+fn open_needs_exactly_one_kind_of_target() {
+    block_on(async {
+    let mut rig = Rig::new().await;
+    rig.shared.ctx.launcher = Some(started);
+    let (project, _) = rig.project("open_one");
+    for target in [
+        json!({}),
+        json!("notepad"),
+        json!({ "app_id": "notepad", "url": "https://example.com" }),
+        json!({ "url": "http://localhost:5173", "command": "a.exe" }),
+        json!({ "args": ["x"] }),
+    ] {
+        let reply = rig.call("design_open", json!({ "project": project, "target": target })).await;
+        assert_eq!(code(&reply), "bad_request", "{target}: {reply}");
+    }
+    assert!(rig.host.launches.lock().unwrap().is_empty());
+    let none = rig.call("design_open", json!({ "project": project, "target": null })).await;
+    assert_eq!(none["result"]["session"], true, "{none}");
+    })
+}
+
+#[test]
+fn open_allows_plain_http_only_on_this_machine() {
+    block_on(async {
+    let mut rig = Rig::new().await;
+    let (project, _) = rig.project("open_url");
+    for url in ["http://localhost:5173/", "http://127.0.0.1:3000/a?b", "https://example.com/x", "HTTP://LOCALHOST"] {
+        let reply = rig.call("design_open", json!({ "project": project, "target": { "url": url } })).await;
+        assert_eq!(reply["result"]["session"], true, "{url}: {reply}");
+    }
+    for url in ["http://example.com", "http://localhost.evil.com", "http://evil.com@x", "file:///C:/a.html", "javascript:alert(1)"] {
+        let reply = rig.call("design_open", json!({ "project": project, "target": { "url": url } })).await;
+        assert_eq!(code(&reply), "bad_request", "{url}: {reply}");
+    }
+    })
+}

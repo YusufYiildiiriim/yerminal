@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DesignSession, Highlight, Item, Rect01, Round, Submitted, Target } from "./designTypes";
+import { targetOf, type DesignSession, type DesignTarget, type Highlight, type Item, type OpenTargetPayload, type Rect01, type Round, type Submitted, type Target } from "./designTypes";
 
-interface OpenPayload { project: string; target?: { app_id?: string } | { url?: string } | null }
+interface OpenPayload { project: string; target?: OpenTargetPayload | null }
 interface ChangedPayload { project: string; n: number; status: string }
 interface HighlightPayload extends Highlight { project: string }
 
@@ -25,8 +25,8 @@ export function useDesign() {
   const [rounds, setRounds] = useState<Round[]>([]);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  /** The app the agent asked to design (an app id), or a url the page cannot open by itself. */
-  const [target, setTarget] = useState<{ appId?: string; url?: string } | null>(null);
+  /** What the agent asked to design: an app id, a program it had started, or a web page. */
+  const [target, setTarget] = useState<DesignTarget | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const projectRef = useRef<string | null>(null);
   projectRef.current = project;
@@ -69,9 +69,8 @@ export function useDesign() {
     on<OpenPayload>("design-open", (payload) => {
       setProject(payload.project);
       projectRef.current = payload.project;
-      const goal = payload.target ?? null;
-      if (goal && "app_id" in goal && goal.app_id) setTarget({ appId: goal.app_id });
-      else if (goal && "url" in goal && goal.url) setTarget({ url: goal.url });
+      const goal = targetOf(payload.target);
+      if (goal) setTarget(goal);
       setFocusTick((tick) => tick + 1);
       setActive(true);
       setMessage(null);

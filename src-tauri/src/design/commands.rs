@@ -116,3 +116,10 @@ pub fn design_element_at(x: f64, y: f64) -> Option<ElementHit> {
 pub fn design_element_box(app: tauri::AppHandle, project: String, el: String) -> Result<Option<Rect01>, String> {
     element_box_core(&app, &project, &el).map_err(String::from)
 }
+
+/// Stops a program the design area started (closing the area or switching away from it). False:
+/// `id` was not one of those programs (an app of the dock is never stopped here).
+#[tauri::command(async)]
+pub fn design_launched_stop(id: String) -> bool {
+    super::launch::stop(&id)
+}

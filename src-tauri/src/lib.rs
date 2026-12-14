@@ -64,6 +64,7 @@ pub fn run() {
             design::commands::design_scan,
             design::commands::design_element_at,
             design::commands::design_element_box,
+            design::commands::design_launched_stop,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
             app_panel::app_panel_close_all,
@@ -145,6 +146,7 @@ pub fn run() {
             if window.label() == "main" && should_close_sessions(event) {
                 // The main window is being destroyed: give hosted app windows back to the desktop (they stay open).
                 app_panel::release_all();
+                design::launch::stop_all();
                 close_all_sessions(window.app_handle());
                 // A waiting approval must not keep the app alive without its main window (closing it cancels).
                 if let Some(approval) = window.app_handle().get_webview_window(bridge::approval::APPROVAL_WINDOW) {
@@ -158,6 +160,7 @@ pub fn run() {
             // Safety net for exits that do not destroy the window first.
             if let tauri::RunEvent::Exit = event {
                 app_panel::release_all();
+                design::launch::stop_all();
                 close_all_sessions(app);
             }
         });

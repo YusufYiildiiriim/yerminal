@@ -6,6 +6,11 @@ pub fn app_panel_open(
     id: String,
     rect: DockRect,
 ) -> Result<PanelState, String> {
+    // A program the design area started (by the agent's request) is hosted by its window; the
+    // page cannot name a program to start here.
+    if let Some(hwnd) = crate::design::launch::hwnd_of(&id) {
+        return imp::open_launched(&app, &id, hwnd, rect);
+    }
     // Registered ids only: the registry decides what is launched, never the page.
     let launch = app_panel_apps::resolve(&id, &app_panel_apps::load_for(&app)?)?;
     imp::open(&app, &id, launch, rect)
@@ -64,6 +69,13 @@ pub fn app_panel_set_visible(visible: bool, seq: u64) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn app_panel_snapshot() -> Result<tauri::ipc::Response, String> {
     imp::snapshot().map(tauri::ipc::Response::new)
+}
+
+/// Starts a program for the design area and waits for its window (see `crate::design::launch`).
+pub fn launch_for_design(
+    spec: &crate::design::launch::LaunchSpec,
+) -> Result<crate::design::launch::Started, crate::design::launch::LaunchError> {
+    imp::start_for_design(spec)
 }
 
 /// Live hosted apps and the active one; entries whose window vanished are dropped.

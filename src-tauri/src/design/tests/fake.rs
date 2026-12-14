@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
+use crate::design::launch::{LaunchError, LaunchSpec, Started};
 use crate::design::model::{Item, Op, Target, TargetKind, WindowSize};
 use crate::design::DesignHost;
 
@@ -14,11 +15,15 @@ pub(crate) struct FakeHost {
     dir: Arc<tempfile::TempDir>,
     events: Arc<Mutex<Vec<(String, Value)>>>,
     pub apps: Vec<String>,
+    /// What `launch` answers; none: the platform cannot start programs.
+    pub launcher: Option<fn(&LaunchSpec) -> Result<Started, LaunchError>>,
+    /// The programs `launch` was asked to start.
+    pub launches: Arc<Mutex<Vec<LaunchSpec>>>,
 }
 
 impl FakeHost {
     pub fn new() -> Self {
-        Self { dir: Arc::new(tempfile::tempdir().expect("tempdir")), events: Arc::default(), apps: vec!["notepad".into()] }
+        Self { dir: Arc::new(tempfile::tempdir().expect("tempdir")), events: Arc::default(), apps: vec!["notepad".into()], launcher: None, launches: Arc::default() }
     }
 
     pub fn data(&self) -> PathBuf {
@@ -49,6 +54,14 @@ impl DesignHost for FakeHost {
 
     fn emit(&self, event: &str, payload: Value) {
         self.events.lock().unwrap().push((event.to_owned(), payload));
+    }
+
+    fn launch(&self, spec: &LaunchSpec) -> Result<Started, LaunchError> {
+        self.launches.lock().unwrap().push(spec.clone());
+        match self.launcher {
+            Some(launcher) => launcher(spec),
+            None => Err(LaunchError::Unsupported("No launching in tests".into())),
+        }
     }
 
     fn app_exists(&self, id: &str) -> bool {
