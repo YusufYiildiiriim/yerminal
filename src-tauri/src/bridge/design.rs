@@ -84,6 +84,7 @@ struct OpenParams {
 async fn design_open<C: DesignHost>(ctx: C, params: Value) -> MethodResult {
     let params: OpenParams = parse(DESIGN_OPEN, params)?;
     let client = super::current_client();
+    let caller_pid = super::current_peer_pid();
     blocking(move || {
         let project = resolve_project(&params.project)?;
         if !Path::new(params.project.trim()).is_dir() {
@@ -100,11 +101,13 @@ async fn design_open<C: DesignHost>(ctx: C, params: Value) -> MethodResult {
         }
         let pending = open_numbers(&data_dir(&ctx)?, &project.key)?;
         let root = project.root_text();
+        let terminal_id = caller_pid.and_then(|pid| crate::design::caller::terminal_of(&ctx, pid));
         session::set(Session {
             project_key: project.key,
             root: root.clone(),
             client,
-            caller_pid: None,
+            caller_pid,
+            terminal_id,
             target: params.target.clone(),
         });
         ctx.emit(OPEN_EVENT, json!({ "project": root, "target": params.target, "pending": pending }));

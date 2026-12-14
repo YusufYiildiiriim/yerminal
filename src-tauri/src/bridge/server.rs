@@ -11,6 +11,8 @@ use super::MethodRegistry;
 tokio::task_local! {
     /// Client name (`hello.client`) of the connection a method call came from.
     pub(crate) static CLIENT: String;
+    /// Process id of the client of the connection a method call came from, when the OS told it.
+    pub(crate) static PEER_PID: Option<u32>;
 }
 
 /// Accept loops give up after this many accept failures in a row (no busy loop on a broken endpoint).
@@ -120,7 +122,8 @@ async fn pipe_loop<C: Clone + Send + Sync + 'static>(
             Err(e) => {
                 eprintln!("[bridge] cannot create another instance of {name} ({e}); the bridge stops accepting");
                 if connected.is_ok() {
-                    tokio::spawn(serve_connection(server, shared.clone()));
+                    let pid = pipe_client_pid(&server);
+                    tokio::spawn(serve_connection_from(server, shared.clone(), pid));
                 }
                 return;
             }
@@ -129,7 +132,8 @@ async fn pipe_loop<C: Clone + Send + Sync + 'static>(
         match connected {
             Ok(()) => {
                 failures = 0;
-                tokio::spawn(serve_connection(current, shared.clone()));
+                let pid = pipe_client_pid(&current);
+                tokio::spawn(serve_connection_from(current, shared.clone(), pid));
             }
             Err(e) => {
                 failures += 1;
@@ -141,6 +145,16 @@ async fn pipe_loop<C: Clone + Send + Sync + 'static>(
             }
         }
     }
+}
+
+/// The process that connected to `pipe`, read from the OS when the connection opens.
+#[cfg(windows)]
+fn pipe_client_pid(pipe: &tokio::net::windows::named_pipe::NamedPipeServer) -> Option<u32> {
+    use std::os::windows::io::AsRawHandle;
+    let mut pid: u32 = 0;
+    // SAFETY: the handle is a live pipe handle owned by `pipe`; `pid` is a valid out pointer.
+    let ok = unsafe { windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut pid) };
+    (ok != 0 && pid != 0).then_some(pid)
 }
 
 // ---------------------------------------------------------------------------
@@ -228,7 +242,8 @@ async fn socket_loop<C: Clone + Send + Sync + 'static>(listener: tokio::net::Uni
         match listener.accept().await {
             Ok((stream, _)) => {
                 failures = 0;
-                tokio::spawn(serve_connection(stream, shared.clone()));
+                let pid = stream.peer_cred().ok().and_then(|c| c.pid()).and_then(|p| u32::try_from(p).ok());
+                tokio::spawn(serve_connection_from(stream, shared.clone(), pid));
             }
             Err(e) => {
                 failures += 1;
@@ -249,6 +264,15 @@ async fn socket_loop<C: Clone + Send + Sync + 'static>(listener: tokio::net::Uni
 /// Serves one connection until the client closes it, a write fails, or the protocol closes it
 /// (version mismatch, line too long). Requests are answered in order.
 pub(crate) async fn serve_connection<C, S>(stream: S, shared: Arc<Shared<C>>)
+where
+    C: Clone + Send + Sync + 'static,
+    S: AsyncRead + AsyncWrite,
+{
+    serve_connection_from(stream, shared, None).await
+}
+
+/// [`serve_connection`] for a peer whose process id is known.
+pub(crate) async fn serve_connection_from<C, S>(stream: S, shared: Arc<Shared<C>>, peer_pid: Option<u32>)
 where
     C: Clone + Send + Sync + 'static,
     S: AsyncRead + AsyncWrite,
@@ -281,7 +305,7 @@ where
             return;
         }
         if !line.iter().all(u8::is_ascii_whitespace) {
-            let (reply, close) = handle_line(&line, &mut client, &shared).await;
+            let (reply, close) = handle_line_from(&line, &mut client, &shared, peer_pid).await;
             if send(&mut write, &reply).await.is_err() || close {
                 return;
             }
@@ -304,6 +328,16 @@ pub(crate) async fn handle_line<C: Clone + Send + Sync + 'static>(
     line: &[u8],
     client: &mut Option<String>,
     shared: &Shared<C>,
+) -> (Response, bool) {
+    handle_line_from(line, client, shared, None).await
+}
+
+/// [`handle_line`] for a connection whose peer process id is known.
+pub(crate) async fn handle_line_from<C: Clone + Send + Sync + 'static>(
+    line: &[u8],
+    client: &mut Option<String>,
+    shared: &Shared<C>,
+    peer_pid: Option<u32>,
 ) -> (Response, bool) {
     let request = match protocol::parse_request(line) {
         Ok(request) => request,
@@ -341,7 +375,7 @@ pub(crate) async fn handle_line<C: Clone + Send + Sync + 'static>(
     };
     // Its own task: a panicking handler becomes an error reply instead of killing the connection.
     // The handler sees the client name of the handshake through `super::current_client`.
-    let call = CLIENT.scope(client.clone(), handler(shared.ctx.clone(), request.params));
+    let call = CLIENT.scope(client.clone(), PEER_PID.scope(peer_pid, handler(shared.ctx.clone(), request.params)));
     let outcome = match tokio::spawn(call).await {
         Ok(outcome) => outcome,
         Err(_) => Err(BridgeError::internal(format!("Method `{}` failed", request.method))),

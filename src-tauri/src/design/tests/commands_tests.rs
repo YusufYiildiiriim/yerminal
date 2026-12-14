@@ -40,12 +40,13 @@ fn submit_with_a_session_reports_the_notify_draft() {
         root: project.clone(),
         client: "test".into(),
         caller_pid: None,
+        terminal_id: None,
         target: None,
     });
     let out = submit_round_core(&host, &project, target(), vec![comment_item("a")], false, None).unwrap();
-    assert_eq!((out.notify.notified, out.notify.reason), (false, "not_implemented"));
+    assert_eq!((out.notify.notified, out.notify.reason), (false, "no_session"));
     let current = session::current_for(&project_key(&project)).unwrap();
-    assert_eq!(notify_round(&host, &current, 1).reason, "not_implemented");
+    assert_eq!(notify_round(&host, &current, 1).reason, "no_session");
 }
 
 #[test]
