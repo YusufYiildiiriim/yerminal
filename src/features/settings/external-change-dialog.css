@@ -1,0 +1,14 @@
+/* External settings change confirmation. Mirrors close-apps-dialog.css; tokens only. */
+.external-change-backdrop { position: fixed; inset: 0; z-index: 41; display: flex; align-items: center; justify-content: center; padding: 20px; background: color-mix(in srgb, var(--theme-background) 96%, transparent); }
+.external-change-dialog { box-sizing: border-box; width: min(520px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 16px; padding: 24px; overflow: auto; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-ui); }
+.external-change-heading { display: flex; flex-direction: column; gap: 6px; }
+.external-change-heading h2 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 var(--fs-xl)/24px var(--font-display, var(--font-ui)); color: var(--theme-text); }
+.external-change-heading h2 svg { flex: none; color: var(--theme-accent); }
+.external-change-heading p { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.external-change-file { display: flex; align-items: center; min-width: 0; padding: 12px; border: 1px solid var(--theme-border); border-radius: 12px; background: var(--theme-raised); }
+.external-change-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fs-sm)/1.35 var(--font-code); color: var(--theme-text); }
+.external-change-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--theme-border); }
+.external-change-actions button { padding: 8px 16px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 var(--fs-sm)/1.35 var(--font-ui); cursor: pointer; }
+.external-change-actions button:hover, .external-change-actions button:focus-visible { background: var(--hover); outline: none; }
+.external-change-actions .external-change-reject { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; border-color: var(--theme-text); background: var(--theme-selected, var(--theme-raised)); }
+.external-change-reject::after { content: "Esc"; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-raised); color: var(--theme-text); font: 400 var(--fs-xs)/16px var(--font-code); }
