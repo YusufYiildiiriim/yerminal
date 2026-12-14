@@ -346,6 +346,15 @@ impl SessionManager {
         }
     }
 
+    /// Shell process of every session: `(id, process id, start time)`. Sessions without a known
+    /// start time are left out (a bare process id cannot be trusted).
+    pub(crate) fn session_roots(&self) -> Vec<(String, u32, u64)> {
+        self.sessions
+            .iter()
+            .filter_map(|(id, s)| Some((id.clone(), s.process_id?, s.process_start_time?)))
+            .collect()
+    }
+
     /// Looks up a session's input handle so callers can release the manager
     /// lock before performing the (potentially blocking) PTY write.
     pub fn input(&self, id: &str) -> Result<TerminalInput, String> {

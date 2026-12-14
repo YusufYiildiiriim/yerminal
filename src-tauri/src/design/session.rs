@@ -22,8 +22,11 @@ pub struct Session {
     pub root: String,
     /// Client name of the bridge connection that opened the session.
     pub client: String,
-    /// Process of that client; not resolved yet.
+    /// Process of that client, as the bridge read it from the OS.
     pub caller_pid: Option<u32>,
+    /// The terminal the client runs in (found by walking its parent processes); `None` when it
+    /// does not run in a yerminal terminal.
+    pub terminal_id: Option<String>,
     pub target: Option<OpenTarget>,
 }
 

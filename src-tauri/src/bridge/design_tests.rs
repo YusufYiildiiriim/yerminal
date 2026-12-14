@@ -83,6 +83,19 @@ fn open_sets_the_session_and_lists_pending_rounds() {
 }
 
 #[test]
+fn open_records_the_peer_process_of_the_connection() {
+    block_on(async {
+    let mut rig = Rig::new().await;
+    let (project, key) = rig.project("open_pid");
+    let line = json!({ "id": 9, "method": "design_open", "params": { "project": project } }).to_string();
+    let (reply, _) = super::server::handle_line_from(line.as_bytes(), &mut rig.client, &rig.shared, Some(4242)).await;
+    assert!(serde_json::to_value(reply).unwrap().get("result").is_some());
+    let session = crate::design::session::current_for(&key).expect("session");
+    assert_eq!((session.caller_pid, session.terminal_id), (Some(4242), None));
+    })
+}
+
+#[test]
 fn open_refuses_bad_input() {
     block_on(async {
     let mut rig = Rig::new().await;

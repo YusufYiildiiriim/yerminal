@@ -139,6 +139,12 @@ pub fn current_client() -> String {
     server::CLIENT.try_with(Clone::clone).unwrap_or_default()
 }
 
+/// Process id of the client of the connection the running method was called from, as the OS
+/// reported it when the connection opened; `None` outside a bridge call or when unknown.
+pub fn current_peer_pid() -> Option<u32> {
+    server::PEER_PID.try_with(|p| *p).ok().flatten()
+}
+
 /// `list_apps`: the apps of the dock, ready-made first. Result: `{"apps": [{id, name, kind,
 /// args, exe_name}]}` (the same view the page gets: never an executable path). Params are ignored.
 async fn list_apps<C: BridgeContext>(ctx: C, _params: Value) -> MethodResult {

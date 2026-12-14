@@ -12,6 +12,7 @@
 //! Files are written through a temporary file and a rename; every read-modify-write runs under
 //! [`DESIGN_LOCK`]; a file that cannot be parsed is kept aside as `.corrupt`.
 
+pub mod caller;
 pub mod commands;
 pub mod host;
 pub mod index;
