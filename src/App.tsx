@@ -11,6 +11,8 @@ import { useRepositoryEntries } from "./features/git/repositoryEntries";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
 import { AgentUsageIndicator } from "./features/agent-usage/AgentUsageIndicator";
 import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
+import { ExternalChangeDialog } from "./features/settings/ExternalChangeDialog";
+import { useExternalSettingsChange } from "./features/settings/useExternalSettingsChange";
 import "./features/app-panel/app-panel.css";
 import { readDockPrefs, writeDockPrefs } from "./features/app-panel/dockPrefs";
 import { effectivePlacement } from "./features/app-panel/appPlacement";
@@ -187,6 +189,7 @@ function App() {
 
   const primaryToolSwitch = <PrimaryToolSwitch group={activeToolGroup} activeTool={activeTool} onToolClick={handleToolClick} />;
 
+  const externalChange = useExternalSettingsChange();
   const { closePrompt } = useWindowCloseGuard({ editorWorkspacesRef, terminalsRef, saveEditorFile });
   const changeTerminalLayoutMode = useCallback((mode: TerminalLayoutMode) => {
     const workspace = activeTerminalWorkspace;
@@ -345,6 +348,7 @@ function App() {
       <TerminalConfirmDialog />
       <WorkspaceNameDialog />
       {closePrompt && <CloseAppsDialog terminals={closePrompt.terminals} apps={closePrompt.apps} unsaved={closePrompt.unsaved} onChoose={closePrompt.answer} onSave={(tabId) => void closePrompt.save(tabId)} onSaveAll={() => void closePrompt.saveAll()} />}
+      {externalChange.current && <ExternalChangeDialog file={externalChange.current} onResolve={externalChange.resolve} />}
       {releaseNotesOpen && <ReleaseNotesDialog onClose={() => setReleaseNotesOpen(false)} />}
       {settingsOpen && <SettingsDialog initialSection={settingsInitialSection} settings={settings} shortcuts={HELP_SHORTCUTS} onSettingsChange={setSettings} onClose={closeSettings} />}
       {toast && <ToastNotice toast={toast} onDismiss={dismissToast} />}

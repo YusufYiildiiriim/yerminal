@@ -11,6 +11,7 @@ pub mod terminal;
 pub mod workspace_fs;
 pub mod workspace_watch;
 
+mod settings_guard;
 mod commands;
 #[cfg(test)]
 mod tests;
@@ -31,6 +32,7 @@ pub fn run() {
         .manage(Mutex::new(SessionManager::default()))
         .manage(Mutex::new(TerminalResourceMonitor::default()))
         .manage(workspace_watch::WorkspaceWatchState::default())
+        .manage(settings_guard::watch::PendingState::default())
         .manage(Arc::new(Mutex::new(agent_usage::AgentUsageCache::default())))
         .invoke_handler(tauri::generate_handler![
             check_terminal_directory,
@@ -105,7 +107,9 @@ pub fn run() {
             read_workspace_text_file,
             write_workspace_text_file,
             create_workspace_directory,
-            watch_workspace_roots
+            watch_workspace_roots,
+            settings_guard::watch::settings_guard_pending,
+            settings_guard::watch::settings_guard_resolve
         ])
         .setup(|_app| {
             // Windows a dead yerminal left hidden or clipped are given back (own thread: a hung browser must not delay start).
@@ -116,6 +120,9 @@ pub fn run() {
             terminal::spawn_attention_monitor(_app.handle().clone());
             // Local IPC bridge for the MCP helpers; runs without it when the endpoint is taken.
             bridge::start(_app.handle().clone());
+            // Settings guard: questions for files changed outside the app, then watch the settings folders.
+            settings_guard::watch::startup_check(_app.handle());
+            settings_guard::watch::start(_app.handle().clone());
             // Linux: X11 docks read the window icon at runtime (dev runs have no .desktop file).
             #[cfg(target_os = "linux")]
             if let (Some(icon), Some(window)) = (_app.default_window_icon().cloned(), _app.get_webview_window("main")) {
