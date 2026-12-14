@@ -21,6 +21,8 @@ import { AppStageSlot } from "./AppStageSlot";
 import { AppDropGuide } from "./AppDropGuide";
 import { useTabDrag } from "./useTabDrag";
 import { useHostedWindow } from "./useHostedWindow";
+import { DesignLayer } from "../design/DesignLayer";
+import { useDesign } from "../design/useDesign";
 import { AppNameForm } from "./AppNameForm";
 import { AddWithAiDialog } from "./AddWithAiDialog";
 import { isWindowsPlatform } from "./platform";
@@ -142,10 +144,11 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
     return isDockRectUsable(rect) ? toDeviceRect(rect, window.devicePixelRatio) : null;
   }, [hostElement]);
 
+  const design = useDesign();
   const { tabDrag, dropZone, beginTabPress, suppressTabClick } = useTabDrag({ stageHost, onPlacementChange });
   const placementKey = JSON.stringify(effective);
   const stageElement = useCallback((): HTMLElement | null => (inStage ? stageHost : null), [inStage, stageHost]);
-  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, parked, inStage, tabDrag, selection: launcher && state.active !== null, width, placementKey, hostElement, stageElement, currentRect });
+  const { covered, snapshot, placeHook } = useHostedWindow({ visibleHere, parked, inStage, tabDrag, selection: launcher && state.active !== null, design: design.active && !launcher, width, placementKey, hostElement, stageElement, currentRect });
 
   // Windows already hosted (for example after a webview reload) come back as tabs.
   useEffect(() => {
@@ -525,6 +528,16 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
   const activeId = state.active;
   const activeName = activeId !== null ? nameOf(activeId, apps, seenNames.current) : "";
 
+  const activeKind = apps.find((app) => app.id === activeId)?.kind ?? "builtin";
+  const designShown = design.active && !launcher && state.apps.length > 0 && activeId !== null;
+  const designNode = designShown && activeId !== null
+    ? <DesignLayer image={snapshot} app={{ id: activeId, name: activeName, kind: activeKind }} design={design} />
+    : null;
+  // The agent asked for design mode (design_open): the panel opens so the layer can be drawn.
+  useEffect(() => {
+    if (design.active && !open) onOpen?.();
+  }, [design.active, open, onOpen]);
+
   const stageNode = inStage && stageHost && state.active !== null
     ? createPortal(
       <AppStageSlot
@@ -536,7 +549,7 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
         onChange={changePlacement}
         onGeometry={() => placeHook.current?.()}
       >
-        {covered && state.apps.length > 0 && (snapshot
+        {designShown ? designNode : covered && state.apps.length > 0 && (snapshot
           ? <SnapshotView image={snapshot} />
           : <p className="app-panel-hidden-note">Hidden while a dialog is open</p>)}
       </AppStageSlot>,
@@ -596,6 +609,18 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
         )}
         {activeId !== null && !launcher && (
           <button
+            className="app-panel-icon-button"
+            type="button"
+            aria-label="Design"
+            title={design.active ? "Close design mode" : "Design mode"}
+            aria-pressed={design.active}
+            onClick={() => (design.active ? design.close() : void design.open())}
+          >
+            <svg {...iconProps}><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16l-1 4z" /><path d="M14 7l3 3" /></svg>
+          </button>
+        )}
+        {activeId !== null && !launcher && (
+          <button
             className="app-panel-icon-button app-panel-mode"
             type="button"
             aria-label="Free window"
@@ -632,7 +657,8 @@ export function AppPanelDock({ open, onClose: _onClose, onOpen, browse = false, 
       <div ref={contentRef} className="app-panel-content" aria-label="App content" data-empty={launcher ? "true" : "false"}>
         {/* The selection stands in for the content: no still frame or note under it (the frame is absolutely placed and would be drawn over it). */}
         {inStage && !launcher && state.apps.length > 0 && <p className="app-panel-hidden-note">Shown in the stage</p>}
-        {!inStage && covered && !launcher && state.apps.length > 0 && (snapshot
+        {!inStage && designShown && designNode}
+        {!inStage && !designShown && covered && !launcher && state.apps.length > 0 && (snapshot
           ? <SnapshotView image={snapshot} />
           : <p className="app-panel-hidden-note">Hidden while a dialog is open</p>)}
         {launcher && (

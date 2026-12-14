@@ -21,7 +21,7 @@ const setVisible = (visible: boolean) => invoke("app_panel_set_visible", { visib
  * The hosted native window and its still frame: it is placed over its box, hidden while a dialog or a
  * tab drag covers the box, and hidden while the stage is not drawn. Returns what the dock renders.
  */
-export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag, selection, width, placementKey, hostElement, stageElement, currentRect }: {
+export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag, selection, design = false, width, placementKey, hostElement, stageElement, currentRect }: {
   visibleHere: boolean;
   /**
    * The window the backend shows belongs to another workspace (apps per workspace): it is hidden at
@@ -36,6 +36,8 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
    * content (no still frame); with the app in the stage a still frame stands in there.
    */
   selection?: boolean;
+  /** Design mode is drawn over the content: the window hides and its still frame stays under the layer. */
+  design?: boolean;
   width: number;
   /** The stage host while the app is in it: a card clamped by a shrinking stage moves without resizing the content. */
   stageElement?: () => HTMLElement | null;
@@ -52,7 +54,7 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
   /** Measures and places the window now (the stage slot calls it while a card or divider moves). */
   const placeHook = useRef<(() => void) | null>(null);
   /** Dialogs, menus, a tab drag and the app selection cover the window: it is hidden and a still frame stands in. */
-  const covered = overlay || tabDrag || Boolean(selection);
+  const covered = overlay || tabDrag || Boolean(selection) || design;
 
   /** The window may be drawn here: its dock or stage box is there and the window is this workspace's. */
   const here = visibleHere && !parked;

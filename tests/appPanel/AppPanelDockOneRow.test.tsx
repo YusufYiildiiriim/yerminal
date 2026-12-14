@@ -35,7 +35,7 @@ describe("AppPanelDock single row (shown app, placement, window mode)", () => {
     await screen.findByRole("heading", { name: "X" });
     const header = document.querySelector(".app-panel-header") as HTMLElement;
     const order = [...header.children].map((el) => el.classList.contains("app-panel-title") ? "title" : el.classList.contains("app-placement") ? "placement" : (el as HTMLElement).getAttribute("aria-label"));
-    expect(order).toEqual(["title", "placement", "Free window"]);
+    expect(order).toEqual(["title", "placement", "Design", "Free window"]);
   });
 
   it("has no tab strip: the selection switches apps", async () => {
