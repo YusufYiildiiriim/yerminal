@@ -3,6 +3,7 @@ pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
 pub mod bridge;
+pub mod design;
 pub mod display_path;
 pub mod git;
 pub mod git_gate;
@@ -55,6 +56,11 @@ pub fn run() {
             bridge::bridge_status,
             bridge::approval_app::bridge_approval_current,
             bridge::approval_app::bridge_approval_resolve,
+            design::commands::design_submit_round,
+            design::commands::design_rounds,
+            design::commands::design_round_approve,
+            design::commands::design_session_current,
+            design::commands::design_index_upsert,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
             app_panel::app_panel_close_all,
