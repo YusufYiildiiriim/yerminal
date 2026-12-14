@@ -12,6 +12,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const EVENT: &str = "settings-external-change";
+pub const CLEARED_EVENT: &str = "settings-external-change-cleared";
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
 #[derive(Default)]
@@ -47,9 +48,15 @@ pub(crate) fn enqueue(pending: &Mutex<Vec<String>>, file: &str) -> bool {
     true
 }
 
-/// Klasörde izlenen dosyaları denetler; kuyruğa yeni eklenenleri döndürür.
-pub(crate) fn scan_dir(dir: &Path, files: &[&str], pending: &Mutex<Vec<String>>) -> Vec<String> {
+/// Denetler; (kuyruğa yeni eklenenler, kuyruktan düşenler) döndürür.
+/// Düşen = kuyrukta bekleyen ama artık eşleşen (ör. Yerminal kendisi kaydetti).
+pub(crate) fn scan_dir_diff(
+    dir: &Path,
+    files: &[&str],
+    pending: &Mutex<Vec<String>>,
+) -> (Vec<String>, Vec<String>) {
     let mut added = Vec::new();
+    let mut cleared = Vec::new();
     for file in files {
         match check(dir, file) {
             CheckResult::Changed { .. } => {
@@ -58,22 +65,36 @@ pub(crate) fn scan_dir(dir: &Path, files: &[&str], pending: &Mutex<Vec<String>>)
                 }
             }
             CheckResult::Match => {
-                pending.lock().unwrap_or_else(|e| e.into_inner()).retain(|f| f != file);
+                let mut q = pending.lock().unwrap_or_else(|e| e.into_inner());
+                if q.iter().any(|f| f == file) {
+                    q.retain(|f| f != file);
+                    cleared.push((*file).to_owned());
+                }
             }
             CheckResult::Untracked => {}
         }
     }
-    added
+    (added, cleared)
+}
+
+/// Klasörde izlenen dosyaları denetler; kuyruğa yeni eklenenleri döndürür.
+pub(crate) fn scan_dir(dir: &Path, files: &[&str], pending: &Mutex<Vec<String>>) -> Vec<String> {
+    scan_dir_diff(dir, files, pending).0
 }
 
 fn scan_all(app: &AppHandle, emit: bool) {
     let state = app.state::<PendingState>();
     for file in TRACKED {
         let Some(dir) = dir_of(app, file) else { continue };
-        for f in scan_dir(&dir, &[file], &state.0) {
-            if emit {
-                let _ = app.emit(EVENT, ChangePayload { file: f });
-            }
+        let (added, cleared) = scan_dir_diff(&dir, &[file], &state.0);
+        if !emit {
+            continue;
+        }
+        for f in added {
+            let _ = app.emit(EVENT, ChangePayload { file: f });
+        }
+        for f in cleared {
+            let _ = app.emit(CLEARED_EVENT, ChangePayload { file: f });
         }
     }
 }

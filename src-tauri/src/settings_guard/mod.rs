@@ -118,6 +118,9 @@ fn trust_first_sight(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
 }
 
 pub fn guarded_write(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
+    if matches!(check(dir, file), CheckResult::Changed { .. }) {
+        eprintln!("[settings-guard] warning: overwriting pending external change in {file}");
+    }
     let _g = lock();
     write_atomic(&dir.join(file), bytes)?;
     record(dir, file, bytes)

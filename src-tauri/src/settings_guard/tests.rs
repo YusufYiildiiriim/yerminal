@@ -90,3 +90,20 @@ fn deleted_file_accept_forgets_it() {
     assert!(!d.path().join("last-good").join(F).exists());
     assert!(!fs::read_to_string(d.path().join(HASH_FILE)).unwrap().contains(F));
 }
+
+#[test]
+fn scan_reports_cleared_when_app_saves_over_pending_change() {
+    let d = tempdir().unwrap();
+    let q = Mutex::new(Vec::new());
+    guarded_write(d.path(), F, b"a = 1").unwrap();
+    fs::write(d.path().join(F), b"evil").unwrap();
+    let (added, cleared) = watch::scan_dir_diff(d.path(), &[F], &q);
+    assert_eq!(added, vec![F.to_owned()]);
+    assert!(cleared.is_empty());
+    guarded_write(d.path(), F, b"a = 2").unwrap();
+    let (added, cleared) = watch::scan_dir_diff(d.path(), &[F], &q);
+    assert!(added.is_empty());
+    assert_eq!(cleared, vec![F.to_owned()]);
+    assert!(q.lock().unwrap().is_empty());
+    assert!(watch::scan_dir_diff(d.path(), &[F], &q).1.is_empty());
+}

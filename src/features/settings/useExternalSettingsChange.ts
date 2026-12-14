@@ -15,10 +15,15 @@ export function useExternalSettingsChange() {
       const file = event.payload?.file;
       if (file) setQueue((current) => enqueueFiles(current, [file]));
     }).then((off) => { if (disposed) off(); else unlisten = off; }).catch((error) => console.warn("settings-external-change listen failed", error));
+    let unlistenCleared: (() => void) | undefined;
+    void listen<{ file: string }>("settings-external-change-cleared", (event) => {
+      const file = event.payload?.file;
+      if (file) setQueue((current) => dequeueFile(current, file));
+    }).then((off) => { if (disposed) off(); else unlistenCleared = off; }).catch((error) => console.warn("settings-external-change-cleared listen failed", error));
     invoke<string[]>("settings_guard_pending")
       .then((files) => { if (!disposed && Array.isArray(files)) setQueue((current) => enqueueFiles(current, files)); })
       .catch((error) => console.warn("settings_guard_pending failed", error));
-    return () => { disposed = true; unlisten?.(); };
+    return () => { disposed = true; unlisten?.(); unlistenCleared?.(); };
   }, []);
 
   const resolve = useCallback((file: string, accept: boolean) => {
