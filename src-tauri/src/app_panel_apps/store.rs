@@ -80,16 +80,31 @@ pub(crate) fn sanitize(apps: Vec<CustomApp>) -> Vec<CustomApp> {
     kept
 }
 
+/// Guard identity of a store path: its directory and file name when it is a tracked settings file.
+fn guarded(path: &Path) -> Option<(&Path, &str)> {
+    let name = path.file_name()?.to_str()?;
+    let dir = path.parent()?;
+    crate::settings_guard::is_tracked(name).then_some((dir, name))
+}
+
 /// Missing file: empty. Broken file: empty, and the file is kept aside as `.corrupt` so the next
-/// save does not destroy it silently.
+/// save does not destroy it silently. A file changed outside the app and not yet approved is not
+/// read: the last known good content is used.
 pub fn load(path: &Path) -> Vec<CustomApp> {
     load_store(path).apps
 }
 
 /// The whole store: saved apps and window preferences (see `load` for missing and broken files).
 pub fn load_store(path: &Path) -> Store {
-    let Ok(bytes) = std::fs::read(path) else {
-        return Store::default();
+    let last_good = guarded(path)
+        .and_then(|(dir, name)| crate::settings_guard::last_good_if_changed(dir, name));
+    let from_disk = last_good.is_none();
+    let bytes = match last_good {
+        Some(good) => good,
+        None => match std::fs::read(path) {
+            Ok(b) => b,
+            Err(_) => return Store::default(),
+        },
     };
     match serde_json::from_slice::<StoreFile>(&bytes) {
         Ok(file) => {
@@ -98,7 +113,9 @@ pub fn load_store(path: &Path) -> Store {
             Store { apps, windows }
         }
         Err(_) => {
-            let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
+            if from_disk {
+                let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
+            }
             Store::default()
         }
     }
@@ -128,10 +145,12 @@ pub fn save_store(path: &Path, store: &Store) -> std::io::Result<()> {
         apps: store.apps.clone(),
         windows: sanitize_windows(store.windows.clone(), &store.apps),
     };
-    std::fs::write(
-        &tmp,
-        serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?,
-    )?;
+    let bytes = serde_json::to_vec_pretty(&file).map_err(std::io::Error::other)?;
+    if let Some((dir, name)) = guarded(path) {
+        // Tmp + rename, hash and last-good copy under the guard lock.
+        return crate::settings_guard::guarded_write(dir, name, &bytes);
+    }
+    std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })

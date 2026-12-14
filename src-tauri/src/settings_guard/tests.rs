@@ -67,3 +67,26 @@ fn untracked_file() {
     fs::write(d.path().join("other.txt"), b"x").unwrap();
     assert_eq!(check(d.path(), "other.txt"), CheckResult::Untracked);
 }
+
+#[test]
+fn deleted_file_is_changed_reject_restores() {
+    let d = tempdir().unwrap();
+    guarded_write(d.path(), F, b"a = 1").unwrap();
+    fs::remove_file(d.path().join(F)).unwrap();
+    assert!(matches!(check(d.path(), F), CheckResult::Changed { .. }));
+    assert_eq!(last_good_if_changed(d.path(), F).unwrap(), b"a = 1");
+    reject(d.path(), F).unwrap();
+    assert_eq!(fs::read(d.path().join(F)).unwrap(), b"a = 1");
+    assert_eq!(check(d.path(), F), CheckResult::Match);
+}
+
+#[test]
+fn deleted_file_accept_forgets_it() {
+    let d = tempdir().unwrap();
+    guarded_write(d.path(), F, b"a = 1").unwrap();
+    fs::remove_file(d.path().join(F)).unwrap();
+    accept(d.path(), F).unwrap();
+    assert_eq!(check(d.path(), F), CheckResult::Untracked);
+    assert!(!d.path().join("last-good").join(F).exists());
+    assert!(!fs::read_to_string(d.path().join(HASH_FILE)).unwrap().contains(F));
+}

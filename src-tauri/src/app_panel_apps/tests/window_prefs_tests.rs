@@ -141,3 +141,20 @@ fn a_picked_path_is_held_once_and_consumed_by_register() {
     assert_eq!(pending.take().as_deref(), Some(r"C:\Tools\b.exe"));
     assert!(pending.take().is_none());
 }
+
+
+#[test]
+fn guarded_store_keeps_last_good_until_external_change_is_accepted() {
+    use crate::settings_guard::{accept, check, CheckResult};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(STORE_FILE);
+    let mut store = Store::default();
+    add(&mut store.apps, "Phone", CHARMAP, "", 1).unwrap();
+    save_store(&path, &store).unwrap();
+    // an own save never opens a question
+    assert_eq!(check(dir.path(), STORE_FILE), CheckResult::Match);
+    std::fs::write(&path, br#"{"version":1,"apps":[],"windows":{}}"#).unwrap();
+    assert_eq!(load_store(&path), store);
+    accept(dir.path(), STORE_FILE).unwrap();
+    assert!(load_store(&path).apps.is_empty());
+}

@@ -82,6 +82,30 @@ fn set_hash(dir: &Path, file: &str, hash: &str) -> io::Result<()> {
     write_atomic(&dir.join(HASH_FILE), out.as_bytes())
 }
 
+fn remove_hash(dir: &Path, file: &str) -> io::Result<()> {
+    let mut map = read_hashes(dir);
+    if map.remove(file).is_none() {
+        return Ok(());
+    }
+    let mut names: Vec<_> = map.keys().cloned().collect();
+    names.sort();
+    let out: String = names.iter().map(|n| format!("{n}\t{}\n", map[n])).collect();
+    write_atomic(&dir.join(HASH_FILE), out.as_bytes())
+}
+
+/// Dosya adı izlenen kümede mi (kapsam dışı yollar korumasız yazılır).
+pub fn is_tracked(file: &str) -> bool {
+    TRACKED.contains(&file)
+}
+
+/// Changed ise son geçerli içerik (silinme dahil); değilse `None`.
+pub fn last_good_if_changed(dir: &Path, file: &str) -> Option<Vec<u8>> {
+    match check(dir, file) {
+        CheckResult::Changed { .. } => fs::read(dir.join(LAST_GOOD_DIR).join(file)).ok(),
+        _ => None,
+    }
+}
+
 fn record(dir: &Path, file: &str, bytes: &[u8]) -> io::Result<()> {
     write_atomic(&dir.join(LAST_GOOD_DIR).join(file), bytes)?;
     set_hash(dir, file, &hex(bytes))
@@ -105,7 +129,11 @@ pub fn check(dir: &Path, file: &str) -> CheckResult {
         return CheckResult::Untracked;
     }
     let Ok(bytes) = fs::read(dir.join(file)) else {
-        return CheckResult::Untracked;
+        // Saklı hash varken dosya yok: silinme de dış değişikliktir (current boş).
+        return match read_hashes(dir).get(file) {
+            Some(s) => CheckResult::Changed { stored: s.clone(), current: String::new() },
+            None => CheckResult::Untracked,
+        };
     };
     let current = hex(&bytes);
     match read_hashes(dir).get(file) {
@@ -120,8 +148,15 @@ pub fn check(dir: &Path, file: &str) -> CheckResult {
 
 pub fn accept(dir: &Path, file: &str) -> io::Result<()> {
     let _g = lock();
-    let bytes = fs::read(dir.join(file))?;
-    record(dir, file, &bytes)
+    match fs::read(dir.join(file)) {
+        Ok(bytes) => record(dir, file, &bytes),
+        // Silinme kabul edildi: hash ve last-good kalkar.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let _ = fs::remove_file(dir.join(LAST_GOOD_DIR).join(file));
+            remove_hash(dir, file)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 pub fn reject(dir: &Path, file: &str) -> io::Result<()> {
@@ -130,5 +165,6 @@ pub fn reject(dir: &Path, file: &str) -> io::Result<()> {
     write_atomic(&dir.join(file), &good)
 }
 
+pub mod watch;
 #[cfg(test)]
 mod tests;
