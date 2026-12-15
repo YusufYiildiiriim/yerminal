@@ -64,6 +64,9 @@ export interface Round {
   status: RoundStatus;
   items: Item[];
   note?: string;
+  created_at?: string;
+  resolved_at?: string | null;
+  target?: { app_id?: string | null; app_name?: string | null; title?: string | null } | null;
 }
 
 export interface NotifyOutcome { notified: boolean; reason: string }
