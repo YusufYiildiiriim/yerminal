@@ -1,8 +1,15 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { DesignPane } from "../../src/features/design/DesignPane";
 import type { useDesign } from "../../src/features/design/useDesign";
+
+const hostMock = vi.hoisted(() => ({
+  capture: vi.fn(),
+  interactStart: vi.fn(),
+  interactEnd: vi.fn(),
+  release: vi.fn(),
+}));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -10,12 +17,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 vi.mock("../../src/features/design/useDesignHost", () => ({
-  useDesignHost: () => ({
-    capture: vi.fn().mockResolvedValue({ image: null, error: null }),
-    interactStart: vi.fn().mockResolvedValue(undefined),
-    interactEnd: vi.fn().mockResolvedValue({ image: null, error: null }),
-    release: vi.fn().mockResolvedValue(undefined),
-  }),
+  useDesignHost: () => hostMock,
 }));
 
 function makeDesign(overrides: Partial<ReturnType<typeof useDesign>> = {}): ReturnType<typeof useDesign> {
@@ -46,6 +48,10 @@ afterEach(() => {
 describe("DesignPane header target display (#173)", () => {
   beforeEach(() => {
     vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: null, error: null });
+    hostMock.interactStart.mockResolvedValue(undefined);
+    hostMock.interactEnd.mockResolvedValue({ image: null, error: null });
+    hostMock.release.mockResolvedValue(undefined);
   });
 
   it("renders a read-only target label with no app selector and never fetches app_panel_apps_list", () => {
@@ -59,5 +65,43 @@ describe("DesignPane header target display (#173)", () => {
 
     rerender(<DesignPane design={makeDesign({ target: { appId: "design-launch-1", launched: true, name: "MyApp" } })} />);
     expect(document.querySelector(".design-target-name")?.textContent).toBe("MyApp");
+  });
+});
+
+describe("DesignPane draggable desktop canvas (#171)", () => {
+  const sampleImage = { width: 400, height: 300, offsetX: 0, offsetY: 0, rgba: new Uint8ClampedArray(400 * 300 * 4) };
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: sampleImage, error: null });
+    hostMock.interactStart.mockResolvedValue(undefined);
+    hostMock.interactEnd.mockResolvedValue({ image: sampleImage, error: null });
+    hostMock.release.mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      putImageData: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+  });
+
+  it("moves snapshot and annotation surface together when dragging the pan handle and resets on Reset", async () => {
+    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
+
+    const handle = await screen.findByRole("button", { name: "Drag to pan stage" });
+    const canvas = document.querySelector<HTMLElement>(".design-stage-canvas");
+    expect(canvas).not.toBeNull();
+    expect(canvas?.querySelector("[data-app-snapshot]")).not.toBeNull();
+    expect(canvas?.querySelector(".design-surface")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset stage position" })).toBeNull();
+
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 140, clientY: 125 });
+    fireEvent.pointerUp(window);
+
+    expect(canvas?.style.transform).toBe("translate(40px, 25px)");
+    const resetBtn = await screen.findByRole("button", { name: "Reset stage position" });
+    fireEvent.click(resetBtn);
+
+    await waitFor(() => expect(canvas?.style.transform).toMatch(/^translate\(0px(?:,\s*0px)?\)$/));
+    expect(screen.queryByRole("button", { name: "Reset stage position" })).toBeNull();
   });
 });

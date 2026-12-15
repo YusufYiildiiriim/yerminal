@@ -8,6 +8,7 @@ import { DesignSurface, type Mark } from "./DesignSurface";
 import { DesignToolbar } from "./DesignToolbar";
 import { MAX_ITEMS, nextId, replaceItem, type Draft, type Item, type Rect01, type Shape, type Target } from "./designTypes";
 import type { useDesign } from "./useDesign";
+import type { DesignStagePan } from "./useDesignStagePan";
 import "./design.css";
 
 export interface DesignApp { id: string; name: string; kind: Target["kind"]; url?: string }
@@ -29,12 +30,16 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
  * added to a round), or over a live web page the design area shows itself: the toolbar on top, the frame in the stage, and the drawer with the request
  * list below it (beside it in fullscreen). Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, note, live, interact = false }: {
+export function DesignLayer({ image, app, design, stage, frameRef, pan, note, live, interact = false }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
   /** The stage box: the design area places the hosted window over it to take the frame. */
   stage: RefObject<HTMLDivElement | null>;
+  /** The frame element wrapping the marking surface (follows pan for desktop targets). */
+  frameRef?: RefObject<HTMLDivElement | null>;
+  /** Drag-to-pan state for desktop targets so snapshot and marks move together. */
+  pan?: DesignStagePan;
   /** Shown in the stage while there is no frame. */
   note: string;
   /** A live view (a web page) to mark on instead of a frame; it has no element tree. */
@@ -114,26 +119,78 @@ export function DesignLayer({ image, app, design, stage, note, live, interact = 
   };
 
   const frame: CSSProperties = image && !live ? snapshotStyle(image, window.devicePixelRatio || 1) : { inset: 0 };
-  const marking = Boolean(live) || image !== null;
   const form = pending !== null;
   return (
     <div className="design-layer" data-design-layer aria-label="Design layer">
       <DesignToolbar tool={formTool} shape={shape} onTool={pickTool} onShape={setShape} onClose={design.close} />
       <div className="design-body">
         <div ref={stage} className="design-stage">
-          {live ?? (image ? <SnapshotView image={image} /> : <p className="app-panel-hidden-note">{note}</p>)}
-          {marking && <div className="design-frame" style={frame} data-interact={interact}>
-            <DesignSurface
-              tool={tool}
-              shape={shape}
-              items={items}
-              area={pending?.area}
-              ghost={ghost}
-              highlight={design.highlight}
-              onMark={onMark}
-              onGhost={setGhost}
-            />
-          </div>}
+          {live ? (
+            <>
+              {live}
+              <div ref={frameRef} className="design-frame" style={frame} data-interact={interact}>
+                <DesignSurface
+                  tool={tool}
+                  shape={shape}
+                  items={items}
+                  area={pending?.area}
+                  ghost={ghost}
+                  highlight={design.highlight}
+                  onMark={onMark}
+                  onGhost={setGhost}
+                />
+              </div>
+            </>
+          ) : image ? (
+            <>
+              <div
+                className="design-stage-canvas"
+                data-dragging={pan?.dragging ? "true" : "false"}
+                style={pan ? { transform: `translate(${pan.offset.x}px, ${pan.offset.y}px)` } : undefined}
+              >
+                <SnapshotView image={image} />
+                <div ref={frameRef} className="design-frame" style={frame} data-interact={interact}>
+                  <DesignSurface
+                    tool={tool}
+                    shape={shape}
+                    items={items}
+                    area={pending?.area}
+                    ghost={ghost}
+                    highlight={design.highlight}
+                    onMark={onMark}
+                    onGhost={setGhost}
+                  />
+                </div>
+              </div>
+              {pan && (
+                <div className="design-pan-bar">
+                  <button
+                    type="button"
+                    className="design-pan-handle"
+                    aria-label="Drag to pan stage"
+                    title="Drag to move · Double-click to reset"
+                    data-dragging={pan.dragging ? "true" : "false"}
+                    onPointerDown={pan.onPointerDown}
+                    onDoubleClick={pan.reset}
+                  >
+                    Move
+                  </button>
+                  {pan.moved && (
+                    <button
+                      type="button"
+                      className="design-pan-reset"
+                      aria-label="Reset stage position"
+                      onClick={pan.reset}
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="app-panel-hidden-note">{note}</p>
+          )}
         </div>
         <div className="design-drawer">
           {design.message && <p className="design-message" role="status">{design.message}</p>}

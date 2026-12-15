@@ -5,6 +5,7 @@ import { DesignLayer, type DesignApp } from "./DesignLayer";
 import { hostOf } from "./designTypes";
 import type { useDesign } from "./useDesign";
 import { useDesignHost } from "./useDesignHost";
+import { useDesignStagePan } from "./useDesignStagePan";
 import "./design.css";
 import "./design-pane.css";
 
@@ -26,6 +27,7 @@ function stopLaunched(id: string) {
 export function DesignPane({ design }: { design: ReturnType<typeof useDesign> }) {
   const pane = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const { capture, release } = useDesignHost();
   const [fullscreen, setFullscreen] = useState(false);
   const [image, setImage] = useState<SnapshotImage | null>(null);
@@ -37,6 +39,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const url = design.target?.url ?? null;
   const targetId = url ? null : design.target?.appId ?? null;
   const launched = design.target?.launched && targetId ? targetId : null;
+  const pan = useDesignStagePan(url ?? targetId ?? null);
   const targetLabel = url ? hostOf(url) : design.target?.name ?? targetId ?? null;
   const app: DesignApp | null = url
     ? { id: "web", name: hostOf(url), kind: "web", url }
@@ -106,7 +109,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
         <button type="button" className="design-tool" aria-pressed={fullscreen} onClick={() => setFullscreen((on) => !on)} title={fullscreen ? "Back to the side (Esc)" : "Fill the window"}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
         <button type="button" className="design-tool" aria-label="Close design" onClick={close}>Close</button>
       </header>
-      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} note={note} live={live} interact={interact} />
+      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} frameRef={frameRef} pan={pan} note={note} live={live} interact={interact} />
     </aside>
   );
 }
