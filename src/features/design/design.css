@@ -1,5 +1,5 @@
-/* Design tools: the toolbar, the stage with the frozen frame, and the drawer of the design pane. */
-.app-shell[data-theme] .design-layer { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-height: 0; color: var(--theme-text); font-size: var(--fs-xs); }
+/* Design tools: the toolbar, the stage with the frozen frame, and the floating requests popover. */
+.app-shell[data-theme] .design-layer { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-height: 0; color: var(--theme-text); font-size: var(--fs-xs); }
 .app-shell[data-theme] .design-layer .app-panel-snapshot { z-index: 0; }
 .app-shell[data-theme] .design-frame { position: absolute; z-index: 1; }
 .app-shell[data-theme] .design-surface { position: absolute; inset: 0; cursor: crosshair; touch-action: none; user-select: none; }
@@ -15,10 +15,11 @@
 .app-shell[data-theme] .design-tool, .app-shell[data-theme] .design-toolbar select { height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit; cursor: pointer; }
 .app-shell[data-theme] .design-toolbar select { border-color: var(--theme-border); background: var(--theme-terminal); }
 .app-shell[data-theme] .design-tool:hover { background: var(--hover); }
-.app-shell[data-theme] .design-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--theme-accent) 16%, transparent); color: var(--theme-accent); }
+.app-shell[data-theme] .design-tool[aria-pressed="true"],
+.app-shell[data-theme] .design-tool[aria-expanded="true"] { background: color-mix(in srgb, var(--theme-accent) 16%, transparent); color: var(--theme-accent); }
 .app-shell[data-theme] .design-exit { margin-left: auto; border-color: var(--theme-border); }
 .app-shell[data-theme] .design-tool:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
-.app-shell[data-theme] .design-drawer { flex: none; max-height: 40%; overflow: auto; padding: 8px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); }
+.app-shell[data-theme] .design-drawer { position: absolute; top: 0; right: 0; z-index: 20; width: min(360px, calc(100% - 16px)); max-height: min(460px, calc(100% - 16px)); overflow: auto; padding: 8px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-surface); box-shadow: 0 10px 28px color-mix(in srgb, black 28%, transparent); }
 .app-shell[data-theme] .design-message { margin: 0 0 6px; color: var(--text-amber); line-height: 1.5; }
 .app-shell[data-theme] .design-error { margin: 0; color: var(--theme-error); }
 .app-shell[data-theme] .design-empty, .app-shell[data-theme] .design-note { margin: 0; color: var(--text-muted); line-height: 1.5; }

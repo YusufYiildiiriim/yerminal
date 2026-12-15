@@ -28,10 +28,11 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
 
 /**
  * Design tools over a frozen frame of the design target (the frame is kept only here and never
- * added to a round), or over a live web page the design area shows itself: the toolbar on top, the frame in the stage, and the drawer with the request
- * list below it (beside it in fullscreen). Requests pile up and go to the agent as one round.
+ * added to a round), or over a live web page the design area shows itself: the toolbar on top,
+ * the frame filling the stage, and the request/history drawer as a floating popover under the
+ * pane header. Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTick = 0, note, live, onInteractChange }: {
+export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTick = 0, note, live, onInteractChange, requestsOpen, onRequestsOpenChange, requestsTriggerRef, onDraftCountChange }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
@@ -49,6 +50,14 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
   live?: ReactNode;
   /** Called when toolbar Interact mode turns on or off. */
   onInteractChange?: (interacting: boolean) => void;
+  /** Whether the Current / History requests popover is open. */
+  requestsOpen?: boolean;
+  /** Called when the popover should open or close (e.g. auto-open on form, outside click). */
+  onRequestsOpenChange?: (open: boolean) => void;
+  /** Trigger button ref excluded from outside-click dismissal. */
+  requestsTriggerRef?: RefObject<HTMLButtonElement | null>;
+  /** Reports the current unsent draft item count to the pane header. */
+  onDraftCountChange?: (count: number) => void;
 }) {
   const [tool, setTool] = useState<Tool>("comment");
   const [shape, setShape] = useState<Shape>("rect");
@@ -60,6 +69,39 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [drawerTab, setDrawerTab] = useState<"current" | "history">("current");
+  const [localRequestsOpen, setLocalRequestsOpen] = useState(false);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const popoverOpen = requestsOpen ?? localRequestsOpen;
+  const setPopoverOpen = (next: boolean) => {
+    if (onRequestsOpenChange) onRequestsOpenChange(next);
+    else setLocalRequestsOpen(next);
+  };
+
+  useEffect(() => {
+    onDraftCountChange?.(items.length);
+  }, [items.length, onDraftCountChange]);
+
+  useEffect(() => {
+    if (pending !== null || editing !== null) setPopoverOpen(true);
+  }, [pending, editing]);
+
+  useEffect(() => {
+    if (!popoverOpen) return;
+    const onOutside = (event: Event) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (popoverRef.current?.contains(target)) return;
+      if (requestsTriggerRef?.current?.contains(target)) return;
+      setPopoverOpen(false);
+    };
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("mousedown", onOutside);
+    return () => {
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("mousedown", onOutside);
+    };
+  }, [popoverOpen, requestsTriggerRef, onRequestsOpenChange]);
 
   const formTool = editing ? TOOL_OF[editing.op] : tool;
   const rounds = design.rounds.filter((round) => round.n !== dismissed);
@@ -220,7 +262,9 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
             <p className="app-panel-hidden-note">{note}</p>
           )}
         </div>
-        <div className="design-drawer">
+      </div>
+      {popoverOpen && (
+        <div ref={popoverRef} className="design-drawer" role="dialog" aria-label="Design requests">
           <div className="design-drawer-tabs" role="tablist" aria-label="Design drawer">
             <button
               type="button"
@@ -276,7 +320,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
             </>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -28,8 +28,11 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const pane = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const requestsBtnRef = useRef<HTMLButtonElement>(null);
   const { capture, interactStart, interactEnd, release } = useDesignHost();
   const [fullscreen, setFullscreen] = useState(false);
+  const [requestsOpen, setRequestsOpen] = useState(false);
+  const [draftCount, setDraftCount] = useState(0);
   const [image, setImage] = useState<SnapshotImage | null>(null);
   const [note, setNote] = useState(NO_TARGET);
   const [refresh, setRefresh] = useState(0);
@@ -91,15 +94,16 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   };
 
   useEffect(() => {
-    if (!fullscreen) return;
+    if (!requestsOpen && !fullscreen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
-      setFullscreen(false);
+      if (requestsOpen) setRequestsOpen(false);
+      else if (fullscreen) setFullscreen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fullscreen]);
+  }, [requestsOpen, fullscreen]);
 
   const close = () => {
     void release();
@@ -125,17 +129,45 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     />
   ) : undefined;
 
+  const requestCount = draftCount + design.rounds.length;
+
   return (
     <aside ref={pane} className="design-pane" data-fullscreen={fullscreen} aria-label="Design" tabIndex={-1}>
       <header className="design-pane-header">
         <h2>Design</h2>
         <span className="design-target-name" title={url ?? targetLabel ?? undefined}>{targetLabel ?? "No target"}</span>
+        <button
+          ref={requestsBtnRef}
+          type="button"
+          className="design-tool"
+          aria-haspopup="dialog"
+          aria-expanded={requestsOpen}
+          onClick={() => setRequestsOpen((open) => !open)}
+          title="Show current requests and round history"
+        >
+          {requestCount > 0 ? `Requests (${requestCount})` : "Requests"}
+        </button>
         <button type="button" className="design-tool" aria-label="Clear design workspace" onClick={clear} title="Clear active marks and reset stage">Clear</button>
         <button type="button" className="design-tool" disabled={!targetId && !url} onClick={() => setRefresh((n) => n + 1)} title={url ? "Reload the page" : "Take a new frame of the app"}>Refresh</button>
         <button type="button" className="design-tool" aria-pressed={fullscreen} onClick={() => setFullscreen((on) => !on)} title={fullscreen ? "Back to the side (Esc)" : "Fill the window"}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
         <button type="button" className="design-tool" aria-label="Close design" onClick={close}>Close</button>
       </header>
-      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} frameRef={frameRef} pan={pan} clearTick={clearTick} note={note} live={live} onInteractChange={handleInteractChange} />
+      <DesignLayer
+        image={image}
+        app={app}
+        design={{ ...design, close }}
+        stage={stage}
+        frameRef={frameRef}
+        pan={pan}
+        clearTick={clearTick}
+        note={note}
+        live={live}
+        onInteractChange={handleInteractChange}
+        requestsOpen={requestsOpen}
+        onRequestsOpenChange={setRequestsOpen}
+        requestsTriggerRef={requestsBtnRef}
+        onDraftCountChange={setDraftCount}
+      />
     </aside>
   );
 }

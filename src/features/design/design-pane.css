@@ -10,9 +10,6 @@
 .app-shell[data-theme] .design-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-height: 0; }
 .app-shell[data-theme] .design-stage { position: relative; flex: 1 1 auto; min-height: 160px; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-terminal); }
 .app-shell[data-theme] .design-stage .app-panel-hidden-note { margin: 12px; color: var(--text-muted); }
-/* Fullscreen: the request list moves beside the frame so both stay usable at full height. */
-.app-shell[data-theme] .design-pane[data-fullscreen="true"] .design-body { flex-direction: row; }
-.app-shell[data-theme] .design-pane[data-fullscreen="true"] .design-drawer { flex: 0 0 340px; max-height: none; }
 /* A web target: the page itself fills the stage; marks lie over it unless the user interacts. */
 .app-shell[data-theme] .design-live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
 .app-shell[data-theme] .design-frame[data-interact="true"] { pointer-events: none; }

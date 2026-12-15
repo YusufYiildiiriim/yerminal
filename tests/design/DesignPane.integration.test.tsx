@@ -215,6 +215,7 @@ describe("DesignPane drawer History tab (#176)", () => {
     });
     render(<DesignPane design={design} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Requests (2)" }));
     const currentTab = screen.getByRole("tab", { name: "Current" });
     const historyTab = screen.getByRole("tab", { name: "History (2)" });
     expect(currentTab.getAttribute("aria-selected")).toBe("true");
@@ -233,5 +234,91 @@ describe("DesignPane drawer History tab (#176)", () => {
     fireEvent.click(currentTab);
     expect(currentTab.getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByText("Applied in commit abc")).toBeNull();
+  });
+});
+
+describe("DesignPane top-bar Requests popover (#178)", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: null, error: null });
+    hostMock.interactStart.mockResolvedValue(undefined);
+    hostMock.interactEnd.mockResolvedValue({ image: null, error: null });
+    hostMock.release.mockResolvedValue(undefined);
+  });
+
+  it("keeps the drawer closed by default outside .design-body and toggles it from the header button", () => {
+    render(<DesignPane design={makeDesign({ target: { url: "http://localhost:5173/" } })} />);
+
+    const trigger = screen.getByRole("button", { name: "Requests" });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("dialog", { name: "Design requests" })).toBeNull();
+    expect(document.querySelector(".design-body .design-drawer")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("dialog", { name: "Design requests" })).toBeInTheDocument();
+    expect(document.querySelector(".design-body .design-drawer")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("dialog", { name: "Design requests" })).toBeNull();
+  });
+
+  it("closes on Escape (before exiting fullscreen) and on outside click, but stays open on inside click", () => {
+    render(<DesignPane design={makeDesign({ target: { url: "http://localhost:5173/" } })} />);
+
+    const pane = screen.getByLabelText("Design");
+    const trigger = screen.getByRole("button", { name: "Requests" });
+
+    // Enter fullscreen and open popover
+    fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
+    expect(pane.getAttribute("data-fullscreen")).toBe("true");
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Design requests" });
+
+    // Clicking inside dialog keeps it open
+    fireEvent.pointerDown(dialog);
+    fireEvent.mouseDown(dialog);
+    expect(screen.getByRole("dialog", { name: "Design requests" })).toBeInTheDocument();
+
+    // First Escape closes popover without exiting fullscreen
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Design requests" })).toBeNull();
+    expect(pane.getAttribute("data-fullscreen")).toBe("true");
+
+    // Second Escape exits fullscreen
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(pane.getAttribute("data-fullscreen")).toBe("false");
+
+    // Outside click closes popover
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Design requests" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("dialog", { name: "Design requests" })).toBeNull();
+  });
+
+  it("auto-opens the popover when marking on the canvas opens DesignItemForm and updates the badge count", async () => {
+    render(<DesignPane design={makeDesign({ target: { url: "http://localhost:5173/" } })} />);
+
+    expect(screen.queryByRole("dialog", { name: "Design requests" })).toBeNull();
+    const surface = document.querySelector<HTMLElement>(".design-surface")!;
+    expect(surface).not.toBeNull();
+    surface.setPointerCapture = vi.fn();
+    surface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+
+    // Default tool is Comment: clicking the surface opens DesignItemForm and auto-opens the popover
+    fireEvent.pointerDown(surface, { button: 0, pointerId: 1, clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(surface, { button: 0, pointerId: 1, clientX: 50, clientY: 50 });
+
+    expect(await screen.findByRole("dialog", { name: "Design requests" })).toBeInTheDocument();
+    expect(document.querySelector(".design-form")).not.toBeNull();
+
+    // Submitting a draft item increments the Requests badge
+    const textarea = document.querySelector<HTMLTextAreaElement>(".design-form textarea")!;
+    fireEvent.change(textarea, { target: { value: "Increase spacing" } });
+    fireEvent.submit(document.querySelector(".design-form")!);
+
+    expect(await screen.findByRole("button", { name: "Requests (1)" })).toBeInTheDocument();
   });
 });
