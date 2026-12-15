@@ -4,7 +4,7 @@
 .app-shell[data-theme] .design-pane[data-fullscreen="true"] { position: fixed; inset: 8px; z-index: 900; min-width: 0; box-shadow: 0 12px 40px color-mix(in srgb, black 35%, transparent); }
 .app-shell[data-theme] .design-pane-header { display: flex; flex: none; align-items: center; gap: 4px; }
 .app-shell[data-theme] .design-pane-header h2 { margin: 0 6px 0 2px; font-size: var(--fs-sm); font-weight: 600; }
-.app-shell[data-theme] .design-pane-header select { flex: 1 1 auto; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-terminal); color: var(--theme-text); font: inherit; }
+.app-shell[data-theme] .design-target-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
 .app-shell[data-theme] .design-pane-header .design-tool { flex: none; border-color: var(--theme-border); }
 .app-shell[data-theme] .design-pane-header .design-tool:disabled { opacity: 0.5; cursor: default; }
 .app-shell[data-theme] .design-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-height: 0; }

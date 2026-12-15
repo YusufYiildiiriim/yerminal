@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { READY_MADE_APPS, type AppInfo } from "../app-panel/apps";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
 import { DesignLayer, type DesignApp } from "./DesignLayer";
 import { hostOf } from "./designTypes";
@@ -9,7 +8,7 @@ import { useDesignHost } from "./useDesignHost";
 import "./design.css";
 import "./design-pane.css";
 
-const NO_TARGET = "Ask the agent to open its app or page in design mode, or pick an app.";
+const NO_TARGET = "Ask the agent to open its app or page in design mode.";
 
 /** Stops a program the agent had Yerminal start for the design area. */
 function stopLaunched(id: string) {
@@ -28,7 +27,6 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const pane = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const { capture, release } = useDesignHost();
-  const [apps, setApps] = useState<readonly AppInfo[]>(READY_MADE_APPS);
   const [fullscreen, setFullscreen] = useState(false);
   const [image, setImage] = useState<SnapshotImage | null>(null);
   const [note, setNote] = useState(NO_TARGET);
@@ -39,17 +37,10 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const url = design.target?.url ?? null;
   const targetId = url ? null : design.target?.appId ?? null;
   const launched = design.target?.launched && targetId ? targetId : null;
-  const info = apps.find((app) => app.id === targetId) ?? null;
+  const targetLabel = url ? hostOf(url) : design.target?.name ?? targetId ?? null;
   const app: DesignApp | null = url
     ? { id: "web", name: hostOf(url), kind: "web", url }
-    : targetId ? { id: targetId, name: design.target?.name ?? info?.name ?? targetId, kind: info?.kind ?? "custom" } : null;
-
-  useEffect(() => {
-    if (!isTauri()) return;
-    let cancelled = false;
-    invoke<AppInfo[]>("app_panel_apps_list").then((list) => { if (!cancelled && list) setApps(list); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
+    : targetId ? { id: targetId, name: design.target?.name ?? targetId, kind: "custom" } : null;
 
   // The agent opened (or reopened) design mode: bring the area forward.
   useEffect(() => { pane.current?.focus(); }, [design.focusTick]);
@@ -93,7 +84,6 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     if (launched) design.setTarget(null);
     design.close();
   };
-  const pick = (id: string) => design.setTarget(id ? { appId: id } : null);
 
   const live = url ? (
     <iframe
@@ -110,11 +100,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     <aside ref={pane} className="design-pane" data-fullscreen={fullscreen} aria-label="Design" tabIndex={-1}>
       <header className="design-pane-header">
         <h2>Design</h2>
-        <select aria-label="Design target" value={targetId ?? ""} onChange={(event) => pick(event.target.value)}>
-          <option value="">{url ? `Web page: ${hostOf(url)}` : "Pick an app"}</option>
-          {launched && !info && <option value={launched}>{app?.name ?? launched}</option>}
-          {apps.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select>
+        <span className="design-target-name" title={url ?? targetLabel ?? undefined}>{targetLabel ?? "No target"}</span>
         {url && <button type="button" className="design-tool" aria-pressed={interact} onClick={() => setInteract((on) => !on)} title={interact ? "Back to marking" : "Use the page (marking pauses)"}>Interact</button>}
         <button type="button" className="design-tool" disabled={!targetId && !url} onClick={() => setRefresh((n) => n + 1)} title={url ? "Reload the page" : "Take a new frame of the app"}>Refresh</button>
         <button type="button" className="design-tool" aria-pressed={fullscreen} onClick={() => setFullscreen((on) => !on)} title={fullscreen ? "Back to the side (Esc)" : "Fill the window"}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
