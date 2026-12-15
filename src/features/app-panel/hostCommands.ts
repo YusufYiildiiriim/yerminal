@@ -91,10 +91,8 @@ export async function prepareOverlayHide(): Promise<() => void> {
     overlayHoldCount = Math.max(0, overlayHoldCount - 1);
     notifyOverlayHold();
   };
-  try {
-    await Promise.all([...overlayHideHandlers].map((handler) => handler().catch(() => undefined)));
-  } finally {
-    notifyOverlayHold();
-  }
+  const tasks = [...overlayHideHandlers].map((handler) => handler().catch(() => undefined));
+  notifyOverlayHold();
+  await Promise.all(tasks);
   return release;
 }

@@ -155,6 +155,11 @@ describe("AgentUsageIndicator overlay pre-hide (#179)", () => {
 
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Agent usage" })).toBeInTheDocument());
     expect(hook.result.current.covered).toBe(true);
+    // Regression (#179): pre-hide must never trigger an intervening set_visible(true) before or while the popover opens.
+    const visibleCallsWhileOpen = tauri.invoke.mock.calls
+      .filter(([cmd]) => cmd === "app_panel_set_visible")
+      .map(([, args]) => (args as { visible: boolean }).visible);
+    expect(visibleCallsWhileOpen).toEqual([false]);
 
     // Closing the popover releases the hold and restores the native window.
     fireEvent.click(trigger);

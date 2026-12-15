@@ -36,7 +36,6 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
 }) {
   const [overlay, setOverlay] = useState(false);
   const [snapshot, setSnapshot] = useState<SnapshotImage | null>(null);
-  const [preHideToken, setPreHideToken] = useState(0);
   const overlayHeld = useOverlayHold();
   /** The window is hidden because the stage is not drawn; it is shown again when the stage is drawn. */
   const hiddenByStage = useRef(false);
@@ -53,6 +52,8 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
 
   /** The window may be drawn here: its dock or stage box is there and the window is this workspace's. */
   const here = visibleHere && !parked;
+  const hereRef = useRef(here);
+  hereRef.current = here;
   const shown = here && !covered;
   shownRef.current = shown;
   /** The selection is drawn in the window's own box: read when the window hides, not a reason to hide again. */
@@ -90,7 +91,7 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
         await preHideInFlightRef.current;
         return;
       }
-      if (!shownRef.current) return;
+      if (!hereRef.current || preHiddenRef.current) return;
       // Block placement/rAF immediately while the snapshot and hide are in flight.
       shownRef.current = false;
       const task = (async () => {
@@ -103,7 +104,6 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
           await setVisible(false);
         }
         preHiddenRef.current = true;
-        setPreHideToken((token) => token + 1);
       })();
       preHideInFlightRef.current = task;
       try {
@@ -123,13 +123,21 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
         // drawn under it, so none is taken, and the window goes at once (a slow or failing capture
         // must not keep it over the selection).
         if (!here || selectionHereRef.current) {
+          if (preHideInFlightRef.current) {
+            await preHideInFlightRef.current;
+            if (cancelled) return;
+          }
           preHiddenRef.current = false;
           setSnapshot(null);
           await setVisible(false);
           return;
         }
         // Already hidden (or being hidden) with a snapshot by prepareOverlayHide before the overlay mounted.
-        if (preHiddenRef.current || preHideInFlightRef.current) return;
+        if (preHideInFlightRef.current) {
+          await preHideInFlightRef.current;
+          return;
+        }
+        if (preHiddenRef.current) return;
         // A dialog, a menu or a tab drag: one still frame is taken while the window is still
         // drawn (a hidden window captures blank), then the window hides.
         const image = await takeSnapshot();
@@ -137,6 +145,10 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
         setSnapshot(image);
         await setVisible(false);
         return;
+      }
+      if (preHideInFlightRef.current) {
+        await preHideInFlightRef.current;
+        if (cancelled || !shownRef.current) return;
       }
       preHiddenRef.current = false;
       await setVisible(true);
@@ -154,7 +166,7 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
     };
     sync().catch(() => undefined);
     return () => { cancelled = true; };
-  }, [shown, here, inStage, currentRect, preHideToken]);
+  }, [shown, here, inStage, currentRect]);
 
   // The hosted window follows its box: measured again when the box resizes, when the placement changes
   // (a card move, a divider or edge change), and when the stage is hidden or drawn again.
