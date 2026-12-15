@@ -55,7 +55,11 @@ export function useDesign() {
     return () => clearTimeout(timer);
   }, [highlight]);
 
-  const close = useCallback(() => { setActive(false); setHighlight(null); }, []);
+  const close = useCallback(() => {
+    setActive(false);
+    setHighlight(null);
+    setTarget((current) => (current?.launched ? null : current));
+  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;

@@ -99,15 +99,34 @@ function App() {
   const setAppPanel = useCallback((next: boolean) => { setAppPanelOpen(next); writeDockPrefs({ open: next }); }, []);
   /** The app selection drawn inside the panel; the rail's Apps button toggles it, launching an app leaves it. */
   const [appBrowse, setAppBrowse] = useState(false);
+  const openAppPanel = useCallback((browseNext?: boolean) => {
+    if (design.active) design.close();
+    setAppPanel(true);
+    if (browseNext !== undefined) setAppBrowse(browseNext);
+  }, [design.active, design.close, setAppPanel]);
   const toggleAppBrowse = useCallback(() => {
     if (appPanelOpen && (appBrowse || !appHosted)) {
       setAppPanel(false);
       setAppBrowse(false);
       return;
     }
-    setAppPanel(true);
-    setAppBrowse(true);
-  }, [appBrowse, appHosted, appPanelOpen, setAppPanel]);
+    openAppPanel(true);
+  }, [appBrowse, appHosted, appPanelOpen, openAppPanel, setAppPanel]);
+  const toggleDesign = useCallback(() => {
+    if (design.active) {
+      design.close();
+      return;
+    }
+    setAppPanel(false);
+    setAppBrowse(false);
+    void design.open();
+  }, [design.active, design.close, design.open, setAppPanel]);
+  useEffect(() => {
+    if (design.active) {
+      setAppPanel(false);
+      setAppBrowse(false);
+    }
+  }, [design.active, setAppPanel]);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>("appearance");
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [openWorkspaceOpen, setOpenWorkspaceOpen] = useState(false);
@@ -329,9 +348,9 @@ function App() {
           </div>
         </Panel>
       </PanelGroup>
-      {appsSupported && <AppPanelDock open={appPanelOpen} onClose={() => setAppPanel(false)} onOpen={() => setAppPanel(true)} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />}
+      {appsSupported && <AppPanelDock open={appPanelOpen} onClose={() => setAppPanel(false)} onOpen={() => openAppPanel()} browse={appBrowse} onBrowseChange={setAppBrowse} placement={appPlacement} layout={terminalLayoutMode} stageHost={stageHost} onPlacementChange={changeAppPlacement} onHostedChange={setAppHosted} appIcons={appIcons} onAppIconChange={setAppIcon} scope={appScope} />}
       {appsSupported && design.active && <DesignPane design={design} />}
-      <RightActivityRail unsupported={!appsSupported} appsOpen={appPanelOpen && (appBrowse || !appHosted)} onToggleApps={toggleAppBrowse} designOpen={design.active} onToggleDesign={appsSupported ? () => (design.active ? design.close() : void design.open()) : undefined} />
+      <RightActivityRail unsupported={!appsSupported} appsOpen={appPanelOpen && (appBrowse || !appHosted)} onToggleApps={toggleAppBrowse} designOpen={design.active} onToggleDesign={appsSupported ? toggleDesign : undefined} />
       </div>
       {quickOpenOpen && <QuickOpenDialog
         workspaces={terminalWorkspaceState.workspaces}
