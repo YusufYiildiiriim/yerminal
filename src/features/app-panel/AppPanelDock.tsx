@@ -249,15 +249,22 @@ export function AppPanelDock({
     );
   }, [state.apps, state.active, apps, realIcons, onAppsChange]);
 
+  const lastActivateSeq = useRef<number | null>(null);
   const activateRef = useRef(activate);
   activateRef.current = activate;
   useEffect(() => {
-    if (activateRequest && open) activateRef.current(activateRequest.id);
+    if (!activateRequest || !open) return;
+    if (lastActivateSeq.current === activateRequest.seq) return;
+    lastActivateSeq.current = activateRequest.seq;
+    activateRef.current(activateRequest.id);
   }, [activateRequest, open]);
 
+  const lastContextMenuSeq = useRef<number | null>(null);
   useEffect(() => {
     if (!contextMenuRequest) return;
+    if (lastContextMenuSeq.current === contextMenuRequest.seq) return;
     if (state.apps.includes(contextMenuRequest.id)) {
+      lastContextMenuSeq.current = contextMenuRequest.seq;
       setPicker(null);
       setContextMenu({ id: contextMenuRequest.id, top: contextMenuRequest.top, left: contextMenuRequest.left });
     }
