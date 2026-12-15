@@ -7,14 +7,7 @@ import { nameOf, splitApps, type AppInfo } from "./apps";
 import { isDockRectUsable, toDeviceRect, toDockRect, type DockRect } from "./dockRect";
 import { clampDockWidth, readDockPrefs, writeDockPrefs } from "./dockPrefs";
 import { SnapshotView } from "./SnapshotView";
-import {
-  effectivePlacement,
-  placementForOption,
-  type AppPlacement,
-  type Box,
-  type PlacementOptionId,
-  type TerminalLayoutKind,
-} from "./appPlacement";
+import { effectivePlacement, placementForOption, type AppPlacement, type Box, type PlacementOptionId, type TerminalLayoutKind } from "./appPlacement";
 import { AppIconPicker } from "./AppIconPicker";
 import { AppContextMenu } from "./AppContextMenu";
 import { AppLauncherView } from "./AppLauncherView";
@@ -22,7 +15,7 @@ import { AppStageSlot } from "./AppStageSlot";
 import { AppDropGuide } from "./AppDropGuide";
 import { useTabDrag } from "./useTabDrag";
 import { useHostedWindow } from "./useHostedWindow";
-import { useHostLent } from "./hostCommands";
+import { prepareOverlayHide, useHostLent } from "./hostCommands";
 import { useAppCatalog } from "./useAppCatalog";
 import { AppNameForm } from "./AppNameForm";
 import { AddWithAiDialog } from "./AddWithAiDialog";
@@ -260,19 +253,31 @@ export function AppPanelDock({
   }, [activateRequest, open]);
 
   const lastContextMenuSeq = useRef<number | null>(null);
-  useEffect(() => {
-    if (!contextMenuRequest) return;
-    if (lastContextMenuSeq.current === contextMenuRequest.seq) return;
-    if (state.apps.includes(contextMenuRequest.id)) {
-      lastContextMenuSeq.current = contextMenuRequest.seq;
-      setPicker(null);
-      setContextMenu({ id: contextMenuRequest.id, top: contextMenuRequest.top, left: contextMenuRequest.left });
-    }
-  }, [contextMenuRequest, state.apps]);
+  const contextHoldRef = useRef<(() => void) | null>(null);
+  const contextOpenTokenRef = useRef(0);
+  const releaseContextHold = useCallback(() => { contextHoldRef.current?.(); contextHoldRef.current = null; }, []);
+  const closeContextMenu = useCallback(() => { contextOpenTokenRef.current += 1; setContextMenu(null); releaseContextHold(); }, [releaseContextHold]);
+
+  useEffect(() => () => { contextOpenTokenRef.current += 1; releaseContextHold(); }, [releaseContextHold]);
 
   useEffect(() => {
-    if (contextMenu && !state.apps.includes(contextMenu.id)) setContextMenu(null);
-  }, [contextMenu, state.apps]);
+    if (!contextMenuRequest || lastContextMenuSeq.current === contextMenuRequest.seq) return;
+    if (!state.apps.includes(contextMenuRequest.id)) return;
+    lastContextMenuSeq.current = contextMenuRequest.seq;
+    const token = ++contextOpenTokenRef.current;
+    const req = contextMenuRequest;
+    setPicker(null);
+    void prepareOverlayHide().then((release) => {
+      if (contextOpenTokenRef.current !== token) { release(); return; }
+      releaseContextHold();
+      contextHoldRef.current = release;
+      setContextMenu({ id: req.id, top: req.top, left: req.left });
+    });
+  }, [contextMenuRequest, state.apps, releaseContextHold]);
+
+  useEffect(() => {
+    if (contextMenu && !state.apps.includes(contextMenu.id)) closeContextMenu();
+  }, [contextMenu, state.apps, closeContextMenu]);
 
   const toggleMode = (id: string, free: boolean) => {
     const rect = currentRect() ?? (!open ? fallbackClosedRect() : null);
@@ -460,11 +465,11 @@ export function AppPanelDock({
         onChoosePlacement={choosePlacement}
         onChangeIcon={onAppIconChange ? () => {
           const left = Math.max(0, Math.min(contextMenu.left, window.innerWidth - PICKER_WIDTH));
+          closeContextMenu();
           setPicker({ id: contextMenu.id, top: contextMenu.top, left });
-          setContextMenu(null);
         } : undefined}
         onCloseApp={() => closeApp(contextMenu.id)}
-        onClose={() => setContextMenu(null)}
+        onClose={closeContextMenu}
       />
     )}
     {picker && onAppIconChange && <AppIconPicker

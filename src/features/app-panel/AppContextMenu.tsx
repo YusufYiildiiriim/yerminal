@@ -25,15 +25,17 @@ export function AppContextMenu({ appName, free, layout, placement, anchor, onTog
   onClose: () => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const activePlacement = currentOption(placement);
 
   useEffect(() => {
     menuRef.current?.querySelector<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')?.focus();
     const onPointer = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) onClose();
+      if (!menuRef.current?.contains(event.target as Node)) onCloseRef.current();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("mousedown", onPointer, true);
     document.addEventListener("keydown", onKey);
@@ -41,7 +43,7 @@ export function AppContextMenu({ appName, free, layout, placement, anchor, onTog
       document.removeEventListener("mousedown", onPointer, true);
       document.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, []);
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;

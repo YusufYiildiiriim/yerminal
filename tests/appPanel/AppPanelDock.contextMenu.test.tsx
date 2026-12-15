@@ -15,6 +15,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.is
 vi.mock("@tauri-apps/api/event", () => ({ listen: tauri.listen }));
 
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
+import * as hostCommands from "../../src/features/app-panel/hostCommands";
 import { settle } from "./AppPanelDock.helpers";
 
 describe("AppPanelDock context menu seq deduplication", () => {
@@ -105,5 +106,29 @@ describe("AppPanelDock context menu seq deduplication", () => {
 
     view.rerender(<AppPanelDock open onClose={() => undefined} onPlacementChange={onPlacementChange} contextMenuRequest={{ id: "x", top: 120, left: 900, seq: 2 }} />);
     expect(await screen.findByRole("menu", { name: "X" })).not.toBeNull();
+  });
+
+  it("pre-hides the native window before mounting the context menu and releases the hold on close", async () => {
+    tauri.invoke.mockImplementation(async (command: string) => {
+      if (command === "app_panel_state") return { apps: ["x"], active: "x", free: [] };
+      return undefined;
+    });
+    let resolveHide!: (release: () => void) => void;
+    const release = vi.fn();
+    vi.spyOn(hostCommands, "prepareOverlayHide").mockImplementation(() => new Promise((res) => { resolveHide = res; }));
+
+    const view = render(<AppPanelDock open onClose={() => undefined} />);
+    await settle();
+
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 1 }} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    await act(async () => { resolveHide(release); });
+    const menu = await screen.findByRole("menu", { name: "X" });
+    expect(release).not.toHaveBeenCalled();
+
+    fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: /Free window/ }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });
