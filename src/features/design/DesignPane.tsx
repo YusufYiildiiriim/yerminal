@@ -33,6 +33,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const [image, setImage] = useState<SnapshotImage | null>(null);
   const [note, setNote] = useState(NO_TARGET);
   const [refresh, setRefresh] = useState(0);
+  const [clearTick, setClearTick] = useState(0);
   const captureSeq = useRef(0);
   const desktopInteracting = useRef<{ active: boolean; targetId: string | null }>({ active: false, targetId: null });
 
@@ -106,6 +107,13 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     design.close();
   };
 
+  const clear = () => {
+    design.setHighlight(null);
+    design.setMessage(null);
+    pan.reset();
+    setClearTick((n) => n + 1);
+  };
+
   const live = url ? (
     <iframe
       key={`${url}#${refresh}`}
@@ -122,11 +130,12 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
       <header className="design-pane-header">
         <h2>Design</h2>
         <span className="design-target-name" title={url ?? targetLabel ?? undefined}>{targetLabel ?? "No target"}</span>
+        <button type="button" className="design-tool" aria-label="Clear design workspace" onClick={clear} title="Clear active marks and reset stage">Clear</button>
         <button type="button" className="design-tool" disabled={!targetId && !url} onClick={() => setRefresh((n) => n + 1)} title={url ? "Reload the page" : "Take a new frame of the app"}>Refresh</button>
         <button type="button" className="design-tool" aria-pressed={fullscreen} onClick={() => setFullscreen((on) => !on)} title={fullscreen ? "Back to the side (Esc)" : "Fill the window"}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
         <button type="button" className="design-tool" aria-label="Close design" onClick={close}>Close</button>
       </header>
-      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} frameRef={frameRef} pan={pan} note={note} live={live} onInteractChange={handleInteractChange} />
+      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} frameRef={frameRef} pan={pan} clearTick={clearTick} note={note} live={live} onInteractChange={handleInteractChange} />
     </aside>
   );
 }

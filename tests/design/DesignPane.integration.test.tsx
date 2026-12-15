@@ -148,3 +148,50 @@ describe("DesignPane toolbar Interact mode (#172)", () => {
     await waitFor(() => expect(document.querySelector<HTMLCanvasElement>("[data-app-snapshot] canvas")?.width).toBe(420));
   });
 });
+
+describe("DesignPane Clear button (#175)", () => {
+  const sampleImage = { width: 400, height: 300, offsetX: 0, offsetY: 0, rgba: new Uint8ClampedArray(400 * 300 * 4) };
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: sampleImage, error: null });
+    hostMock.interactStart.mockResolvedValue(undefined);
+    hostMock.interactEnd.mockResolvedValue({ image: sampleImage, error: null });
+    hostMock.release.mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      putImageData: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+  });
+
+  it("clears draft items, active form, highlight, message, pan offset and displayed round without deleting history", async () => {
+    const design = makeDesign({
+      target: { appId: "desktop-app", name: "Desktop App" },
+      highlight: { el: "E1", label: "Button" },
+      message: "Round #1 sent.",
+      rounds: [{ n: 1, status: "resolved", items: [{ id: "i1", op: "comment", comment: "Tighten padding" }] }],
+    });
+    render(<DesignPane design={design} />);
+    const handle = await screen.findByRole("button", { name: "Drag to pan stage" });
+
+    // Pan the stage
+    fireEvent.pointerDown(handle, { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 90, clientY: 80 });
+    fireEvent.pointerUp(window);
+    expect(document.querySelector<HTMLElement>(".design-stage-canvas")?.style.transform).toBe("translate(40px, 30px)");
+
+    // Open a pending form (Align opens a form immediately)
+    fireEvent.click(screen.getByRole("button", { name: "Align" }));
+    expect(document.querySelector(".design-form")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear design workspace" }));
+
+    expect(design.setHighlight).toHaveBeenCalledWith(null);
+    expect(design.setMessage).toHaveBeenCalledWith(null);
+    expect(document.querySelector(".design-form")).toBeNull();
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".design-stage-canvas")?.style.transform).toMatch(/^translate\(0px(?:,\s*0px)?\)$/));
+    // Active round is hidden from Current view, while design.rounds itself is untouched
+    expect(screen.queryByRole("heading", { name: /Round #1/ })).toBeNull();
+    expect(design.rounds).toHaveLength(1);
+  });
+});

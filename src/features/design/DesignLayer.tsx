@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SnapshotView, snapshotStyle } from "../app-panel/SnapshotView";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
@@ -30,7 +30,7 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
  * added to a round), or over a live web page the design area shows itself: the toolbar on top, the frame in the stage, and the drawer with the request
  * list below it (beside it in fullscreen). Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, frameRef, pan, note, live, onInteractChange }: {
+export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTick = 0, note, live, onInteractChange }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
@@ -40,6 +40,8 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
   frameRef?: RefObject<HTMLDivElement | null>;
   /** Drag-to-pan state for desktop targets so snapshot and marks move together. */
   pan?: DesignStagePan;
+  /** Bumped by Clear to reset draft marks, active form and displayed round. */
+  clearTick?: number;
   /** Shown in the stage while there is no frame. */
   note: string;
   /** A live view (a web page) to mark on instead of a frame; it has no element tree. */
@@ -66,6 +68,20 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
   useEffect(() => {
     setTool((current) => (current === "interact" ? "comment" : current));
   }, [targetKey]);
+
+  const prevClearTick = useRef(clearTick);
+  const latestRoundRef = useRef<number | null>(null);
+  latestRoundRef.current = design.rounds.length > 0 ? design.rounds[design.rounds.length - 1].n : null;
+  useEffect(() => {
+    if (prevClearTick.current === clearTick) return;
+    prevClearTick.current = clearTick;
+    setItems([]);
+    setPending(null);
+    setEditing(null);
+    setGhost(NO_GHOST);
+    setPicked([]);
+    setDismissed(latestRoundRef.current);
+  }, [clearTick]);
 
   const pickTool = (next: Tool) => {
     const wasInteract = tool === "interact";
