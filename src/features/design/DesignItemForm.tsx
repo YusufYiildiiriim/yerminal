@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { isElementId, isHex, type AlignKind, type ColorProp, type Draft, type Item, type Rect01 } from "./designTypes";
 
-export type Tool = "move" | "resize" | "color" | "text" | "align" | "draw" | "comment";
+export type Tool = "interact" | "move" | "resize" | "color" | "text" | "align" | "draw" | "comment";
 
 /** Pixel change of the ghost preview (the layer draws it, the form shows and types the numbers). */
 export interface Ghost { dx: number; dy: number; dw: number; dh: number }
@@ -39,6 +39,7 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (tool === "interact") return;
     const base = { id: initial?.id, area: initial?.area ?? area, comment: comment.trim() || undefined };
     const fail = (text: string) => setError(text);
     if (initial?.op === "draw") return onSubmit({ ...initial, comment: base.comment });
@@ -64,6 +65,8 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
       default: return undefined;
     }
   };
+
+  if (tool === "interact") return null;
 
   const onlyNote = initial?.op === "draw";
   return (

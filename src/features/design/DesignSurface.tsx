@@ -43,6 +43,7 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
   const box = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Point[] | null>(null);
   const grab = useRef<{ kind: "ghost"; at: Point; from: Ghost } | null>(null);
+  const interacting = tool === "interact";
 
   const size = () => {
     const rect = box.current?.getBoundingClientRect();
@@ -56,11 +57,12 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
   };
 
   const down = (event: PointerEvent) => {
-    if (event.button !== 0) return;
+    if (interacting || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setLive([at(event)]);
   };
   const moveTo = (event: PointerEvent) => {
+    if (interacting) return;
     const g = grab.current;
     if (g) {
       const now = at(event);
@@ -72,6 +74,7 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
     setLive((points) => (points ? (tool === "draw" && shape === "path" ? [...points, at(event)] : [points[0], at(event)]) : points));
   };
   const up = () => {
+    if (interacting) { grab.current = null; setLive(null); return; }
     if (grab.current) { grab.current = null; return; }
     const points = live;
     setLive(null);
@@ -88,22 +91,23 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
   };
 
   const grabGhost = (event: PointerEvent) => {
+    if (interacting) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     grab.current = { kind: "ghost", at: at(event), from: ghost };
   };
 
-  const ghostRect = area && (tool === "move" || tool === "resize")
+  const ghostRect = !interacting && area && (tool === "move" || tool === "resize")
     ? (() => {
       const { width, height } = size();
       return { x: area.x + ghost.dx / width, y: area.y + ghost.dy / height, w: Math.max(0.005, area.w + ghost.dw / width), h: Math.max(0.005, area.h + ghost.dh / height) };
     })()
     : null;
-  const liveArea = live && live.length > 1 && tool !== "draw" ? rectOf(live[0], live[live.length - 1]) : null;
+  const liveArea = !interacting && live && live.length > 1 && tool !== "draw" ? rectOf(live[0], live[live.length - 1]) : null;
   const shown = highlight?.area ?? null;
 
   return (
-    <div ref={box} className="design-surface" data-design-surface onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up}>
+    <div ref={box} className="design-surface" data-design-surface data-interact={interacting ? "true" : undefined} onPointerDown={down} onPointerMove={moveTo} onPointerUp={up} onPointerCancel={up}>
       <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
         {items.map((item, index) => (
           <g key={item.id} className="design-mark" data-op={item.op}>

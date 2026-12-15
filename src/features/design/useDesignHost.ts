@@ -65,6 +65,35 @@ export function useDesignHost() {
     }
   }, []);
 
+  const interactStart = useCallback(async (targetId: string, frameEl: HTMLElement | null): Promise<void> => {
+    if (!targetId || !isTauri()) return;
+    const mine = generation.current;
+    const rect = deviceRectOf(frameEl) ?? last.current;
+    if (!rect) return;
+    last.current = rect;
+    lendHost(true);
+    await placeRequest(rect);
+    if (generation.current !== mine) return;
+    await setHostVisible(true);
+  }, []);
+
+  const interactEnd = useCallback(async (targetId: string, frameEl: HTMLElement | null, project: string | null = null): Promise<Capture> => {
+    if (!targetId || !isTauri()) return { image: null, error: null };
+    const mine = generation.current;
+    const stale = () => generation.current !== mine;
+    const rect = deviceRectOf(frameEl);
+    if (rect) last.current = rect;
+    try {
+      const image = await takeSnapshot();
+      await invoke("design_scan", { project }).catch(() => undefined);
+      return { image, error: image ? null : "Could not take a frame of the app. Try Refresh." };
+    } catch (error) {
+      return { image: null, error: String(error) };
+    } finally {
+      if (!stale()) await setHostVisible(false).catch(() => undefined);
+    }
+  }, []);
+
   const release = useCallback(async () => {
     generation.current += 1;
     const held = lease.current;
@@ -83,5 +112,5 @@ export function useDesignHost() {
   // Leaving the page (or unmounting the area) gives the host back.
   useEffect(() => () => { void release(); }, [release]);
 
-  return { capture, release };
+  return { capture, interactStart, interactEnd, release };
 }

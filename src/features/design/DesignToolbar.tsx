@@ -1,7 +1,8 @@
 import type { Shape } from "./designTypes";
 import type { Tool } from "./DesignItemForm";
 
-const TOOLS: { id: Tool; label: string }[] = [
+const TOOLS: { id: Tool; label: string; hint?: string }[] = [
+  { id: "interact", label: "Interact", hint: "Click and navigate the app" },
   { id: "move", label: "Move" },
   { id: "resize", label: "Resize" },
   { id: "color", label: "Color" },
@@ -27,7 +28,7 @@ export function DesignToolbar({ tool, shape, onTool, onShape, onClose }: {
   return (
     <div className="design-toolbar" role="toolbar" aria-label="Design tools">
       {TOOLS.map((t) => (
-        <button key={t.id} type="button" className="design-tool" aria-pressed={tool === t.id} onClick={() => onTool(t.id)}>{t.label}</button>
+        <button key={t.id} type="button" className="design-tool" title={t.hint} aria-pressed={tool === t.id} onClick={() => onTool(t.id)}>{t.label}</button>
       ))}
       {tool === "draw" && (
         <select aria-label="Drawing shape" value={shape} onChange={(e) => onShape(e.target.value as Shape)}>
