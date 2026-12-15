@@ -481,9 +481,8 @@
 .git-repository-ahead { flex: none; margin-left: auto; padding: 1px 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: var(--theme-surface); color: var(--text-amber); font-family: var(--font-mono-ui); font-size: var(--fs-xs); }
 .git-repository-summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tool-content .change-file-icon { flex: none; width: 14px; height: 14px; color: var(--text-muted); }
-/* Changes action row (reference): the branch chip takes the row, the Push button and the more menu sit beside it; the Branch label is not shown. */
+/* Changes action row (reference): the branch chip takes the row, the Push/Pull buttons and the more menu sit beside it; the Branch label is not shown. */
 .tool-content .git-action-row .git-action-label { display: none; }
-.tool-content .git-action-row .git-repository-branch-row { flex: 1 1 auto; min-width: 0; }
 
 /* Design reference pass: sentence-case caption, segmented primary switch, flat group headers. */
 .tool-content .git-repository-caption-label { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
@@ -517,12 +516,6 @@
 .app-shell[data-theme] .diff-view-nav-buttons button { border-color: transparent; background: transparent; color: var(--text-muted); }
 .app-shell[data-theme] :is(.diff-view-content, .diff-view-number, .diff-view-marker) { font-weight: 400; }
 .app-shell[data-theme] :is(.diff-view-cell.added, .diff-view-cell.removed) :is(.diff-view-number, .diff-view-marker) { font-weight: 500; }
-/* Push button (reference): "Push 2" as plain text, no arrow glyph or count bubble. */
-.tool-content .sync-button.primary svg { display: none; }
-.tool-content .sync-button.primary .sync-count { min-width: 0; margin: 0; padding: 0; background: transparent; color: inherit; font-size: inherit; font-weight: inherit; }
-.tool-content .sync-button.primary { gap: 4px; padding-inline: 12px; font-weight: 600; }
-.tool-content .git-action-row .sync-button.primary > span { display: inline; }
-.tool-content .git-action-row .sync-button.primary { padding: 0 var(--space-3); }
 
 /* Flat change groups (reference): no card tones, muted small headers, taller rounded rows; the header stays clickable to collapse. */
 .tool-content .git-card-head { border-bottom: 0; background: transparent; }

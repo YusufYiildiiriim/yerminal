@@ -54,11 +54,13 @@
   .git-action-label { display: none; }
   .git-action-row .sync-button.primary { flex: none; min-width: 0; padding: var(--space-1); }
   .git-action-row .sync-button.primary > span { display: none; }
+  .git-action-row .sync-button.sync-pull { flex: none; min-width: 0; padding: var(--space-1); }
+  .git-action-row .sync-button.sync-pull > span { display: none; }
 }
 
 /* Inside the action row the toolbar and the branch picker sit on one line without their own top padding. */
 .git-action-row > .sync-bar { flex: none; padding: 0; }
-.git-action-row > .sync-bar .sync-button { flex: none; }
+.git-action-row > .sync-bar .sync-button { flex: none; min-width: 0; }
 .git-action-row > .git-repository-branch-row { display: flex; flex: 1 1 0; align-items: center; gap: 6px; min-width: 0; padding: 0; overflow: hidden; }
 .git-action-row .git-repository-branch-row .branch-picker { flex: 1 1 auto; }
 /* The branch trigger trims its side padding here so a typical branch name keeps its full label beside the icon-only sync toolbar. */

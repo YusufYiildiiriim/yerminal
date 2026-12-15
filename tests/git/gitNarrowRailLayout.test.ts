@@ -60,10 +60,14 @@ describe("Git Changes action row stacks in the narrow rail instead of crushing t
     expect(ruleBody(".git-action-row .bp-trigger")).toMatch(/padding:\s*0\s+4px/);
   });
 
-  it("shows the Publish or Push button as its icon and count in the narrow rail, so the branch keeps the width", () => {
+  it("shows the Publish/Push and Pull buttons as icon and count in the narrow rail, so the branch keeps the width", () => {
     const narrow = narrowContainers();
     expect(narrow).toMatch(/\.git-action-row \.sync-button\.primary\s*\{[^}]*flex:\s*none/);
     expect(narrow).toMatch(/\.git-action-row \.sync-button\.primary > span\s*\{[^}]*display:\s*none/);
+    expect(narrow).toMatch(/\.git-action-row \.sync-button\.sync-pull\s*\{[^}]*flex:\s*none/);
+    expect(narrow).toMatch(/\.git-action-row \.sync-button\.sync-pull > span\s*\{[^}]*display:\s*none/);
+    expect(ruleBody(".tool-content .git-action-row .git-repository-branch-row")).toBe("");
+    expect(ruleBody(".tool-content .sync-button.primary svg")).toBe("");
   });
 
   it("keeps Publish icon-only up to the action row content width where its word fits beside the branch label (336 px)", () => {
