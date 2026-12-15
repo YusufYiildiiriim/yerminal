@@ -105,3 +105,46 @@ describe("DesignPane draggable desktop canvas (#171)", () => {
     expect(screen.queryByRole("button", { name: "Reset stage position" })).toBeNull();
   });
 });
+
+describe("DesignPane toolbar Interact mode (#172)", () => {
+  const initialImage = { width: 400, height: 300, offsetX: 0, offsetY: 0, rgba: new Uint8ClampedArray(400 * 300 * 4) };
+  const freshImage = { width: 420, height: 320, offsetX: 0, offsetY: 0, rgba: new Uint8ClampedArray(420 * 320 * 4) };
+
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: initialImage, error: null });
+    hostMock.interactStart.mockResolvedValue(undefined);
+    hostMock.interactEnd.mockResolvedValue({ image: freshImage, error: null });
+    hostMock.release.mockResolvedValue(undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      putImageData: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+  });
+
+  it("controls web interact mode solely from the toolbar without a duplicate header button", () => {
+    render(<DesignPane design={makeDesign({ target: { url: "http://localhost:5173/" } })} />);
+    const interactButtons = screen.getAllByRole("button", { name: "Interact" });
+    expect(interactButtons).toHaveLength(1);
+    const frame = document.querySelector<HTMLElement>(".design-frame");
+    expect(frame?.getAttribute("data-interact")).toBe("false");
+
+    fireEvent.click(interactButtons[0]);
+    expect(frame?.getAttribute("data-interact")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    expect(frame?.getAttribute("data-interact")).toBe("false");
+  });
+
+  it("starts native interact on desktop target and refreshes snapshot when leaving Interact", async () => {
+    render(<DesignPane design={makeDesign({ project: "C:/repo", target: { appId: "desktop-app", name: "Desktop App" } })} />);
+    await screen.findByRole("button", { name: "Drag to pan stage" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Interact" }));
+    expect(hostMock.interactStart).toHaveBeenCalledWith("desktop-app", expect.any(HTMLElement));
+
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(hostMock.interactEnd).toHaveBeenCalledWith("desktop-app", expect.any(HTMLElement), "C:/repo"));
+    await waitFor(() => expect(document.querySelector<HTMLCanvasElement>("[data-app-snapshot] canvas")?.width).toBe(420));
+  });
+});

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SnapshotView, snapshotStyle } from "../app-panel/SnapshotView";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
@@ -30,7 +30,7 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
  * added to a round), or over a live web page the design area shows itself: the toolbar on top, the frame in the stage, and the drawer with the request
  * list below it (beside it in fullscreen). Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, frameRef, pan, note, live, interact = false }: {
+export function DesignLayer({ image, app, design, stage, frameRef, pan, note, live, onInteractChange }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
@@ -44,8 +44,8 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
   note: string;
   /** A live view (a web page) to mark on instead of a frame; it has no element tree. */
   live?: ReactNode;
-  /** The live view takes the pointer (to use the page); marking pauses. */
-  interact?: boolean;
+  /** Called when toolbar Interact mode turns on or off. */
+  onInteractChange?: (interacting: boolean) => void;
 }) {
   const [tool, setTool] = useState<Tool>("comment");
   const [shape, setShape] = useState<Shape>("rect");
@@ -62,10 +62,18 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
   const stop = () => { setPending(null); setEditing(null); setGhost(NO_GHOST); setPicked([]); };
 
 
+  const targetKey = `${app?.id ?? ""}|${app?.url ?? ""}`;
+  useEffect(() => {
+    setTool((current) => (current === "interact" ? "comment" : current));
+  }, [targetKey]);
+
   const pickTool = (next: Tool) => {
+    const wasInteract = tool === "interact";
+    const willInteract = next === "interact";
     stop();
     setTool(next);
     if (next === "align") setPending({});
+    if (wasInteract !== willInteract) onInteractChange?.(willInteract);
   };
 
   const onClick = async (point: [number, number]) => {
@@ -100,6 +108,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
   };
 
   const edit = (item: Item) => {
+    if (tool === "interact") onInteractChange?.(false);
     setTool(TOOL_OF[item.op]);
     setEditing(item);
     setPending({ area: item.area, el: item.el });
@@ -119,6 +128,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
   };
 
   const frame: CSSProperties = image && !live ? snapshotStyle(image, window.devicePixelRatio || 1) : { inset: 0 };
+  const interacting = tool === "interact";
   const form = pending !== null;
   return (
     <div className="design-layer" data-design-layer aria-label="Design layer">
@@ -128,7 +138,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
           {live ? (
             <>
               {live}
-              <div ref={frameRef} className="design-frame" style={frame} data-interact={interact}>
+              <div ref={frameRef} className="design-frame" style={frame} data-interact={interacting}>
                 <DesignSurface
                   tool={tool}
                   shape={shape}
@@ -149,7 +159,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, note, li
                 style={pan ? { transform: `translate(${pan.offset.x}px, ${pan.offset.y}px)` } : undefined}
               >
                 <SnapshotView image={image} />
-                <div ref={frameRef} className="design-frame" style={frame} data-interact={interact}>
+                <div ref={frameRef} className="design-frame" style={frame} data-interact={interacting}>
                   <DesignSurface
                     tool={tool}
                     shape={shape}

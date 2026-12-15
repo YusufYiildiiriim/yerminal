@@ -28,13 +28,13 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const pane = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
-  const { capture, release } = useDesignHost();
+  const { capture, interactStart, interactEnd, release } = useDesignHost();
   const [fullscreen, setFullscreen] = useState(false);
   const [image, setImage] = useState<SnapshotImage | null>(null);
   const [note, setNote] = useState(NO_TARGET);
   const [refresh, setRefresh] = useState(0);
-  const [interact, setInteract] = useState(false);
   const captureSeq = useRef(0);
+  const desktopInteracting = useRef<{ active: boolean; targetId: string | null }>({ active: false, targetId: null });
 
   const url = design.target?.url ?? null;
   const targetId = url ? null : design.target?.appId ?? null;
@@ -58,6 +58,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   // none: it is live in the stage, and the hosted window is given back.
   useEffect(() => {
     const seq = ++captureSeq.current;
+    desktopInteracting.current = { active: false, targetId: null };
     setImage(null);
     if (url) { setNote(""); void release(); return; }
     if (!targetId) { setNote(NO_TARGET); return; }
@@ -69,7 +70,24 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     });
   }, [targetId, url, fullscreen, refresh, capture, release, design.project]);
 
-  useEffect(() => { setInteract(false); }, [url]);
+  const handleInteractChange = (active: boolean) => {
+    if (url || !targetId) return;
+    if (active && !desktopInteracting.current.active) {
+      desktopInteracting.current = { active: true, targetId };
+      void interactStart(targetId, frameRef.current ?? stage.current);
+      return;
+    }
+    if (!active && desktopInteracting.current.active) {
+      const id = desktopInteracting.current.targetId ?? targetId;
+      desktopInteracting.current = { active: false, targetId: null };
+      const seq = ++captureSeq.current;
+      void interactEnd(id, frameRef.current ?? stage.current, design.project).then(({ image: fresh, error }) => {
+        if (seq !== captureSeq.current) return;
+        if (fresh) setImage(fresh);
+        if (error) setNote(error);
+      });
+    }
+  };
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -104,12 +122,11 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
       <header className="design-pane-header">
         <h2>Design</h2>
         <span className="design-target-name" title={url ?? targetLabel ?? undefined}>{targetLabel ?? "No target"}</span>
-        {url && <button type="button" className="design-tool" aria-pressed={interact} onClick={() => setInteract((on) => !on)} title={interact ? "Back to marking" : "Use the page (marking pauses)"}>Interact</button>}
         <button type="button" className="design-tool" disabled={!targetId && !url} onClick={() => setRefresh((n) => n + 1)} title={url ? "Reload the page" : "Take a new frame of the app"}>Refresh</button>
         <button type="button" className="design-tool" aria-pressed={fullscreen} onClick={() => setFullscreen((on) => !on)} title={fullscreen ? "Back to the side (Esc)" : "Fill the window"}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
         <button type="button" className="design-tool" aria-label="Close design" onClick={close}>Close</button>
       </header>
-      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} frameRef={frameRef} pan={pan} note={note} live={live} interact={interact} />
+      <DesignLayer image={image} app={app} design={{ ...design, close }} stage={stage} frameRef={frameRef} pan={pan} note={note} live={live} onInteractChange={handleInteractChange} />
     </aside>
   );
 }
