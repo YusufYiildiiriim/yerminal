@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type R
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { SnapshotView, snapshotStyle } from "../app-panel/SnapshotView";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
+import { DesignHistory } from "./DesignHistory";
 import { DesignItemForm, NO_GHOST, type Ghost, type Tool } from "./DesignItemForm";
 import { DesignList } from "./DesignList";
 import { DesignSurface, type Mark } from "./DesignSurface";
@@ -58,6 +59,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const [drawerTab, setDrawerTab] = useState<"current" | "history">("current");
 
   const formTool = editing ? TOOL_OF[editing.op] : tool;
   const rounds = design.rounds.filter((round) => round.n !== dismissed);
@@ -88,7 +90,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
     const willInteract = next === "interact";
     stop();
     setTool(next);
-    if (next === "align") setPending({});
+    if (next === "align") { setPending({}); setDrawerTab("current"); }
     if (wasInteract !== willInteract) onInteractChange?.(willInteract);
   };
 
@@ -99,8 +101,8 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
       setPicked((now) => (now.includes(hit.id) ? now : [...now, hit.id]));
       return setPending({ area: hit.bounds });
     }
-    if (hit) { setGhost(NO_GHOST); return setPending({ area: hit.bounds, el: hit.id }); }
-    if (tool === "comment") { setGhost(NO_GHOST); setPending({}); }
+    if (hit) { setGhost(NO_GHOST); setDrawerTab("current"); return setPending({ area: hit.bounds, el: hit.id }); }
+    if (tool === "comment") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({}); }
   };
 
   const onMark = (mark: Mark) => {
@@ -111,7 +113,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
     }
     if (mark.kind === "click") return void onClick(mark.point);
     if (tool === "align") return;
-    if (NEEDS_AREA.includes(tool) || tool === "comment") { setGhost(NO_GHOST); setPending({ area: mark.area }); }
+    if (NEEDS_AREA.includes(tool) || tool === "comment") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({ area: mark.area }); }
   };
 
   const submit = (raw: Draft) => {
@@ -219,33 +221,59 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
           )}
         </div>
         <div className="design-drawer">
-          {design.message && <p className="design-message" role="status">{design.message}</p>}
-          {!design.project && <p className="design-message" role="status">No project yet. Ask the agent to open design mode; requests you add stay here meanwhile.</p>}
-          {form && (
-            <DesignItemForm
-              key={editing?.id ?? `${formTool}-${pending?.area ? "a" : "n"}`}
-              tool={formTool}
-              area={pending?.area}
-              initial={editing ?? undefined}
-              ghost={ghost}
-              onGhost={setGhost}
-              onSubmit={submit}
-              onCancel={stop}
-              picked={picked}
-            />
-          )}
-          {!form && (
-            <DesignList
-              items={items}
-              rounds={rounds}
-              canSend={design.project !== null && app !== null}
-              busy={busy}
-              onEdit={edit}
-              onRemove={(id) => setItems(items.filter((item) => item.id !== id))}
-              onSend={() => void send()}
-              onApprove={(n) => void design.approve(n)}
-              onNewRound={() => setDismissed(rounds.length > 0 ? rounds[rounds.length - 1].n : null)}
-            />
+          <div className="design-drawer-tabs" role="tablist" aria-label="Design drawer">
+            <button
+              type="button"
+              role="tab"
+              className="design-drawer-tab"
+              aria-selected={drawerTab === "current"}
+              onClick={() => setDrawerTab("current")}
+            >
+              Current
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className="design-drawer-tab"
+              aria-selected={drawerTab === "history"}
+              onClick={() => setDrawerTab("history")}
+            >
+              History ({design.rounds.length})
+            </button>
+          </div>
+          {drawerTab === "history" ? (
+            <DesignHistory rounds={design.rounds} />
+          ) : (
+            <>
+              {design.message && <p className="design-message" role="status">{design.message}</p>}
+              {!design.project && <p className="design-message" role="status">No project yet. Ask the agent to open design mode; requests you add stay here meanwhile.</p>}
+              {form && (
+                <DesignItemForm
+                  key={editing?.id ?? `${formTool}-${pending?.area ? "a" : "n"}`}
+                  tool={formTool}
+                  area={pending?.area}
+                  initial={editing ?? undefined}
+                  ghost={ghost}
+                  onGhost={setGhost}
+                  onSubmit={submit}
+                  onCancel={stop}
+                  picked={picked}
+                />
+              )}
+              {!form && (
+                <DesignList
+                  items={items}
+                  rounds={rounds}
+                  canSend={design.project !== null && app !== null}
+                  busy={busy}
+                  onEdit={edit}
+                  onRemove={(id) => setItems(items.filter((item) => item.id !== id))}
+                  onSend={() => void send()}
+                  onApprove={(n) => void design.approve(n)}
+                  onNewRound={() => setDismissed(rounds.length > 0 ? rounds[rounds.length - 1].n : null)}
+                />
+              )}
+            </>
           )}
         </div>
       </div>

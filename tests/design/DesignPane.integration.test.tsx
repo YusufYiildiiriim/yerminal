@@ -195,3 +195,43 @@ describe("DesignPane Clear button (#175)", () => {
     expect(design.rounds).toHaveLength(1);
   });
 });
+
+describe("DesignPane drawer History tab (#176)", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: null, error: null });
+    hostMock.interactStart.mockResolvedValue(undefined);
+    hostMock.interactEnd.mockResolvedValue({ image: null, error: null });
+    hostMock.release.mockResolvedValue(undefined);
+  });
+
+  it("switches between Current and History tabs and keeps cleared rounds visible in History", () => {
+    const design = makeDesign({
+      target: { url: "http://localhost:5173/" },
+      rounds: [
+        { n: 1, status: "approved", items: [{ id: "i1", op: "comment", comment: "Older note", status: "done" }], note: "Applied in commit abc" },
+        { n: 2, status: "resolved", items: [{ id: "i2", op: "text", from: "Save", to: "Apply", status: "done" }] },
+      ],
+    });
+    render(<DesignPane design={design} />);
+
+    const currentTab = screen.getByRole("tab", { name: "Current" });
+    const historyTab = screen.getByRole("tab", { name: "History (2)" });
+    expect(currentTab.getAttribute("aria-selected")).toBe("true");
+    expect(historyTab.getAttribute("aria-selected")).toBe("false");
+
+    // Clear dismisses active round from Current, but History keeps all rounds
+    fireEvent.click(screen.getByRole("button", { name: "Clear design workspace" }));
+    expect(screen.queryByText(/Round #2/)).toBeNull();
+
+    fireEvent.click(historyTab);
+    expect(historyTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Round #2")).toBeInTheDocument();
+    expect(screen.getByText("Round #1")).toBeInTheDocument();
+    expect(screen.getByText("Applied in commit abc")).toBeInTheDocument();
+
+    fireEvent.click(currentTab);
+    expect(currentTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByText("Applied in commit abc")).toBeNull();
+  });
+});
