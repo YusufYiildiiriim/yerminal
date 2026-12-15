@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { DockRect } from "./dockRect";
 import { parseSnapshot, type SnapshotImage } from "./snapshotImage";
 
@@ -44,4 +44,57 @@ const subscribe = (listener: () => void) => {
 
 export function useHostLent(): boolean {
   return useSyncExternalStore(subscribe, isHostLent, isHostLent);
+}
+
+/**
+ * Coordinated pre-hide for overlays (such as the Agent Usage popover): acquires a hold and waits
+ * for any active hosted window to capture its still frame and hide before the overlay mounts, so
+ * the native window does not draw over the overlay for a few frames.
+ */
+type OverlayHideHandler = () => Promise<void>;
+const overlayHideHandlers = new Set<OverlayHideHandler>();
+let overlayHoldCount = 0;
+const overlayHoldListeners = new Set<() => void>();
+
+function notifyOverlayHold(): void {
+  overlayHoldListeners.forEach((listener) => listener());
+}
+
+export function registerOverlayHideHandler(handler: OverlayHideHandler): () => void {
+  overlayHideHandlers.add(handler);
+  return () => { overlayHideHandlers.delete(handler); };
+}
+
+const subscribeOverlayHold = (listener: () => void) => {
+  overlayHoldListeners.add(listener);
+  return () => { overlayHoldListeners.delete(listener); };
+};
+
+export const isOverlayHeld = () => overlayHoldCount > 0;
+
+export function useOverlayHold(): boolean {
+  return useSyncExternalStore(subscribeOverlayHold, isOverlayHeld, isOverlayHeld);
+}
+
+/**
+ * Hides any active hosted native window (with its snapshot) before an overlay renders, and keeps
+ * it hidden until the returned release callback is invoked. Resolves immediately with a no-op
+ * release when no hosted window is active or outside Tauri.
+ */
+export async function prepareOverlayHide(): Promise<() => void> {
+  if (!isTauri() || overlayHideHandlers.size === 0) return () => {};
+  overlayHoldCount += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    overlayHoldCount = Math.max(0, overlayHoldCount - 1);
+    notifyOverlayHold();
+  };
+  try {
+    await Promise.all([...overlayHideHandlers].map((handler) => handler().catch(() => undefined)));
+  } finally {
+    notifyOverlayHold();
+  }
+  return release;
 }
