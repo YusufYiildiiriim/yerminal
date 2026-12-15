@@ -31,7 +31,7 @@ describe("AppPanelDock", () => {
     tauri.invoke.mockImplementation(async (command: string) =>
       command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
     setup();
-    await screen.findByRole("heading", { name: "X" });
+    await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("x"));
     tauri.invoke.mockClear();
 
     const dialog = document.createElement("section");
@@ -48,7 +48,7 @@ describe("AppPanelDock", () => {
     tauri.invoke.mockImplementation(async (command: string) =>
       command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
     const view = render(<AppPanelDock open onClose={() => {}} />);
-    await screen.findByRole("heading", { name: "X" });
+    await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("x"));
     tauri.invoke.mockClear();
 
     view.rerender(<AppPanelDock open browse onClose={() => {}} />);
@@ -61,7 +61,7 @@ describe("AppPanelDock", () => {
     tauri.invoke.mockImplementation(async (command: string) =>
       command === "app_panel_state" ? { apps: ["x"], active: "x" } : undefined);
     const view = render(<AppPanelDock open onClose={() => {}} />);
-    await screen.findByRole("heading", { name: "X" });
+    await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("x"));
     tauri.invoke.mockClear();
     view.rerender(<AppPanelDock open={false} onClose={() => {}} />);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_visible", { visible: false, seq: expect.any(Number) }));
@@ -80,7 +80,7 @@ describe("AppPanelDock", () => {
         return undefined;
       });
       setup();
-      await screen.findByRole("heading", { name: "X" });
+      await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("x"));
       tauri.invoke.mockClear();
       return draws;
     };
@@ -158,7 +158,7 @@ describe("AppPanelDock", () => {
       tauri.invoke.mockImplementation(async (command: string) =>
         command === "app_panel_state" ? { apps: ["x"], active: "x" } : command === "app_panel_snapshot" ? frame(4, 4) : undefined);
       const view = render(<AppPanelDock open onClose={() => {}} />);
-      await screen.findByRole("heading", { name: "X" });
+      await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("x"));
       await settle();
       tauri.invoke.mockClear();
       view.rerender(<AppPanelDock open={false} onClose={() => {}} />);
@@ -197,7 +197,7 @@ describe("AppPanelDock", () => {
       tauri.invoke.mockImplementation(async (command: string, args?: Record<string, unknown>) =>
         command === "app_panel_state" ? { apps: ["x"], active: "x" } : routes(command, args ?? {}));
       const view = render(<AppPanelDock open onClose={() => {}} />);
-      await screen.findByRole("heading", { name: "X" });
+      await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("x"));
       await settle();
       tauri.invoke.mockClear();
       return view;

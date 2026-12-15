@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
@@ -74,12 +74,13 @@ describe("app panel dock in the stage", () => {
     expect(stageHost.querySelector('[data-placement="free"]')).toBeNull();
   });
 
-  it("dragging the hosted app onto the right edge of the stage splits the stage there", async () => {
+  it("dragging the hosted app from the rail onto the right edge of the stage splits the stage there", async () => {
     stageHost.setAttribute("data-box", "0,0,1000,600");
     const onPlacementChange = vi.fn();
-    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
+    const dragRef = { current: null as { begin: (id: string, event: { clientX: number; clientY: number; button: number }) => void; consumeSuppressClick: () => boolean } | null };
+    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} dragRef={dragRef} />);
     await settle();
-    fireEvent.pointerDown(screen.getByRole("button", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
+    act(() => { dragRef.current?.begin("music", { clientX: 300, clientY: 20, button: 0 }); });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 990, clientY: 300, pointerId: 1 });
     expect(stageHost.querySelector('[data-zone="right"]')).toHaveAttribute("data-active", "true");
@@ -91,9 +92,10 @@ describe("app panel dock in the stage", () => {
   it("dropping outside the stage edges changes nothing", async () => {
     stageHost.setAttribute("data-box", "0,0,1000,600");
     const onPlacementChange = vi.fn();
-    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
+    const dragRef = { current: null as { begin: (id: string, event: { clientX: number; clientY: number; button: number }) => void; consumeSuppressClick: () => boolean } | null };
+    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} dragRef={dragRef} />);
     await settle();
-    fireEvent.pointerDown(screen.getByRole("button", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
+    act(() => { dragRef.current?.begin("music", { clientX: 300, clientY: 20, button: 0 }); });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerUp(window, { clientX: 500, clientY: 300, pointerId: 1 });
     expect(onPlacementChange).not.toHaveBeenCalled();
@@ -102,9 +104,10 @@ describe("app panel dock in the stage", () => {
   it("Escape cancels the drag and removes the drop zones", async () => {
     stageHost.setAttribute("data-box", "0,0,1000,600");
     const onPlacementChange = vi.fn();
-    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} />);
+    const dragRef = { current: null as { begin: (id: string, event: { clientX: number; clientY: number; button: number }) => void; consumeSuppressClick: () => boolean } | null };
+    render(<AppPanelDock open onClose={vi.fn()} placement={{ mode: "panel" }} layout="tiled" stageHost={stageHost} onPlacementChange={onPlacementChange} onHostedChange={vi.fn()} dragRef={dragRef} />);
     await settle();
-    fireEvent.pointerDown(screen.getByRole("button", { name: "music" }), { clientX: 300, clientY: 20, pointerId: 1 });
+    act(() => { dragRef.current?.begin("music", { clientX: 300, clientY: 20, button: 0 }); });
     fireEvent.pointerMove(window, { clientX: 500, clientY: 300, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 990, clientY: 300, pointerId: 1 });
     fireEvent.keyDown(window, { key: "Escape" });

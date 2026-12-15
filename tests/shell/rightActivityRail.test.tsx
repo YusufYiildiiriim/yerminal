@@ -29,4 +29,45 @@ describe("RightActivityRail", () => {
     rerender(<RightActivityRail appsOpen={true} onToggleApps={onToggleApps} />);
     expect(screen.getByRole("button", { name: "Apps" }).getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("lists open apps between Apps and Design, reports clicks and context menu, and marks the active app", () => {
+    const onSelectApp = vi.fn();
+    const onAppContextMenu = vi.fn();
+    render(
+      <RightActivityRail
+        appsOpen={false}
+        onToggleApps={vi.fn()}
+        apps={[
+          { id: "youtube-music", name: "YouTube Music" },
+          { id: "x", name: "X" },
+        ]}
+        activeAppId="youtube-music"
+        appIcons={{ "youtube-music": "music" }}
+        onSelectApp={onSelectApp}
+        onAppContextMenu={onAppContextMenu}
+        designOpen={false}
+        onToggleDesign={vi.fn()}
+      />,
+    );
+    const rail = screen.getByRole("navigation", { name: "Right activity rail" });
+    const buttons = within(rail).getAllByRole("button");
+    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(["Apps", "YouTube Music", "X", "Design"]);
+    expect(buttons[3].classList.contains("right-rail-design")).toBe(true);
+
+    const ym = screen.getByRole("button", { name: "YouTube Music" });
+    expect(ym.getAttribute("aria-pressed")).toBe("true");
+    expect(ym.getAttribute("title")).toBe("YouTube Music");
+    expect(ym.querySelector("svg")).not.toBeNull();
+
+    const xBtn = screen.getByRole("button", { name: "X" });
+    expect(xBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(xBtn.textContent).toBe("X");
+
+    fireEvent.click(xBtn);
+    expect(onSelectApp).toHaveBeenCalledWith("x");
+
+    const prevented = !fireEvent.contextMenu(ym, { clientX: 900, clientY: 120 });
+    expect(prevented).toBe(true);
+    expect(onAppContextMenu).toHaveBeenCalledWith("youtube-music", { top: 120, left: 900 });
+  });
 });

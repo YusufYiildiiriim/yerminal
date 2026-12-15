@@ -109,6 +109,10 @@
 .app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button) svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .tool-sidebar-icon { display: inline-flex; width: 20px; height: 20px; }
 .app-shell[data-theme] .right-rail { gap: 4px; justify-content: flex-start; }
+.app-shell[data-theme] .right-rail-apps { width: 100%; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; overflow-y: auto; }
+.app-shell[data-theme] .right-rail-app { font-size: var(--fs-xs); font-weight: 600; line-height: 1; letter-spacing: 0.02em; }
+.app-shell[data-theme] .right-rail-app .app-mark-image { width: 20px; height: 20px; display: block; object-fit: contain; }
+.app-shell[data-theme] .right-rail-design { margin-top: auto; }
 .app-shell[data-theme] :is(.tool-sidebar-item, .tool-sidebar-settings, .tool-sidebar-autohide, .right-rail-button):focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 
 /* Sidebar card (340 px by default): Terminals | Editor switch and search on top, the tool body, then the footer. */
@@ -182,6 +186,7 @@
 /* App card: header on the top corners, content on the bottom corners. */
 .app-shell[data-theme] .app-panel-header { border-radius: var(--card-inner-radius) var(--card-inner-radius) 0 0; }
 .app-shell[data-theme] .app-panel-content { border-radius: 0 0 var(--card-inner-radius) var(--card-inner-radius); }
+.app-shell[data-theme] .app-panel-content[data-headerless="true"] { margin: 12px; border-radius: var(--card-inner-radius); }
 /* Tools card: the sidebar content takes the card corners (it clips its section). The left rail is a card of its own, so it has the full 12 px radius. */
 .app-shell[data-theme] .workspace-sidebar-content { border-radius: var(--card-inner-radius); }
 .app-shell[data-theme] .tool-content { border-radius: 0 var(--card-inner-radius) var(--card-inner-radius) 0; }
