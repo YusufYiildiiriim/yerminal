@@ -102,7 +102,14 @@ pub fn design_index_upsert(app: tauri::AppHandle, project: String, keys: Vec<Ele
 /// writes them to its UI index. `adapter: "none"` when the window gives no usable tree.
 #[tauri::command(async)]
 pub fn design_scan(app: tauri::AppHandle, project: Option<String>) -> Result<ScanOutcome, String> {
-    scan_core(&app, project.as_deref(), read_hosted()).map_err(String::from)
+    // Timing goes to stderr so a slow scan can be measured on real targets (UIA cost is per app).
+    let started = std::time::Instant::now();
+    let raw = read_hosted();
+    let read_ms = started.elapsed().as_millis();
+    let found = raw.as_ref().map_or(0, |r| r.found.len());
+    let outcome = scan_core(&app, project.as_deref(), raw).map_err(String::from);
+    eprintln!("[design-scan] {found} elements, read {read_ms} ms, total {} ms", started.elapsed().as_millis());
+    outcome
 }
 
 /// The deepest element of the last scan at point (`x`, `y`) of the layer (fractions).
