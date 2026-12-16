@@ -14,12 +14,19 @@ function payload(width: number, height: number, pixels: number[], x = 0, y = 0):
 }
 
 describe("parseSnapshot", () => {
-  it("reads the size and turns BGRA rows into RGBA", () => {
-    const image = parseSnapshot(payload(2, 1, [10, 20, 30, 255, 1, 2, 3, 255]));
+  it("reads the size and the RGBA rows the core sends", () => {
+    const image = parseSnapshot(payload(2, 1, [30, 20, 10, 255, 3, 2, 1, 255]));
     expect(image).not.toBeNull();
     expect(image?.width).toBe(2);
     expect(image?.height).toBe(1);
     expect(Array.from(image?.rgba ?? [])).toEqual([30, 20, 10, 255, 3, 2, 1, 255]);
+  });
+
+  it("keeps the pixels in the received buffer instead of copying them", () => {
+    const raw = payload(1, 1, [1, 2, 3, 255]);
+    const image = parseSnapshot(raw);
+    expect(image?.rgba.buffer).toBe(raw);
+    expect(image?.rgba.byteOffset).toBe(16);
   });
 
   it("reads where the window's visible part sits inside the dock box", () => {
@@ -30,8 +37,8 @@ describe("parseSnapshot", () => {
 
   it("accepts typed arrays and plain number arrays too", () => {
     const raw = new Uint8Array(payload(1, 1, [1, 2, 3, 255]));
-    expect(parseSnapshot(raw)?.rgba[0]).toBe(3);
-    expect(parseSnapshot(Array.from(raw))?.rgba[0]).toBe(3);
+    expect(parseSnapshot(raw)?.rgba[0]).toBe(1);
+    expect(parseSnapshot(Array.from(raw))?.rgba[0]).toBe(1);
   });
 
   it("rejects anything that is not a whole frame", () => {

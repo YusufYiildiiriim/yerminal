@@ -1,19 +1,11 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./add-with-ai.css";
+import { AgentTabs, CopyCode, DesignMcpSetup, mcpAddCommand, type Agent } from "../ai-setup/mcpSetup";
 
-type Agent = "claude" | "codex";
 type BridgeStatus = { listening: boolean; endpoint: string };
 
 const MCP_PACKAGE = "@yerminal/apps-mcp";
-const COMMANDS: Record<Agent, string> = {
-  claude: `claude mcp add yerminal-apps -- npx -y ${MCP_PACKAGE}`,
-  codex: `codex mcp add yerminal-apps -- npx -y ${MCP_PACKAGE}`,
-};
-const AGENTS: { id: Agent; label: string }[] = [
-  { id: "claude", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-];
 const TOOLS = ["find_apps", "list_apps", "add_app"];
 const STEPS = ["Install MCP", "Ask your agent", "Approve in Yerminal"];
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
@@ -22,7 +14,6 @@ const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false 
 export function AddWithAiDialog({ onClose }: { onClose: () => void }) {
   const [agent, setAgent] = useState<Agent>("claude");
   const [status, setStatus] = useState<BridgeStatus | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -40,12 +31,6 @@ export function AddWithAiDialog({ onClose }: { onClose: () => void }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
-
-  useEffect(() => { setCopied(false); }, [agent]);
-
-  const copy = () => {
-    void navigator.clipboard.writeText(COMMANDS[agent]).then(() => setCopied(true)).catch(() => undefined);
-  };
 
   return (
     <div className="add-ai-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -71,17 +56,10 @@ export function AddWithAiDialog({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          <div className="add-ai-tabs" role="tablist">
-            {AGENTS.map(({ id, label }) => (
-              <button key={id} className="add-ai-tab" type="button" role="tab" aria-selected={agent === id} onClick={() => setAgent(id)}>{label}</button>
-            ))}
-          </div>
+          <AgentTabs agent={agent} onChange={setAgent} />
           <div className="add-ai-card">
             <h3>Install the add-apps MCP</h3>
-            <div className="add-ai-code">
-              <code title={COMMANDS[agent]}>{COMMANDS[agent]}</code>
-              <button className="add-ai-copy" type="button" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
-            </div>
+            <CopyCode text={mcpAddCommand(agent, "yerminal-apps", MCP_PACKAGE)} />
             <p>Runs only on this computer. Talks to Yerminal over a local connection.</p>
             {status && (
               <div className="add-ai-status" role="status">
@@ -98,6 +76,7 @@ export function AddWithAiDialog({ onClose }: { onClose: () => void }) {
               {TOOLS.map((tool) => <span key={tool} className="add-ai-chip">{tool}</span>)}
             </div>
           </div>
+          <DesignMcpSetup agent={agent} />
         </div>
         <div className="add-ai-footer">
           <span>Nothing is added without your approval.</span>

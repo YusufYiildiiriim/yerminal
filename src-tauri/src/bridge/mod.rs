@@ -35,6 +35,7 @@
 
 pub mod approval;
 pub mod approval_app;
+pub mod design;
 pub mod protocol;
 mod server;
 
@@ -42,6 +43,8 @@ mod server;
 mod tests;
 #[cfg(test)]
 mod approval_tests;
+#[cfg(test)]
+mod design_tests;
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -126,6 +129,7 @@ pub fn app_methods() -> MethodRegistry<tauri::AppHandle> {
     let mut registry = MethodRegistry::new();
     register_core(&mut registry);
     approval::register_add_app(&mut registry);
+    design::register(&mut registry);
     registry
 }
 
@@ -133,6 +137,12 @@ pub fn app_methods() -> MethodRegistry<tauri::AppHandle> {
 /// outside a bridge call.
 pub fn current_client() -> String {
     server::CLIENT.try_with(Clone::clone).unwrap_or_default()
+}
+
+/// Process id of the client of the connection the running method was called from, as the OS
+/// reported it when the connection opened; `None` outside a bridge call or when unknown.
+pub fn current_peer_pid() -> Option<u32> {
+    server::PEER_PID.try_with(|p| *p).ok().flatten()
 }
 
 /// `list_apps`: the apps of the dock, ready-made first. Result: `{"apps": [{id, name, kind,

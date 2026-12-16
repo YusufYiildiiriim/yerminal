@@ -39,3 +39,5 @@
 .add-ai-button { flex: none; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 13px/18px var(--font-text); cursor: pointer; transition: background-color .15s ease; }
 .add-ai-button:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); }
 .add-ai-close:focus-visible, .add-ai-tab:focus-visible, .add-ai-copy:focus-visible, .add-ai-button:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+.add-ai-code[data-prompt="true"] code { white-space: normal; color: var(--theme-accent); }
+.design-mcp-setup { display: flex; flex-direction: column; gap: 8px; width: min(560px, 100%); margin: 12px auto 0; text-align: left; font-family: var(--font-text); }

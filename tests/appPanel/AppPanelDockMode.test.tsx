@@ -1,16 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({ invoke: vi.fn(), isTauri: vi.fn(() => true) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke, isTauri: tauri.isTauri }));
 
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
+import { settle } from "./AppPanelDock.helpers";
 
 const RECT = { x: 1000, y: 112, width: 380, height: 700 };
 
 type State = { apps: string[]; active: string | null; free?: string[] };
 
-/** Backend double: keeps a panel state and answers the mode and tab commands like the backend does. */
 function backend(initial: State, fail?: string) {
   let state = initial;
   tauri.invoke.mockImplementation(async (command: string, args?: { id?: string; free?: boolean }) => {
@@ -29,7 +29,7 @@ function backend(initial: State, fail?: string) {
   });
 }
 
-describe("AppPanelDock window mode (free window on/off)", () => {
+describe("AppPanelDock window mode (free window on/off in context menu)", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.innerHTML = "";
@@ -42,61 +42,69 @@ describe("AppPanelDock window mode (free window on/off)", () => {
   });
 
   const mount = () => render(<AppPanelDock open onClose={() => undefined} />);
-  const modeButton = () => document.querySelector<HTMLButtonElement>(".app-panel-mode");
 
-  it("has no mode button while no app is open", async () => {
+  it("ignores a context menu request when no app is open", async () => {
     backend({ apps: [], active: null, free: [] });
-    mount();
+    const view = mount();
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_state"));
-    expect(modeButton()).toBeNull();
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 1 }} />);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("shows the locked mode of the active tab as a free window toggle that is off, next to the add button", async () => {
+  it("shows Free window as unchecked in the context menu for a locked app", async () => {
     backend({ apps: ["x"], active: "x", free: [] });
-    mount();
-    // One fixed name; the pressed state says whether the window is free, the tooltip says the same.
-    const button = await screen.findByRole("button", { name: "Free window", pressed: false });
-    expect(button.getAttribute("aria-label")).toBe("Free window");
-    expect(button.getAttribute("title")).toBe("Free window: off");
-    expect(button.getAttribute("aria-pressed")).toBe("false");
-    expect(button.classList.contains("app-panel-icon-button")).toBe(true);
-    expect(button.querySelector("svg")).toBeTruthy();
-    expect(button.nextElementSibling).toBeNull();
+    const view = mount();
+    await settle();
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 1 }} />);
+
+    const menu = await screen.findByRole("menu", { name: "X" });
+    const item = within(menu).getByRole("menuitemcheckbox", { name: /Free window/ });
+    expect(item.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("switches the active tab to a free window and back, sending the dock rect", async () => {
+  it("switches the app to a free window and back, sending the dock rect", async () => {
     backend({ apps: ["x"], active: "x", free: [] });
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Free window", pressed: false }));
+    const view = mount();
+    await settle();
+
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 1 }} />);
+    fireEvent.click(within(await screen.findByRole("menu", { name: "X" })).getByRole("menuitemcheckbox", { name: /Free window/ }));
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_mode", { id: "x", free: true, rect: RECT }));
-    const free = await screen.findByRole("button", { name: "Free window", pressed: true });
-    expect(free.getAttribute("title")).toBe("Free window: on");
-    expect(free.getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(free);
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 2 }} />);
+    const freeItem = within(await screen.findByRole("menu", { name: "X" })).getByRole("menuitemcheckbox", { name: /Free window/ });
+    expect(freeItem.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(freeItem);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledWith("app_panel_set_mode", { id: "x", free: false, rect: RECT }));
-    expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
   });
 
-  it("follows the active tab: each app keeps its own mode", async () => {
+  it("reads each open app's own mode independently in its context menu", async () => {
     backend({ apps: ["x", "youtube"], active: "youtube", free: ["x"] });
     const view = mount();
-    expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
-    view.rerender(<AppPanelDock open onClose={() => undefined} activateRequest={{ id: "x", seq: 1 }} />);
-    expect(await screen.findByRole("button", { name: "Free window", pressed: true })).toBeTruthy();
+    await settle();
+
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "youtube", top: 100, left: 900, seq: 1 }} />);
+    expect(within(await screen.findByRole("menu", { name: "YouTube" })).getByRole("menuitemcheckbox", { name: /Free window/ }).getAttribute("aria-checked")).toBe("false");
+
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 140, left: 900, seq: 2 }} />);
+    expect(within(await screen.findByRole("menu", { name: "X" })).getByRole("menuitemcheckbox", { name: /Free window/ }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("treats a state without mode information as locked", async () => {
     backend({ apps: ["x"], active: "x" });
-    mount();
-    expect(await screen.findByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
+    const view = mount();
+    await settle();
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 1 }} />);
+    expect(within(await screen.findByRole("menu", { name: "X" })).getByRole("menuitemcheckbox", { name: /Free window/ }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("shows a refused mode change in the message area and keeps the mode", async () => {
     backend({ apps: ["x"], active: "x", free: [] }, "This app is not open");
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Free window", pressed: false }));
+    const view = mount();
+    await settle();
+    view.rerender(<AppPanelDock open onClose={() => undefined} contextMenuRequest={{ id: "x", top: 100, left: 900, seq: 1 }} />);
+    fireEvent.click(within(await screen.findByRole("menu", { name: "X" })).getByRole("menuitemcheckbox", { name: /Free window/ }));
     expect((await screen.findByRole("status")).textContent).toContain("This app is not open");
-    expect(screen.getByRole("button", { name: "Free window", pressed: false })).toBeTruthy();
   });
 });

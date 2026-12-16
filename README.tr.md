@@ -224,6 +224,7 @@ Sorunlar (issue) ve pull request'ler memnuniyetle karşılanır.
 
 - **Dallar**: Özellik dallarını `develop` üzerinden açın ve pull request'leri `develop`'a gönderin. `main` yayımlanan kodu tutar.
 - **Commit'ler**: İngilizce olarak [Conventional Commits](https://www.conventionalcommits.org) biçimini kullanın. Örneğin `fix(app-panel): keep free window inside the dock`.
+- **Dil**: Kod, yorumlar, kullanıcıya görünen metinler, testler, dokümanlar, commit'ler, dallar, issue'lar ve pull request'ler İngilizcedir. CI'da çalışan `node scripts/check-english.mjs`, kısa istisna listesi (çevrilmiş README ve Unicode test verileri) dışında Türkçe metin bulursa başarısız olur.
 - **Testler**: Bir davranışı değiştirmeden önce bir test ekleyin ya da güncelleyin. Pull request açmadan önce `npm run test:run` ve `cargo test --locked` komutlarını çalıştırın.
 - **Büyük değişiklikler**: Yaklaşımı birlikte belirleyebilmemiz için önce bir issue açın.
 - **Diğer platformlar**: yerminal'i Linux ya da macOS'ta çalıştırıyorsanız neyin bozulduğuna dair raporlar çok değerlidir.

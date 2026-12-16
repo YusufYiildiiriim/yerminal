@@ -119,18 +119,43 @@ describe("SyncBar", () => {
     expect(await screen.findByRole("button", { name: "Publish branch" })).toBeDisabled();
   });
 
-  it("shows how many commits are waiting to push, and how many to pull inside the menu", async () => {
+  it("shows how many commits are waiting to push and pull directly in the toolbar", async () => {
     const user = userEvent.setup();
-    setup({ branch: "main", upstream: "origin/main", ahead: 2, behind: 3, hasRemote: true });
+    const { onError } = setup({ branch: "main", upstream: "origin/main", ahead: 2, behind: 3, hasRemote: true }, { git_pull: () => "Fast-forward" });
     expect((await screen.findByLabelText("2 commits to push")).textContent).toBe("2");
+    expect(screen.getByLabelText("3 commits to pull").textContent).toBe("3");
     expect(screen.getByRole("button", { name: "Push to remote" })).toBeEnabled();
-    expect(await menuItem(user, /Pull ↓3/)).toBeEnabled();
+    const pull = screen.getByRole("button", { name: "Pull from remote" });
+    expect(pull).toBeEnabled();
+    await user.click(pull);
+    expect(tauri.invoke).toHaveBeenCalledWith("git_pull", { path: "C:/repo" });
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("Pull: Fast-forward"));
+  });
+
+  it("keeps Push and Pull visible and disabled while remote state is loading or unavailable", async () => {
+    setup(undefined);
+    const push = await screen.findByRole("button", { name: "Push to remote" });
+    const pull = screen.getByRole("button", { name: "Pull from remote" });
+    expect(push).toBeDisabled();
+    expect(pull).toBeDisabled();
+  });
+
+  it("disables Pull when there is no remote, no upstream, or HEAD is detached", async () => {
+    setup(NO_REMOTE);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish branch" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Pull from remote" })).toBeDisabled();
+    cleanup();
+
+    setup({ branch: null, upstream: "origin/main", ahead: 0, behind: 1, hasRemote: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Push to remote" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Pull from remote" })).toBeDisabled();
   });
 
   it("offers to publish an unpublished branch and disables pull until then", async () => {
     const user = userEvent.setup();
     const { onChanged, onError } = setup({ branch: "feature", upstream: null, ahead: 0, behind: 0, hasRemote: true }, { git_push: () => "Published feature to origin" });
     const publish = await screen.findByRole("button", { name: "Publish branch" });
+    expect(screen.getByRole("button", { name: "Pull from remote" })).toBeDisabled();
     expect(await menuItem(user, /Pull/)).toBeDisabled();
     await user.keyboard("{Escape}");
     await user.click(publish);

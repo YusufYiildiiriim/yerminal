@@ -46,6 +46,14 @@ pub mod codes {
     pub const REJECTED: &str = "rejected";
     /// The app (the same executable or the same address) is already in the list.
     pub const DUPLICATE: &str = "duplicate";
+    /// A named thing does not exist (a design round, an element of the UI index, an app of the dock).
+    pub const NOT_FOUND: &str = "not_found";
+    /// Design mode is not open for the project (no `design_open` yet).
+    pub const NO_SESSION: &str = "no_session";
+    /// `design_open` could not start the program named by `target.command` (not found, not allowed).
+    pub const LAUNCH_FAILED: &str = "launch_failed";
+    /// The program named by `target.command` started but showed no window in time; it was stopped.
+    pub const NO_WINDOW: &str = "no_window";
 }
 
 /// Which side has to be updated after a [`codes::PROTOCOL_MISMATCH`].

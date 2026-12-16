@@ -58,11 +58,13 @@ describe("SyncBar action menu", () => {
     expect(within(menu).queryByRole("menuitem", { name: /Publish/ })).toBeNull();
   });
 
-  it("shows Push with its count outside the menu, and Fetch, Pull with its count inside it", async () => {
+  it("shows Push and Pull with their counts outside the menu, and Fetch, Pull inside it", async () => {
     const user = userEvent.setup();
     setup({ branch: "main", upstream: "origin/main", ahead: 2, behind: 1, hasRemote: true });
     expect((await screen.findByLabelText("2 commits to push")).textContent).toBe("2");
+    expect(screen.getByLabelText("1 commits to pull").textContent).toBe("1");
     expect(screen.getByRole("button", { name: "Push to remote" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Pull from remote" })).toBeEnabled();
     const menu = await openMenu(user);
     expect(within(menu).getByRole("menuitem", { name: /Fetch/ })).toBeEnabled();
     expect(within(menu).getByRole("menuitem", { name: /Pull.*1/ })).toBeEnabled();

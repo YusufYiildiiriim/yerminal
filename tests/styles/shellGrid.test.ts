@@ -67,6 +67,8 @@ describe("inner corner radii of card children (issue #100 review)", () => {
   it("rounds the children that sit on the app card's top and bottom corners", () => {
     expect(ruleBody(".app-shell[data-theme] .app-panel-header")).toMatch(new RegExp(`border-radius:\\s*${INNER} ${INNER} 0 0`));
     expect(ruleBody(".app-shell[data-theme] .app-panel-content")).toMatch(new RegExp(`border-radius:\\s*0 0 ${INNER} ${INNER}`));
+    expect(ruleBody('.app-shell[data-theme] .app-panel-content[data-headerless="true"]')).toMatch(new RegExp(`border-radius:\\s*${INNER}`));
+    expect(ruleBody(".app-shell[data-theme] .right-rail-design")).toMatch(/margin-top:\s*auto/);
   });
 
   it("rounds the tools card children: the sidebar content takes the card corners", () => {

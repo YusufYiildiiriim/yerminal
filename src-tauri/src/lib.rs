@@ -3,6 +3,7 @@ pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
 pub mod bridge;
+pub mod design;
 pub mod display_path;
 pub mod git;
 pub mod git_gate;
@@ -55,6 +56,15 @@ pub fn run() {
             bridge::bridge_status,
             bridge::approval_app::bridge_approval_current,
             bridge::approval_app::bridge_approval_resolve,
+            design::commands::design_submit_round,
+            design::commands::design_rounds,
+            design::commands::design_round_approve,
+            design::commands::design_session_current,
+            design::commands::design_index_upsert,
+            design::commands::design_scan,
+            design::commands::design_element_at,
+            design::commands::design_element_box,
+            design::commands::design_launched_stop,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
             app_panel::app_panel_close_all,
@@ -136,6 +146,7 @@ pub fn run() {
             if window.label() == "main" && should_close_sessions(event) {
                 // The main window is being destroyed: give hosted app windows back to the desktop (they stay open).
                 app_panel::release_all();
+                design::launch::stop_all();
                 close_all_sessions(window.app_handle());
                 // A waiting approval must not keep the app alive without its main window (closing it cancels).
                 if let Some(approval) = window.app_handle().get_webview_window(bridge::approval::APPROVAL_WINDOW) {
@@ -149,6 +160,7 @@ pub fn run() {
             // Safety net for exits that do not destroy the window first.
             if let tauri::RunEvent::Exit = event {
                 app_panel::release_all();
+                design::launch::stop_all();
                 close_all_sessions(app);
             }
         });
