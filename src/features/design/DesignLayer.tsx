@@ -33,7 +33,7 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
  * the frame filling the stage, and the request/history drawer as a floating popover under the
  * pane header. Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, box, frameRef, viewport, clearTick = 0, note, live, onInteractChange, requestsOpen, onRequestsOpenChange, requestsTriggerRef, onDraftCountChange }: {
+export function DesignLayer({ image, app, design, stage, box, frameRef, viewport, clearTick = 0, note, live, onInteractChange, requestsOpen, onRequestsOpenChange, requestsTriggerRef, onDraftCountChange, setup }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
@@ -49,6 +49,8 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
   clearTick?: number;
   /** Shown in the stage while there is no frame. */
   note: string;
+  /** Shown under the note while there is no target (how to set the design MCP up). */
+  setup?: ReactNode;
   /** A live view (a web page) to mark on instead of a frame; it has no element tree. */
   live?: ReactNode;
   /** Called when toolbar Interact mode turns on or off. */
@@ -250,7 +252,10 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
               {viewport && <DesignViewBar viewport={viewport} />}
             </>
           ) : (
-            <p className="app-panel-hidden-note">{note}</p>
+            <div>
+              <p className="app-panel-hidden-note">{note}</p>
+              {setup}
+            </div>
           )}
         </div>
       </div>

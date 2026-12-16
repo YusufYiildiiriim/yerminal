@@ -59,6 +59,9 @@ describe("DesignPane header target display (#173)", () => {
     expect(screen.queryByRole("combobox", { name: "Design target" })).toBeNull();
     expect(document.querySelector(".design-target-name")?.textContent).toBe("No target");
     expect(vi.mocked(invoke)).not.toHaveBeenCalledWith("app_panel_apps_list");
+    // With no target the stage says how to set the design MCP up and open design mode (#180).
+    expect(screen.getByText("claude mcp add yerminal-design -- npx -y @yerminal/design-mcp")).toBeInTheDocument();
+    expect(screen.getByText(/^Use yerminal-design-mcp: open/)).toBeInTheDocument();
 
     rerender(<DesignPane design={makeDesign({ target: { url: "http://localhost:5173/preview" } })} />);
     expect(document.querySelector(".design-target-name")?.textContent).toBe("localhost:5173");

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { SnapshotImage } from "../app-panel/snapshotImage";
+import { DesignMcpSetupPanel } from "../ai-setup/mcpSetup";
 import { DesignLayer, type DesignApp } from "./DesignLayer";
 import { hostOf } from "./designTypes";
 import type { useDesign } from "./useDesign";
@@ -176,6 +177,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
         viewport={viewport}
         clearTick={clearTick}
         note={note}
+        setup={!targetId && !url ? <DesignMcpSetupPanel /> : undefined}
         live={live}
         onInteractChange={handleInteractChange}
         requestsOpen={requestsOpen}
