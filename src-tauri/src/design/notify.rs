@@ -15,7 +15,7 @@ pub struct NotifyOutcome {
 
 /// The line typed for round `n`.
 pub fn message(n: u32) -> String {
-    format!("Tasarım turu #{n} hazır, design MCP ile al ve uygula.")
+    format!("Design round #{n} is ready: call design_get_round and apply it.")
 }
 
 /// Tells the terminal of `session` that round `n` is ready. The text and the Enter (`\r`) are two
@@ -85,11 +85,18 @@ mod tests {
         assert_eq!(
             w,
             vec![
-                ("t1".to_owned(), "Tasarım turu #3 hazır, design MCP ile al ve uygula.".to_owned()),
+                ("t1".to_owned(), "Design round #3 is ready: call design_get_round and apply it.".to_owned()),
                 ("t1".to_owned(), "\r".to_owned()),
             ]
         );
         assert!(!w[0].1.contains('\x1b'), "no bracketed paste wrapper");
+    }
+
+    #[test]
+    fn the_line_is_english_ascii_and_names_the_mcp_tool() {
+        let line = message(12);
+        assert_eq!(line, "Design round #12 is ready: call design_get_round and apply it.");
+        assert!(line.is_ascii(), "the agent line must be plain English");
     }
 
     #[test]
