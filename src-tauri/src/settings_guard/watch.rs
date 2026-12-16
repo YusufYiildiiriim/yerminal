@@ -1,5 +1,5 @@
-//! Ayar klasörleri için izleyici + bekleyen soru kuyruğu (issue #165). UI sözleşmesi:
-//! olay `settings-external-change` `{file}`, komutlar `settings_guard_pending`,
+//! Watcher for the settings folders and the queue of pending questions (issue #165). UI contract:
+//! event `settings-external-change` `{file}`, komutlar `settings_guard_pending`,
 //! `settings_guard_resolve(file, accept)`.
 
 use super::{accept, check, reject, CheckResult, TRACKED};
@@ -23,7 +23,7 @@ struct ChangePayload {
     file: String,
 }
 
-/// Dosya adına göre ayar klasörü (agents.toml: config, mağaza: data).
+/// The settings folder of a file (agents.toml: config, the app store: data).
 fn dir_of(app: &AppHandle, file: &str) -> Option<PathBuf> {
     match file {
         "agents.toml" => app.path().app_config_dir().ok(),
@@ -38,7 +38,7 @@ fn watched_dirs(app: &AppHandle) -> Vec<PathBuf> {
     dirs
 }
 
-/// Kuyruğa ekler; yeni eklendiyse true (aynı dosya iki kez girmez).
+/// Adds to the queue; true when it was new (a file is never queued twice).
 pub(crate) fn enqueue(pending: &Mutex<Vec<String>>, file: &str) -> bool {
     let mut q = pending.lock().unwrap_or_else(|e| e.into_inner());
     if q.iter().any(|f| f == file) {
@@ -48,8 +48,8 @@ pub(crate) fn enqueue(pending: &Mutex<Vec<String>>, file: &str) -> bool {
     true
 }
 
-/// Denetler; (kuyruğa yeni eklenenler, kuyruktan düşenler) döndürür.
-/// Düşen = kuyrukta bekleyen ama artık eşleşen (ör. Yerminal kendisi kaydetti).
+/// Checks the files; returns (newly queued, dropped from the queue).
+/// Dropped = queued but matching again (e.g. Yerminal saved the file itself).
 pub(crate) fn scan_dir_diff(
     dir: &Path,
     files: &[&str],
@@ -77,7 +77,7 @@ pub(crate) fn scan_dir_diff(
     (added, cleared)
 }
 
-/// Klasörde izlenen dosyaları denetler; kuyruğa yeni eklenenleri döndürür.
+/// Checks the tracked files in a folder; returns the newly queued ones.
 pub(crate) fn scan_dir(dir: &Path, files: &[&str], pending: &Mutex<Vec<String>>) -> Vec<String> {
     scan_dir_diff(dir, files, pending).0
 }
@@ -99,7 +99,7 @@ fn scan_all(app: &AppHandle, emit: bool) {
     }
 }
 
-/// Açılış denetimi: bekleyenleri kuyruğa alır (UI açılınca `pending` ile sorar).
+/// Startup check: queues the changed files (the UI asks through `pending` once it is up).
 pub fn startup_check(app: &AppHandle) {
     scan_all(app, false);
 }
@@ -126,7 +126,7 @@ pub fn start(app: AppHandle) {
     });
 }
 
-/// Kullanıcı kararı: kabul ya da last-good'a geri dön; kuyruktan çıkar.
+/// The user's decision: accept, or go back to last-good; removes the file from the queue.
 pub(crate) fn resolve_in(
     dir: &Path,
     file: &str,

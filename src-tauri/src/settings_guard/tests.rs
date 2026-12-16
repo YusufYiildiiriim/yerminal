@@ -57,7 +57,7 @@ fn corrupt_hash_file_does_not_panic() {
     let d = tempdir().unwrap();
     fs::write(d.path().join(F), b"a = 1").unwrap();
     fs::write(d.path().join(HASH_FILE), b"\xff\xfe garbage\nagents.toml\n\t\nagents.toml\tzz\n").unwrap();
-    // saklı hash geçersiz => ilk görüş gibi davranır, panik yok
+    // an invalid stored hash acts like first sight, no panic
     let _ = check(d.path(), F);
 }
 

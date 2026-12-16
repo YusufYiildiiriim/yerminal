@@ -224,6 +224,7 @@ Issues and pull requests are welcome.
 
 - **Branches**: create feature branches from `develop` and open pull requests into `develop`. `main` holds the released code.
 - **Commits**: use [Conventional Commits](https://www.conventionalcommits.org) in English, for example `fix(app-panel): keep free window inside the dock`.
+- **Language**: code, comments, user-facing text, tests, docs, commits, branches, issues and pull requests are in English. `node scripts/check-english.mjs` (run in CI) fails on Turkish text outside its short allowlist (the translated README and Unicode test fixtures).
 - **Tests**: add or update a test before you change behavior. Run `npm run test:run` and `cargo test --locked` before you open a pull request.
 - **Larger changes**: open an issue first so we can agree on the approach.
 - **Other platforms**: if you run yerminal on Linux or macOS, reports on what breaks are especially valuable.
