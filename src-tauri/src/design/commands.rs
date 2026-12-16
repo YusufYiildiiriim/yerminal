@@ -66,7 +66,7 @@ pub fn upsert_core<H: DesignHost>(host: &H, project: &str, keys: &[ElementKey]) 
     upsert_keys(&data_dir(host)?, &project.key, &project.root_text(), keys)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn design_submit_round(
     app: tauri::AppHandle,
     project: String,
@@ -78,12 +78,12 @@ pub fn design_submit_round(
     submit_round_core(&app, &project, target, items, include_image, image).map_err(String::from)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn design_rounds(app: tauri::AppHandle, project: String) -> Result<Vec<Round>, String> {
     rounds_core(&app, &project).map_err(String::from)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn design_round_approve(app: tauri::AppHandle, project: String, n: u32) -> Result<Round, String> {
     approve_core(&app, &project, n).map_err(String::from)
 }
@@ -93,7 +93,7 @@ pub fn design_session_current() -> Option<Session> {
     session::current()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn design_index_upsert(app: tauri::AppHandle, project: String, keys: Vec<ElementKey>) -> Result<Vec<String>, String> {
     upsert_core(&app, &project, &keys).map_err(String::from)
 }
@@ -112,7 +112,7 @@ pub fn design_element_at(x: f64, y: f64) -> Option<ElementHit> {
 }
 
 /// The box of element `el` in the project's UI index (a highlight that names only the element).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn design_element_box(app: tauri::AppHandle, project: String, el: String) -> Result<Option<Rect01>, String> {
     element_box_core(&app, &project, &el).map_err(String::from)
 }
