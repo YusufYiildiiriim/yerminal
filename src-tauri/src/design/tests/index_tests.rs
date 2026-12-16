@@ -17,6 +17,18 @@ fn index_with(names: &[&str]) -> (UiIndex, Vec<String>) {
 }
 
 #[test]
+fn a_whole_scan_gets_the_ids_one_by_one_lookups_would_give() {
+    let (mut one_by_one, _) = index_with(&["save", "open"]);
+    let mut batch = one_by_one.clone();
+    let scan = [key("open"), key("new"), key("save"), key("new"), key("close")];
+    let expected: Vec<String> = scan.iter().map(|k| one_by_one.ensure_element(k)).collect();
+    assert_eq!(batch.ensure_elements(&scan), expected);
+    assert_eq!(expected, ["E2", "E3", "E1", "E3", "E4"]);
+    assert_eq!(batch.next_id, one_by_one.next_id);
+    assert_eq!(batch.elements.keys().collect::<Vec<_>>(), one_by_one.elements.keys().collect::<Vec<_>>());
+}
+
+#[test]
 fn the_same_key_gives_the_same_id() {
     let mut index = UiIndex::new("proj");
     let a = index.ensure_element(&key("save"));
