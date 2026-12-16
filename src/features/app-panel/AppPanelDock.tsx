@@ -235,12 +235,18 @@ export function AppPanelDock({
     if (bringForward.current(shownId)) bringing.current = bringKey;
   }, [bringKey, shownId]);
 
+  // `scopePanel` builds a new `state.apps` array on every render, so the report depends on its
+  // content: depending on the array itself re-reported on every render, and a parent that stores
+  // the list (App does) rendered again, a render loop that kept one core busy.
+  const openAppsKey = state.apps.join("\n");
+  const openAppIds = useRef(state.apps);
+  openAppIds.current = state.apps;
   useEffect(() => {
     onAppsChange?.(
-      state.apps.map((id) => ({ id, name: nameOf(id, apps, seenNames.current), realIcon: realIcons[id] ?? null })),
+      openAppIds.current.map((id) => ({ id, name: nameOf(id, apps, seenNames.current), realIcon: realIcons[id] ?? null })),
       state.active,
     );
-  }, [state.apps, state.active, apps, realIcons, onAppsChange]);
+  }, [openAppsKey, state.active, apps, realIcons, onAppsChange]);
 
   const lastActivateSeq = useRef<number | null>(null);
   const activateRef = useRef(activate);

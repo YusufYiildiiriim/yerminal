@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useCallback, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({
@@ -54,6 +55,25 @@ describe("AppPanelDock apps per workspace", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("reports the open apps once per change, not on every render (no render loop with a parent that stores them)", async () => {
+    const reports: number[] = [];
+    function Parent() {
+      const apps = useWorkspaceApps({ enabled: true, workspaceId: "a", workspaceIds: WORKSPACES });
+      const [, setOpen] = useState<unknown[]>([]);
+      const onAppsChange = useCallback((next: unknown[]) => { reports.push(next.length); setOpen(next); }, []);
+      return <AppPanelDock open onClose={() => {}} placement={apps.placement} onPlacementChange={apps.setPlacement} appIcons={apps.icons} onAppIconChange={apps.setIcon} scope={apps.scope} onAppsChange={onAppsChange} />;
+    }
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    render(<Parent />);
+    await launch("YouTube", "youtube");
+    await new Promise((r) => setTimeout(r, 50));
+    const settled = reports.length;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reports.length).toBe(settled);
+    expect(settled).toBeLessThan(10);
+    expect(error.mock.calls.some(([m]) => String(m).includes("Maximum update depth"))).toBe(false);
   });
 
   it("keeps the same hosted apps for every workspace while the setting is off", async () => {
