@@ -13,7 +13,9 @@ export type Op =
   | { op: "text"; from: string; to: string }
   | { op: "align"; els: string[]; align: AlignKind; gap?: number }
   | { op: "draw"; shape: Shape; points: [number, number][] }
-  | { op: "comment" };
+  | { op: "comment" }
+  /** A problem a still frame cannot show: `comment` says what happens, the rest when and how. */
+  | { op: "behavior"; trigger?: string; steps?: string; expected?: string };
 
 interface ItemBase {
   id: string;
@@ -110,6 +112,7 @@ export function describe(item: Item): string {
     case "align": return `Align ${item.align.replace("_", " ")} ${item.els.join(", ")}${item.gap !== undefined ? ` (gap ${item.gap})` : ""}`;
     case "draw": return SHAPE_NAME[item.shape];
     case "comment": return "Comment";
+    case "behavior": return item.trigger ? `Behavior: ${item.trigger}` : "Behavior";
   }
 }
 

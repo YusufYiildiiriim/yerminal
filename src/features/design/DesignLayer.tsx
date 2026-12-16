@@ -24,7 +24,7 @@ async function elementAt([x, y]: [number, number]): Promise<ElementHit | null> {
   if (!isTauri()) return null;
   try { return await invoke<ElementHit | null>("design_element_at", { x, y }); } catch { return null; }
 }
-const TOOL_OF: Record<Item["op"], Tool> = { move: "move", resize: "resize", color: "color", text: "text", align: "align", draw: "draw", comment: "comment" };
+const TOOL_OF: Record<Item["op"], Tool> = { move: "move", resize: "resize", color: "color", text: "text", align: "align", draw: "draw", comment: "comment", behavior: "behavior" };
 const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
 
 /**
@@ -136,7 +136,8 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
     const willInteract = next === "interact";
     stop();
     setTool(next);
-    if (next === "align") { setPending({}); setDrawerTab("current"); }
+    // Align collects elements and Behavior needs no area: their form opens at once.
+    if (next === "align" || next === "behavior") { setPending({}); setDrawerTab("current"); }
     if (wasInteract !== willInteract) onInteractChange?.(willInteract);
   };
 
@@ -148,7 +149,7 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
       return setPending({ area: hit.bounds });
     }
     if (hit) { setGhost(NO_GHOST); setDrawerTab("current"); return setPending({ area: hit.bounds, el: hit.id }); }
-    if (tool === "comment") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({}); }
+    if (tool === "comment" || tool === "behavior") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({}); }
   };
 
   const onMark = (mark: Mark) => {
@@ -159,7 +160,7 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
     }
     if (mark.kind === "click") return void onClick(mark.point);
     if (tool === "align") return;
-    if (NEEDS_AREA.includes(tool) || tool === "comment") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({ area: mark.area }); }
+    if (NEEDS_AREA.includes(tool) || tool === "comment" || tool === "behavior") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({ area: mark.area }); }
   };
 
   const submit = (raw: Draft) => {

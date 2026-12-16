@@ -10,6 +10,7 @@ const TOOLS: { id: Tool; label: string; hint?: string }[] = [
   { id: "align", label: "Align" },
   { id: "draw", label: "Draw" },
   { id: "comment", label: "Comment" },
+  { id: "behavior", label: "Behavior", hint: "A transition or state problem a still frame cannot show" },
 ];
 const SHAPES: { id: Shape; label: string }[] = [
   { id: "rect", label: "Box" },

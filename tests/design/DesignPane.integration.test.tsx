@@ -406,3 +406,35 @@ describe("DesignPane top-bar Requests popover (#178)", () => {
     expect(await screen.findByRole("button", { name: "Requests (1)" })).toBeInTheDocument();
   });
 });
+
+describe("DesignPane Behavior tool (#185)", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    hostMock.capture.mockResolvedValue({ image: null, error: null });
+    hostMock.release.mockResolvedValue(undefined);
+  });
+
+  it("opens a form for a problem a still frame cannot show and sends it as a behavior request", async () => {
+    const design = makeDesign({ target: { url: "http://localhost:5173/" } });
+    render(<DesignPane design={design} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Behavior" }));
+    const form = screen.getByRole("form", { name: "Request details" });
+    fireEvent.submit(form);
+    expect(screen.getByRole("alert").textContent).toBe("Say what happens");
+
+    fireEvent.change(screen.getByLabelText("What happens"), { target: { value: "The layout jumps for a moment" } });
+    fireEvent.change(screen.getByLabelText("When"), { target: { value: "Home -> Settings" } });
+    fireEvent.change(screen.getByLabelText("Steps (optional)"), { target: { value: "Open Home, click Settings" } });
+    fireEvent.change(screen.getByLabelText("Expected (optional)"), { target: { value: "No jump" } });
+    fireEvent.submit(form);
+
+    expect(screen.getByText("Behavior: Home -> Settings - The layout jumps for a moment")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Send/ }));
+    await waitFor(() => expect(design.send).toHaveBeenCalled());
+    const [, items] = vi.mocked(design.send).mock.calls[0];
+    expect(items).toEqual([
+      { id: "i1", op: "behavior", comment: "The layout jumps for a moment", trigger: "Home -> Settings", steps: "Open Home, click Settings", expected: "No jump", area: undefined },
+    ]);
+  });
+});

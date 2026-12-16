@@ -116,6 +116,17 @@ pub enum Op {
     Align { els: Vec<String>, align: AlignKind, #[serde(default)] gap: Option<u32> },
     Draw { shape: Shape, points: Vec<[f64; 2]> },
     Comment {},
+    /// A problem a still frame cannot show (a transition, a flash, a state after an action):
+    /// `comment` says what happens, `trigger` when (screen change or action), `steps` how to see
+    /// it, `expected` what should happen instead.
+    Behavior {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trigger: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        steps: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<String>,
+    },
 }
 
 /// One request of a round.
@@ -241,6 +252,14 @@ pub fn validate_item(item: &Item) -> Result<(), String> {
             if item.comment.as_deref().map_or(true, |c| c.trim().is_empty()) {
                 return Err("A comment item needs a `comment`".into());
             }
+        }
+        Op::Behavior { trigger, steps, expected } => {
+            if item.comment.as_deref().map_or(true, |c| c.trim().is_empty()) {
+                return Err("A behavior item needs a `comment` saying what happens".into());
+            }
+            check_optional_text("`trigger`", trigger)?;
+            check_optional_text("`steps`", steps)?;
+            check_optional_text("`expected`", expected)?;
         }
     }
     Ok(())

@@ -55,6 +55,21 @@ fn every_op_has_a_refused_example() {
 }
 
 #[test]
+fn a_behavior_item_describes_what_happens_when_and_how_to_see_it() {
+    passes(json!({ "op": "behavior", "comment": "The layout jumps for a moment", "trigger": "Home -> Settings", "steps": "Open Home, click Settings", "expected": "No jump" }));
+    passes(json!({ "op": "behavior", "comment": "Flashes white" }));
+    passes(json!({ "op": "behavior", "comment": "Header flickers", "el": "E3", "area": { "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.1 } }));
+    fails(json!({ "op": "behavior" }));
+    fails(json!({ "op": "behavior", "comment": "  ", "trigger": "Home -> Settings" }));
+    fails(json!({ "op": "behavior", "comment": "Jumps", "steps": "x".repeat(2001) }));
+    let item = parsed(json!({ "op": "behavior", "comment": "Jumps", "trigger": "Back" }));
+    let back = serde_json::to_value(&item).unwrap();
+    assert_eq!(back["op"], "behavior");
+    assert_eq!(back["trigger"], "Back");
+    assert!(back.get("steps").is_none(), "empty fields are left out: {back}");
+}
+
+#[test]
 fn a_drawing_holds_at_most_200_points() {
     let points = |n: usize| (0..n).map(|i| json!([i as f64 / 1000.0, 0.5])).collect::<Vec<_>>();
     passes(json!({ "op": "draw", "shape": "path", "points": points(200) }));

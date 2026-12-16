@@ -22,6 +22,9 @@ function itemSummary(item: Item): string | null {
   if (item.op === "text") {
     parts.push(`"${item.from}" → "${item.to}"`);
   }
+  if (item.op === "behavior" && item.trigger) {
+    parts.push(`When: ${item.trigger}`);
+  }
   if (item.comment) {
     parts.push(item.comment);
   }

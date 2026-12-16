@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { isElementId, isHex, type AlignKind, type ColorProp, type Draft, type Item, type Rect01 } from "./designTypes";
 
-export type Tool = "interact" | "move" | "resize" | "color" | "text" | "align" | "draw" | "comment";
+export type Tool = "interact" | "move" | "resize" | "color" | "text" | "align" | "draw" | "comment" | "behavior";
 
 /** Pixel change of the ghost preview (the layer draws it, the form shows and types the numbers). */
 export interface Ghost { dx: number; dy: number; dw: number; dh: number }
@@ -35,6 +35,9 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
   const [els, setEls] = useState(initial?.op === "align" ? initial.els.join(", ") : "");
   useEffect(() => { if (picked && picked.length > 0) setEls(picked.join(", ")); }, [picked]);
   const [comment, setComment] = useState(initial?.comment ?? "");
+  const [trigger, setTrigger] = useState(initial?.op === "behavior" ? initial.trigger ?? "" : "");
+  const [steps, setSteps] = useState(initial?.op === "behavior" ? initial.steps ?? "" : "");
+  const [expected, setExpected] = useState(initial?.op === "behavior" ? initial.expected ?? "" : "");
   const [error, setError] = useState<string | null>(null);
 
   const submit = (event: FormEvent) => {
@@ -62,6 +65,11 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
       case "comment":
         if (!comment.trim()) return fail("Write the comment");
         return onSubmit({ ...base, op: "comment" });
+      case "behavior": {
+        if (!comment.trim()) return fail("Say what happens");
+        const text = (value: string) => value.trim() || undefined;
+        return onSubmit({ ...base, op: "behavior", trigger: text(trigger), steps: text(steps), expected: text(expected) });
+      }
       default: return undefined;
     }
   };
@@ -107,7 +115,16 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
           </div>
         </>
       )}
-      <label>{tool === "comment" && !onlyNote ? "Comment" : "Note (optional)"}<textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+      {!onlyNote && tool === "behavior" ? (
+        <>
+          <label>What happens<textarea rows={2} value={comment} placeholder="The layout jumps for a moment" onChange={(e) => setComment(e.target.value)} /></label>
+          <label>When<input type="text" value={trigger} placeholder="Home -> Settings, after saving, on resize..." onChange={(e) => setTrigger(e.target.value)} /></label>
+          <label>Steps (optional)<textarea rows={2} value={steps} onChange={(e) => setSteps(e.target.value)} /></label>
+          <label>Expected (optional)<input type="text" value={expected} onChange={(e) => setExpected(e.target.value)} /></label>
+        </>
+      ) : (
+        <label>{tool === "comment" && !onlyNote ? "Comment" : "Note (optional)"}<textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+      )}
       {error && <p className="design-error" role="alert">{error}</p>}
       <div className="design-row design-actions">
         <button type="submit" className="app-panel-name-button">{initial ? "Save" : "Add"}</button>
