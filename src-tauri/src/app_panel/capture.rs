@@ -51,14 +51,17 @@ pub fn snapshot_offset(outer: PhysicalRect, clip: PhysicalRect, dock: PhysicalRe
 }
 
 /// Payload for the page: width and height as little-endian u32, the offset from the dock box as
-/// little-endian i32 (see `snapshot_offset`), then raw BGRA rows.
+/// little-endian i32 (see `snapshot_offset`), then RGBA rows (`pixels` is BGRA, as captured).
 pub fn snapshot_bytes(width: u32, height: u32, offset: (i32, i32), pixels: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(16 + pixels.len());
     out.extend_from_slice(&width.to_le_bytes());
     out.extend_from_slice(&height.to_le_bytes());
     out.extend_from_slice(&offset.0.to_le_bytes());
     out.extend_from_slice(&offset.1.to_le_bytes());
-    out.extend_from_slice(pixels);
+    // BGRA -> RGBA while copying, so the page can hand the rows to a canvas as they are.
+    for &[b, g, r, a] in pixels.as_chunks::<4>().0 {
+        out.extend_from_slice(&[r, g, b, a]);
+    }
     out
 }
 
