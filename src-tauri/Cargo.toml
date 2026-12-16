@@ -38,6 +38,11 @@ tokio = { version = "1.54", features = ["net", "io-util", "sync", "rt", "time"] 
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Accessibility"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Pipes", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
+# Dependencies (git2, sysinfo, windows, image, sha2...) are built optimized in dev too, so `npm run dev`
+# runs close to release speed; the crate itself stays fast to rebuild.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
