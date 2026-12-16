@@ -68,7 +68,7 @@ describe("DesignPane header target display (#173)", () => {
   });
 });
 
-describe("DesignPane draggable desktop canvas (#171)", () => {
+describe("DesignPane stage view: move, size and zoom (#171, #183)", () => {
   const sampleImage = { width: 400, height: 300, offsetX: 0, offsetY: 0, rgba: new Uint8ClampedArray(400 * 300 * 4) };
 
   beforeEach(() => {
@@ -83,26 +83,104 @@ describe("DesignPane draggable desktop canvas (#171)", () => {
     } as unknown as CanvasRenderingContext2D);
   });
 
-  it("moves snapshot and annotation surface together when dragging the pan handle and resets on Reset", async () => {
-    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
-
-    const handle = await screen.findByRole("button", { name: "Drag to pan stage" });
-    const canvas = document.querySelector<HTMLElement>(".design-stage-canvas");
-    expect(canvas).not.toBeNull();
-    expect(canvas?.querySelector("[data-app-snapshot]")).not.toBeNull();
-    expect(canvas?.querySelector(".design-surface")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Reset stage position" })).toBeNull();
-
-    fireEvent.pointerDown(handle, { button: 0, clientX: 100, clientY: 100 });
-    fireEvent.pointerMove(window, { clientX: 140, clientY: 125 });
+  const snapshot = () => document.querySelector<HTMLCanvasElement>("[data-app-snapshot] canvas");
+  const stageEl = () => document.querySelector<HTMLElement>(".design-stage")!;
+  const canvasEl = () => document.querySelector<HTMLElement>(".design-stage-canvas")!;
+  /** Holds Space over the stage while `run` runs (the view key). */
+  const withSpace = (run: () => void) => {
+    fireEvent.pointerEnter(stageEl());
+    fireEvent.keyDown(window, { code: "Space", key: " " });
+    run();
+    fireEvent.keyUp(window, { code: "Space", key: " " });
+  };
+  const drag = (target: Element, from: [number, number], to: [number, number], init: { button?: number; altKey?: boolean } = {}) => {
+    fireEvent.pointerDown(target, { button: 0, ...init, clientX: from[0], clientY: from[1] });
+    fireEvent.pointerMove(window, { clientX: to[0], clientY: to[1] });
     fireEvent.pointerUp(window);
+  };
 
-    expect(canvas?.style.transform).toBe("translate(40px, 25px)");
-    const resetBtn = await screen.findByRole("button", { name: "Reset stage position" });
-    fireEvent.click(resetBtn);
+  it("moves the view with Space+drag or a middle-button drag; plain and Alt drags stay for marking (#183)", async () => {
+    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
+    await waitFor(() => expect(snapshot()).not.toBeNull());
+    expect(screen.queryByRole("button", { name: "Drag to pan stage" })).toBeNull();
+    const surface = document.querySelector(".design-surface")!;
 
-    await waitFor(() => expect(canvas?.style.transform).toMatch(/^translate\(0px(?:,\s*0px)?\)$/));
-    expect(screen.queryByRole("button", { name: "Reset stage position" })).toBeNull();
+    drag(surface, [100, 100], [140, 125]);
+    expect(canvasEl().style.transform).toMatch(/^translate\(0px(, 0px)?\) scale\(1\)$/);
+
+    drag(surface, [100, 100], [140, 125], { altKey: true });
+    expect(canvasEl().style.transform).toMatch(/^translate\(0px(, 0px)?\) scale\(1\)$/);
+
+    withSpace(() => drag(surface, [100, 100], [140, 125]));
+    expect(canvasEl().style.transform).toBe("translate(40px, 25px) scale(1)");
+    expect(stageEl().getAttribute("data-space")).toBeNull();
+
+    drag(surface, [0, 0], [10, 5], { button: 1 });
+    expect(canvasEl().style.transform).toBe("translate(50px, 30px) scale(1)");
+    expect(canvasEl().querySelector("[data-app-snapshot]")).not.toBeNull();
+    expect(canvasEl().querySelector(".design-surface")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset stage view" }));
+    expect(canvasEl().style.transform).toMatch(/^translate\(0px(, 0px)?\) scale\(1\)$/);
+    expect(screen.queryByRole("button", { name: "Reset stage view" })).toBeNull();
+  });
+
+  it("gives the target a real size from a preset or an Alt+right drag and takes a new frame at that size (#183)", async () => {
+    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
+    await waitFor(() => expect(snapshot()).not.toBeNull());
+    expect(hostMock.capture).toHaveBeenCalledTimes(1);
+    expect(hostMock.capture).toHaveBeenLastCalledWith("desktop-app", expect.any(Function), "C:/repo");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Target size" }), { target: { value: "phone" } });
+    const box = document.querySelector<HTMLElement>(".design-target")!;
+    expect(box.style.width).toBe("390px");
+    expect(box.style.height).toBe("844px");
+    await waitFor(() => expect(hostMock.capture).toHaveBeenCalledTimes(2));
+
+    withSpace(() => drag(stageEl(), [10, 10], [40, 30], { button: 2 }));
+    expect(box.style.width).toBe("420px");
+    expect(box.style.height).toBe("864px");
+    await waitFor(() => expect(hostMock.capture).toHaveBeenCalledTimes(3));
+
+    drag(document.querySelector("[data-edge=right]")!, [0, 0], [-20, 50]);
+    expect(box.style.width).toBe("400px");
+    expect(box.style.height).toBe("864px");
+  });
+
+  it("zooms the view with Ctrl+wheel and the zoom buttons without resizing the target (#183)", async () => {
+    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
+    await waitFor(() => expect(snapshot()).not.toBeNull());
+
+    fireEvent.wheel(stageEl(), { ctrlKey: true, deltaY: -100 });
+    expect(canvasEl().style.transform).toMatch(/^translate\(0px(, 0px)?\) scale\(1.1\)$/);
+    fireEvent.wheel(stageEl(), { deltaY: -100 });
+    expect(canvasEl().style.transform).toMatch(/^translate\(0px(, 0px)?\) scale\(1.1\)$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(screen.getByLabelText("Zoom").textContent).toBe("88%");
+    expect(hostMock.capture).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Space alone in text fields and outside the stage, and stops its default over the stage", async () => {
+    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
+    await waitFor(() => expect(snapshot()).not.toBeNull());
+    const field = document.body.appendChild(document.createElement("textarea"));
+    expect(fireEvent.keyDown(window, { code: "Space", key: " " })).toBe(true);
+    fireEvent.pointerEnter(stageEl());
+    expect(fireEvent.keyDown(field, { code: "Space", key: " " })).toBe(true);
+    expect(fireEvent.keyDown(window, { code: "Space", key: " " })).toBe(false);
+    expect(stageEl().getAttribute("data-space")).toBe("true");
+    fireEvent.keyUp(window, { code: "Space", key: " " });
+    expect(stageEl().getAttribute("data-space")).toBeNull();
+    field.remove();
+  });
+
+  it("collapses the tools to give the target room and brings them back", async () => {
+    render(<DesignPane design={makeDesign({ target: { appId: "desktop-app", name: "Desktop App" } })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hide design tools" }));
+    expect(screen.queryByRole("button", { name: "Align" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show design tools" }));
+    expect(screen.getByRole("button", { name: "Align" })).not.toBeNull();
   });
 });
 
@@ -138,13 +216,19 @@ describe("DesignPane toolbar Interact mode (#172)", () => {
 
   it("starts native interact on desktop target and refreshes snapshot when leaving Interact", async () => {
     render(<DesignPane design={makeDesign({ project: "C:/repo", target: { appId: "desktop-app", name: "Desktop App" } })} />);
-    await screen.findByRole("button", { name: "Drag to pan stage" });
+    await waitFor(() => expect(document.querySelector("[data-app-snapshot] canvas")).not.toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    const canvas = document.querySelector<HTMLElement>(".design-stage-canvas")!;
+    expect(canvas.style.transform).toContain("scale(1.25)");
 
     fireEvent.click(screen.getByRole("button", { name: "Interact" }));
-    expect(hostMock.interactStart).toHaveBeenCalledWith("desktop-app", expect.any(HTMLElement));
+    expect(hostMock.interactStart).toHaveBeenCalledWith("desktop-app", expect.any(Function));
+    // The real window cannot be scaled: the view is at 100% while interacting.
+    expect(canvas.style.transform).toContain("scale(1)");
 
     fireEvent.click(screen.getByRole("button", { name: "Comment" }));
-    await waitFor(() => expect(hostMock.interactEnd).toHaveBeenCalledWith("desktop-app", expect.any(HTMLElement), "C:/repo"));
+    await waitFor(() => expect(hostMock.interactEnd).toHaveBeenCalledWith("desktop-app", expect.any(Function), "C:/repo"));
+    expect(canvas.style.transform).toContain("scale(1.25)");
     await waitFor(() => expect(document.querySelector<HTMLCanvasElement>("[data-app-snapshot] canvas")?.width).toBe(420));
   });
 });
@@ -172,13 +256,13 @@ describe("DesignPane Clear button (#175)", () => {
       rounds: [{ n: 1, status: "resolved", items: [{ id: "i1", op: "comment", comment: "Tighten padding" }] }],
     });
     render(<DesignPane design={design} />);
-    const handle = await screen.findByRole("button", { name: "Drag to pan stage" });
+    await waitFor(() => expect(document.querySelector("[data-app-snapshot] canvas")).not.toBeNull());
 
-    // Pan the stage
-    fireEvent.pointerDown(handle, { button: 0, clientX: 50, clientY: 50 });
+    // Move the view (middle-button drag)
+    fireEvent.pointerDown(document.querySelector(".design-stage")!, { button: 1, clientX: 50, clientY: 50 });
     fireEvent.pointerMove(window, { clientX: 90, clientY: 80 });
     fireEvent.pointerUp(window);
-    expect(document.querySelector<HTMLElement>(".design-stage-canvas")?.style.transform).toBe("translate(40px, 30px)");
+    expect(document.querySelector<HTMLElement>(".design-stage-canvas")?.style.transform).toBe("translate(40px, 30px) scale(1)");
 
     // Open a pending form (Align opens a form immediately)
     fireEvent.click(screen.getByRole("button", { name: "Align" }));
@@ -189,7 +273,7 @@ describe("DesignPane Clear button (#175)", () => {
     expect(design.setHighlight).toHaveBeenCalledWith(null);
     expect(design.setMessage).toHaveBeenCalledWith(null);
     expect(document.querySelector(".design-form")).toBeNull();
-    await waitFor(() => expect(document.querySelector<HTMLElement>(".design-stage-canvas")?.style.transform).toMatch(/^translate\(0px(?:,\s*0px)?\)$/));
+    await waitFor(() => expect(document.querySelector<HTMLElement>(".design-stage-canvas")?.style.transform).toMatch(/^translate\(0px(, 0px)?\) scale\(1\)$/));
     // Active round is hidden from Current view, while design.rounds itself is untouched
     expect(screen.queryByRole("heading", { name: /Round #1/ })).toBeNull();
     expect(design.rounds).toHaveLength(1);

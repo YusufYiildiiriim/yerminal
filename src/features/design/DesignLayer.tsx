@@ -9,7 +9,8 @@ import { DesignSurface, type Mark } from "./DesignSurface";
 import { DesignToolbar } from "./DesignToolbar";
 import { MAX_ITEMS, nextId, replaceItem, type Draft, type Item, type Rect01, type Shape, type Target } from "./designTypes";
 import type { useDesign } from "./useDesign";
-import type { DesignStagePan } from "./useDesignStagePan";
+import type { DesignViewport } from "./useDesignViewport";
+import { DesignViewBar } from "./DesignViewBar";
 import "./design.css";
 
 export interface DesignApp { id: string; name: string; kind: Target["kind"]; url?: string }
@@ -32,16 +33,18 @@ const NEEDS_AREA: Tool[] = ["move", "resize", "color", "text"];
  * the frame filling the stage, and the request/history drawer as a floating popover under the
  * pane header. Requests pile up and go to the agent as one round.
  */
-export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTick = 0, note, live, onInteractChange, requestsOpen, onRequestsOpenChange, requestsTriggerRef, onDraftCountChange }: {
+export function DesignLayer({ image, app, design, stage, box, frameRef, viewport, clearTick = 0, note, live, onInteractChange, requestsOpen, onRequestsOpenChange, requestsTriggerRef, onDraftCountChange }: {
   image: SnapshotImage | null;
   app: DesignApp | null;
   design: ReturnType<typeof useDesign>;
   /** The stage box: the design area places the hosted window over it to take the frame. */
   stage: RefObject<HTMLDivElement | null>;
-  /** The frame element wrapping the marking surface (follows pan for desktop targets). */
+  /** The target box inside the stage: the hosted window or page gets its size. */
+  box?: RefObject<HTMLDivElement | null>;
+  /** The frame element wrapping the marking surface. */
   frameRef?: RefObject<HTMLDivElement | null>;
-  /** Drag-to-pan state for desktop targets so snapshot and marks move together. */
-  pan?: DesignStagePan;
+  /** Move, zoom and target size of the stage view. */
+  viewport?: DesignViewport;
   /** Bumped by Clear to reset draft marks, active form and displayed round. */
   clearTick?: number;
   /** Shown in the stage while there is no frame. */
@@ -70,6 +73,7 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
   const [picked, setPicked] = useState<string[]>([]);
   const [drawerTab, setDrawerTab] = useState<"current" | "history">("current");
   const [localRequestsOpen, setLocalRequestsOpen] = useState(false);
+  const [toolsCollapsed, setToolsCollapsed] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const popoverOpen = requestsOpen ?? localRequestsOpen;
@@ -177,10 +181,11 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
 
   const send = async () => {
     if (!app) return;
-    const rect = stage.current?.getBoundingClientRect();
+    // The target's own size (not the zoomed view): the box's layout size, else the stage's.
+    const target = box?.current ?? stage.current;
     const ratio = window.devicePixelRatio || 1;
-    const width = image?.width ?? Math.max(1, Math.round((rect?.width ?? 1000) * ratio));
-    const height = image?.height ?? Math.max(1, Math.round((rect?.height ?? 600) * ratio));
+    const width = image?.width ?? Math.max(1, Math.round((target?.offsetWidth || 1000) * ratio));
+    const height = image?.height ?? Math.max(1, Math.round((target?.offsetHeight || 600) * ratio));
     setBusy(true);
     const saved = await design.send({ app_id: app.id, app_name: app.name, title: app.name, kind: app.kind, url: app.url, window: { width, height } }, items);
     setBusy(false);
@@ -192,71 +197,56 @@ export function DesignLayer({ image, app, design, stage, frameRef, pan, clearTic
   const form = pending !== null;
   return (
     <div className="design-layer" data-design-layer aria-label="Design layer">
-      <DesignToolbar tool={formTool} shape={shape} onTool={pickTool} onShape={setShape} onClose={design.close} />
+      <DesignToolbar tool={formTool} shape={shape} onTool={pickTool} onShape={setShape} onClose={design.close} collapsed={toolsCollapsed} onCollapsedChange={setToolsCollapsed} />
       <div className="design-body">
-        <div ref={stage} className="design-stage">
-          {live ? (
-            <>
-              {live}
-              <div ref={frameRef} className="design-frame" style={frame} data-interact={interacting}>
-                <DesignSurface
-                  tool={tool}
-                  shape={shape}
-                  items={items}
-                  area={pending?.area}
-                  ghost={ghost}
-                  highlight={design.highlight}
-                  onMark={onMark}
-                  onGhost={setGhost}
-                />
-              </div>
-            </>
-          ) : image ? (
+        <div
+          ref={stage}
+          className="design-stage"
+          data-dragging={viewport?.dragging ?? undefined}
+          data-space={viewport?.spaceHeld ? "true" : undefined}
+          onPointerDownCapture={viewport?.onPointerDownCapture}
+          onContextMenu={viewport?.onContextMenu}
+        >
+          {app ? (
             <>
               <div
                 className="design-stage-canvas"
-                data-dragging={pan?.dragging ? "true" : "false"}
-                style={pan ? { transform: `translate(${pan.offset.x}px, ${pan.offset.y}px)` } : undefined}
+                // The real window cannot be scaled: while interacting the view is shown at 100%.
+                style={viewport ? { transform: `translate(${viewport.offset.x}px, ${viewport.offset.y}px) scale(${interacting ? 1 : viewport.zoom})` } : undefined}
               >
-                <SnapshotView image={image} />
-                <div ref={frameRef} className="design-frame" style={frame} data-interact={interacting}>
-                  <DesignSurface
-                    tool={tool}
-                    shape={shape}
-                    items={items}
-                    area={pending?.area}
-                    ghost={ghost}
-                    highlight={design.highlight}
-                    onMark={onMark}
-                    onGhost={setGhost}
-                  />
-                </div>
-              </div>
-              {pan && (
-                <div className="design-pan-bar">
-                  <button
-                    type="button"
-                    className="design-pan-handle"
-                    aria-label="Drag to pan stage"
-                    title="Drag to move · Double-click to reset"
-                    data-dragging={pan.dragging ? "true" : "false"}
-                    onPointerDown={pan.onPointerDown}
-                    onDoubleClick={pan.reset}
-                  >
-                    Move
-                  </button>
-                  {pan.moved && (
-                    <button
-                      type="button"
-                      className="design-pan-reset"
-                      aria-label="Reset stage position"
-                      onClick={pan.reset}
-                    >
-                      Reset
-                    </button>
+                <div
+                  ref={box}
+                  className="design-target"
+                  data-sized={viewport?.size ? "true" : "false"}
+                  style={viewport?.size ? { width: `${viewport.size.w}px`, height: `${viewport.size.h}px`, left: `calc(50% - ${viewport.size.w / 2}px)`, top: `calc(50% - ${viewport.size.h / 2}px)` } : undefined}
+                >
+                  {live}
+                  {!live && image && <SnapshotView image={image} />}
+                  {(live || image) && (
+                    <div ref={frameRef} className="design-frame" style={frame} data-interact={interacting}>
+                      <DesignSurface
+                        tool={tool}
+                        shape={shape}
+                        items={items}
+                        area={pending?.area}
+                        ghost={ghost}
+                        highlight={design.highlight}
+                        onMark={onMark}
+                        onGhost={setGhost}
+                      />
+                    </div>
+                  )}
+                  {!live && !image && <p className="app-panel-hidden-note">{note}</p>}
+                  {viewport && !interacting && (
+                    <>
+                      <span className="design-resize" data-edge="right" aria-hidden="true" onPointerDown={(event) => viewport.startResize("right", event)} />
+                      <span className="design-resize" data-edge="bottom" aria-hidden="true" onPointerDown={(event) => viewport.startResize("bottom", event)} />
+                      <span className="design-resize" data-edge="corner" aria-hidden="true" onPointerDown={(event) => viewport.startResize("corner", event)} />
+                    </>
                   )}
                 </div>
-              )}
+              </div>
+              {viewport && <DesignViewBar viewport={viewport} />}
             </>
           ) : (
             <p className="app-panel-hidden-note">{note}</p>

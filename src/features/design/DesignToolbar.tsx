@@ -18,13 +18,26 @@ const SHAPES: { id: Shape; label: string }[] = [
   { id: "path", label: "Free" },
 ];
 
-export function DesignToolbar({ tool, shape, onTool, onShape, onClose }: {
+export function DesignToolbar({ tool, shape, onTool, onShape, onClose, collapsed = false, onCollapsedChange }: {
   tool: Tool;
   shape: Shape;
   onTool: (tool: Tool) => void;
   onShape: (shape: Shape) => void;
   onClose: () => void;
+  /** Collapsed: only the current tool shows, so the target gets the room. */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }) {
+  const current = TOOLS.find((t) => t.id === tool) ?? TOOLS[TOOLS.length - 1];
+  if (collapsed) {
+    return (
+      <div className="design-toolbar" role="toolbar" aria-label="Design tools" data-collapsed="true">
+        <button type="button" className="design-tool" aria-pressed="true" title={current.hint}>{current.label}</button>
+        <button type="button" className="design-tool" aria-label="Show design tools" onClick={() => onCollapsedChange?.(false)}>Tools</button>
+        <button type="button" className="design-tool design-exit" onClick={onClose}>Done</button>
+      </div>
+    );
+  }
   return (
     <div className="design-toolbar" role="toolbar" aria-label="Design tools">
       {TOOLS.map((t) => (
@@ -35,6 +48,7 @@ export function DesignToolbar({ tool, shape, onTool, onShape, onClose }: {
           {SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
       )}
+      {onCollapsedChange && <button type="button" className="design-tool design-collapse" aria-label="Hide design tools" title="Hide the tools to give the target more room" onClick={() => onCollapsedChange(true)}>Hide</button>}
       <button type="button" className="design-tool design-exit" onClick={onClose}>Done</button>
     </div>
   );

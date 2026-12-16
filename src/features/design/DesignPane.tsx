@@ -5,7 +5,8 @@ import { DesignLayer, type DesignApp } from "./DesignLayer";
 import { hostOf } from "./designTypes";
 import type { useDesign } from "./useDesign";
 import { useDesignHost } from "./useDesignHost";
-import { useDesignStagePan } from "./useDesignStagePan";
+import { useDesignViewport } from "./useDesignViewport";
+import type { DockRect } from "../app-panel/dockRect";
 import "./design.css";
 import "./design-pane.css";
 
@@ -28,6 +29,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const pane = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const requestsBtnRef = useRef<HTMLButtonElement>(null);
   const { capture, interactStart, interactEnd, release } = useDesignHost();
   const [fullscreen, setFullscreen] = useState(false);
@@ -43,7 +45,19 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const url = design.target?.url ?? null;
   const targetId = url ? null : design.target?.appId ?? null;
   const launched = design.target?.launched && targetId ? targetId : null;
-  const pan = useDesignStagePan(url ?? targetId ?? null);
+  // A resize of a desktop target takes a new frame at the new size; a web page resizes live.
+  const viewport = useDesignViewport({ stage, box: boxRef, resetKey: url ?? targetId ?? null, onResizeEnd: () => { if (!url) setRefresh((n) => n + 1); } });
+  const offsetRef = useRef(viewport.offset);
+  offsetRef.current = viewport.offset;
+  /** The target box where the hosted window goes, in CSS pixels, without the view zoom (the real window cannot be scaled). */
+  const targetRect = (): DockRect | null => {
+    const s = stage.current;
+    if (!s) return null;
+    const r = s.getBoundingClientRect();
+    const b = boxRef.current;
+    if (!b || !b.offsetWidth || !b.offsetHeight) return { x: r.left, y: r.top, width: r.width, height: r.height };
+    return { x: r.left + s.clientLeft + b.offsetLeft + offsetRef.current.x, y: r.top + s.clientTop + b.offsetTop + offsetRef.current.y, width: b.offsetWidth, height: b.offsetHeight };
+  };
   const targetLabel = url ? hostOf(url) : design.target?.name ?? targetId ?? null;
   const app: DesignApp | null = url
     ? { id: "web", name: hostOf(url), kind: "web", url }
@@ -67,7 +81,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     if (url) { setNote(""); void release(); return; }
     if (!targetId) { setNote(NO_TARGET); return; }
     setNote("Taking a frame of the app...");
-    void capture(targetId, stage.current, design.project).then(({ image: next, error }) => {
+    void capture(targetId, targetRect, design.project).then(({ image: next, error }) => {
       if (seq !== captureSeq.current) return;
       setImage(next);
       if (error) setNote(error);
@@ -78,14 +92,14 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
     if (url || !targetId) return;
     if (active && !desktopInteracting.current.active) {
       desktopInteracting.current = { active: true, targetId };
-      void interactStart(targetId, frameRef.current ?? stage.current);
+      void interactStart(targetId, targetRect);
       return;
     }
     if (!active && desktopInteracting.current.active) {
       const id = desktopInteracting.current.targetId ?? targetId;
       desktopInteracting.current = { active: false, targetId: null };
       const seq = ++captureSeq.current;
-      void interactEnd(id, frameRef.current ?? stage.current, design.project).then(({ image: fresh, error }) => {
+      void interactEnd(id, targetRect, design.project).then(({ image: fresh, error }) => {
         if (seq !== captureSeq.current) return;
         if (fresh) setImage(fresh);
         if (error) setNote(error);
@@ -114,7 +128,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
   const clear = () => {
     design.setHighlight(null);
     design.setMessage(null);
-    pan.reset();
+    viewport.reset();
     setClearTick((n) => n + 1);
   };
 
@@ -158,7 +172,8 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
         design={{ ...design, close }}
         stage={stage}
         frameRef={frameRef}
-        pan={pan}
+        box={boxRef}
+        viewport={viewport}
         clearTick={clearTick}
         note={note}
         live={live}

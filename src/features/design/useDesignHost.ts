@@ -10,9 +10,14 @@ export interface Capture { image: SnapshotImage | null; error: string | null }
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 
-function deviceRectOf(element: HTMLElement | null): DockRect | null {
-  if (!element) return null;
-  const rect = toDeviceRect(toDockRect(element.getBoundingClientRect()), window.devicePixelRatio || 1);
+/** Where the hosted window goes: an element's box, or a callback giving the box in CSS pixels
+ * (the design target, measured without the view's zoom). */
+export type RectSource = HTMLElement | null | (() => DockRect | null);
+
+function deviceRectOf(source: RectSource): DockRect | null {
+  const css = typeof source === "function" ? source() : source ? toDockRect(source.getBoundingClientRect()) : null;
+  if (!css) return null;
+  const rect = toDeviceRect(css, window.devicePixelRatio || 1);
   return isDockRectUsable(rect) ? rect : null;
 }
 
@@ -29,7 +34,7 @@ export function useDesignHost() {
   /** Bumped by release: a capture still running then stops and leaves the host alone. */
   const generation = useRef(0);
 
-  const capture = useCallback(async (target: string, frame: HTMLElement | null, project: string | null): Promise<Capture> => {
+  const capture = useCallback(async (target: string, frame: RectSource, project: string | null): Promise<Capture> => {
     if (!isTauri()) return { image: null, error: null };
     const mine = generation.current;
     const stale = () => generation.current !== mine;
@@ -65,7 +70,7 @@ export function useDesignHost() {
     }
   }, []);
 
-  const interactStart = useCallback(async (targetId: string, frameEl: HTMLElement | null): Promise<void> => {
+  const interactStart = useCallback(async (targetId: string, frameEl: RectSource): Promise<void> => {
     if (!targetId || !isTauri()) return;
     const mine = generation.current;
     const rect = deviceRectOf(frameEl) ?? last.current;
@@ -77,7 +82,7 @@ export function useDesignHost() {
     await setHostVisible(true);
   }, []);
 
-  const interactEnd = useCallback(async (targetId: string, frameEl: HTMLElement | null, project: string | null = null): Promise<Capture> => {
+  const interactEnd = useCallback(async (targetId: string, frameEl: RectSource, project: string | null = null): Promise<Capture> => {
     if (!targetId || !isTauri()) return { image: null, error: null };
     const mine = generation.current;
     const stale = () => generation.current !== mine;

@@ -45,10 +45,15 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
   const grab = useRef<{ kind: "ghost"; at: Point; from: Ghost } | null>(null);
   const interacting = tool === "interact";
 
+  // The frame's own size in device pixels: the layout size, which the stage zoom does not change
+  // (the drawn box falls back to it where there is no layout, e.g. tests).
   const size = () => {
-    const rect = box.current?.getBoundingClientRect();
+    const el = box.current;
+    const rect = el?.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
-    return { width: Math.max(1, Math.round((rect?.width ?? 1) * ratio)), height: Math.max(1, Math.round((rect?.height ?? 1) * ratio)) };
+    const width = el?.offsetWidth || rect?.width || 1;
+    const height = el?.offsetHeight || rect?.height || 1;
+    return { width: Math.max(1, Math.round(width * ratio)), height: Math.max(1, Math.round(height * ratio)) };
   };
   const at = (event: PointerEvent): Point => {
     const rect = box.current?.getBoundingClientRect();
