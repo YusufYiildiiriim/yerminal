@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 
 const ALLOWED = new Set([
   "README.tr.md",
+  "scripts/check-english.mjs", // holds the Turkish letter pattern itself
   "README.md:1",
   "LICENSE:3",
   "src-tauri/src/terminal/output/tests.rs",
