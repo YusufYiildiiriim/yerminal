@@ -16,7 +16,7 @@ pub struct Entry {
 
 impl Entry {
     pub fn hosting(&self) -> Hosting {
-        Hosting::of(self.custom, self.mode)
+        Hosting::of_entry(&self.id, self.custom, self.mode)
     }
 }
 

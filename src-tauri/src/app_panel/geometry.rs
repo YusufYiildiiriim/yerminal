@@ -62,6 +62,30 @@ pub fn hosted_frame(
     (window, visible)
 }
 
+/// Insets of a window shown whole (`Hosting::Whole`): only its invisible resize borders, the
+/// distance from the outer rectangle to the visible frame (`DWMWA_EXTENDED_FRAME_BOUNDS`), so
+/// title bar, icon and visible border stay. Without a visible frame inside the outer rectangle
+/// the client insets are used for the sides and bottom, and the top keeps the title bar.
+pub fn whole_insets(window: PhysicalRect, visible: Option<PhysicalRect>, client: Insets) -> Insets {
+    let inside = |v: &PhysicalRect| {
+        v.width > 0
+            && v.height > 0
+            && v.x >= window.x
+            && v.y >= window.y
+            && v.x + v.width <= window.x + window.width
+            && v.y + v.height <= window.y + window.height
+    };
+    match visible.filter(inside) {
+        Some(v) => Insets {
+            left: v.x - window.x,
+            top: v.y - window.y,
+            right: window.x + window.width - (v.x + v.width),
+            bottom: window.y + window.height - (v.y + v.height),
+        },
+        None => Insets { top: 0, ..client },
+    }
+}
+
 /// Caption height in device pixels for a given scale factor.
 pub fn caption_height(scale: f64) -> i32 {
     (CAPTION_HEIGHT_AT_100 * scale).round() as i32

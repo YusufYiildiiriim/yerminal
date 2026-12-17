@@ -8,7 +8,7 @@ use crate::design::uia::tree::*;
 use crate::design::uia::*;
 
 /// The last scan is process-wide: tests that scan run one at a time.
-static SCANS: Mutex<()> = Mutex::new(());
+pub(super) static SCANS: Mutex<()> = Mutex::new(());
 
 const BUTTON: i32 = 50000;
 const EDIT: i32 = 50004;
@@ -165,7 +165,7 @@ fn found(path: &str, depth: usize, r: (i32, i32, i32, i32)) -> Found {
 }
 
 fn raw(found: Vec<Found>) -> RawScan {
-    RawScan { app: "notepad".into(), screen: "Untitled - Notepad".into(), frame: rect(0, 0, 1000, 500), found }
+    RawScan { app: "notepad".into(), screen: "Untitled - Notepad".into(), frame: rect(0, 0, 1000, 500), found, chrome: Vec::new() }
 }
 
 fn three() -> Vec<Found> {
@@ -197,8 +197,8 @@ fn a_scan_fills_the_index_and_answers_points() {
     assert_eq!(index.elements["E1"].key.screen, "Untitled - Notepad");
 
     let hit = element_at_core(0.25, 0.25).unwrap();
-    assert_eq!((hit.id.as_str(), hit.name.as_str()), ("E2", "pane/a"));
-    assert_eq!(element_at_core(0.75, 0.75).unwrap().id, "E3");
+    assert_eq!((hit.id.as_deref(), hit.part.as_deref(), hit.name.as_str()), (Some("E2"), None, "pane/a"));
+    assert_eq!(element_at_core(0.75, 0.75).unwrap().id.as_deref(), Some("E3"));
     assert_eq!(element_at_core(f64::NAN, 0.5), None);
     assert_eq!(element_box_core(&host, &project, "E3").unwrap(), Some(Rect01 { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }));
     assert!(element_box_core(&host, &project, "nope").is_err());
@@ -211,7 +211,7 @@ fn a_scan_fills_the_index_and_answers_points() {
     let index = read_index(&host.data(), &project_key(&root), &project).unwrap();
     assert_eq!(index.elements["E3"].stale_reason, Some(StaleReason::Missing));
     assert_eq!(index.elements["E4"].key.path, "pane/c");
-    assert_eq!(element_at_core(0.05, 0.55).unwrap().id, "E4");
+    assert_eq!(element_at_core(0.05, 0.55).unwrap().id.as_deref(), Some("E4"));
 }
 
 #[test]

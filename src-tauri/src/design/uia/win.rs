@@ -15,6 +15,7 @@ use windows::Win32::UI::Accessibility::{
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
+use super::chrome::{chrome_parts, title_bar_info};
 use super::tree::{screen_of, visible_frame, walk, Found, Limits, NodeProps, ScreenRect, UiTree};
 use super::RawScan;
 use crate::app_panel::{lock_panel, run_bounded};
@@ -107,6 +108,8 @@ pub fn read_active() -> Option<RawScan> {
     let (app, hwnd, clip) = active_window()?;
     let frame = visible_frame(window_rect(hwnd)?, clip);
     let screen = screen_of(&window_title(hwnd));
-    let found = run_bounded(GIVE_UP, move || read_tree(hwnd, Instant::now() + WALK_TIME))??;
-    Some(RawScan { app, screen, frame, found })
+    // A window without a usable tree still has its own chrome (title bar, icon, buttons).
+    let found = run_bounded(GIVE_UP, move || read_tree(hwnd, Instant::now() + WALK_TIME)).flatten().unwrap_or_default();
+    let chrome = chrome_parts(title_bar_info(hwnd).as_ref(), &found, frame);
+    Some(RawScan { app, screen, frame, found, chrome })
 }

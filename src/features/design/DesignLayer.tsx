@@ -17,8 +17,11 @@ import "./design.css";
 export interface DesignApp { id: string; name: string; kind: Target["kind"]; url?: string }
 
 type Pending = { area?: Rect01; el?: string; part?: string };
-/** The element under a click (from the core's last scan of the hosted window). */
-interface ElementHit { id: string; role: string; name: string; bounds: Rect01 }
+/**
+ * The element under a click (from the core's last scan of the hosted window): an element of the
+ * UI index (`id`) or a part of the window chrome (`part`, e.g. `window:title`).
+ */
+interface ElementHit { id?: string; part?: string; role: string; name: string; bounds: Rect01 }
 
 /** The element at a point of the frame; null when the window gave no element tree. */
 async function elementAt([x, y]: [number, number]): Promise<ElementHit | null> {
@@ -147,11 +150,12 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
   const onClick = async (point: [number, number]) => {
     const hit = live ? null : await elementAt(point);
     if (tool === "align") {
-      if (!hit) return;
-      setPicked((now) => (now.includes(hit.id) ? now : [...now, hit.id]));
+      const id = hit?.id;
+      if (!hit || !id) return;
+      setPicked((now) => (now.includes(id) ? now : [...now, id]));
       return setPending({ area: hit.bounds });
     }
-    if (hit) { setGhost(NO_GHOST); setDrawerTab("current"); return setPending({ area: hit.bounds, el: hit.id }); }
+    if (hit) { setGhost(NO_GHOST); setDrawerTab("current"); return setPending({ area: hit.bounds, el: hit.id, part: hit.part }); }
     if (tool === "comment" || tool === "behavior") { setGhost(NO_GHOST); setDrawerTab("current"); setPending({}); }
   };
 

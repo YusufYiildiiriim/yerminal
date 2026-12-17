@@ -7,6 +7,7 @@
 //! Chromium `--app` window with accessibility off) the scan answers `adapter: "none"` and the
 //! layer keeps working with free areas.
 
+pub mod chrome;
 pub mod tree;
 #[cfg(windows)]
 mod win;
@@ -15,6 +16,7 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
+use self::chrome::ChromePart;
 use self::tree::{deepest_at, fraction_of, key_of, Found, Placed01, ScreenRect, MIN_ELEMENTS};
 use super::host::DesignHost;
 use super::index::{element_bounds, upsert_scanned, ElementKey};
@@ -34,6 +36,8 @@ pub struct RawScan {
     /// The part of the window the user sees, in screen pixels; boxes are fractions of it.
     pub frame: ScreenRect,
     pub found: Vec<Found>,
+    /// The window's own title bar, icon and caption buttons (see `chrome`).
+    pub chrome: Vec<ChromePart>,
 }
 
 /// What `design_scan` answers.
@@ -57,10 +61,14 @@ impl ScanOutcome {
     }
 }
 
-/// The element under a point of the layer.
+/// The element under a point of the layer: an element of the UI index (`id`) or a named part of
+/// the window chrome (`part`, e.g. `window:title`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ElementHit {
-    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     pub role: String,
     pub name: String,
     pub bounds: Rect01,
@@ -69,6 +77,8 @@ pub struct ElementHit {
 #[derive(Debug, Clone, PartialEq)]
 struct Scanned {
     id: Option<String>,
+    /// A chrome part (never indexed, so it has no id).
+    part: Option<&'static str>,
     role: String,
     name: String,
     depth: usize,
@@ -76,9 +86,9 @@ struct Scanned {
 }
 
 impl Placed01 for Scanned {
-    /// Only elements with an id can be picked.
+    /// Only elements with an id and chrome parts can be picked.
     fn bounds(&self) -> Option<Rect01> {
-        self.id.as_ref().and(self.bounds)
+        (self.id.is_some() || self.part.is_some()).then_some(self.bounds).flatten()
     }
 
     fn depth(&self) -> usize {
@@ -105,14 +115,32 @@ pub fn read_hosted() -> Option<RawScan> {
     }
 }
 
+/// The chrome parts of a scan that lie in its frame, after the elements (so they win ties).
+fn chrome_of(raw: &RawScan) -> Vec<Scanned> {
+    raw.chrome
+        .iter()
+        .filter_map(|c| {
+            let bounds = fraction_of(c.rect, raw.frame)?;
+            let name = c.part.to_owned();
+            Some(Scanned { id: None, part: Some(c.part), role: "chrome".into(), name, depth: c.depth, bounds: Some(bounds) })
+        })
+        .collect()
+}
+
 /// Takes a reader's result: too few elements means no adapter. With a `project` the elements are
 /// written to its UI index (ids, boxes, `missing` marks); either way the scan is kept for
-/// [`element_at_core`].
+/// [`element_at_core`], together with the window's chrome parts (those stay pickable even
+/// without an adapter).
 pub fn scan_core<H: DesignHost>(host: &H, project: Option<&str>, raw: Option<RawScan>) -> Result<ScanOutcome, DesignError> {
-    let Some(raw) = raw.filter(|r| r.found.len() >= MIN_ELEMENTS) else {
+    let Some(raw) = raw else {
         set_last(Vec::new());
         return Ok(ScanOutcome::none());
     };
+    let chrome = chrome_of(&raw);
+    if raw.found.len() < MIN_ELEMENTS {
+        set_last(chrome);
+        return Ok(ScanOutcome::none());
+    }
     let bounds: Vec<Option<Rect01>> = raw.found.iter().map(|f| f.rect.and_then(|r| fraction_of(r, raw.frame))).collect();
     let ids: Vec<Option<String>> = match project {
         Some(project) => {
@@ -129,10 +157,10 @@ pub fn scan_core<H: DesignHost>(host: &H, project: Option<&str>, raw: Option<Raw
         .iter()
         .zip(bounds)
         .zip(ids)
-        .map(|((f, bounds), id)| Scanned { id, role: f.role.clone(), name: f.name.clone(), depth: f.depth, bounds })
+        .map(|((f, bounds), id)| Scanned { id, part: None, role: f.role.clone(), name: f.name.clone(), depth: f.depth, bounds })
         .collect::<Vec<_>>();
     let count = scanned.len();
-    set_last(scanned);
+    set_last(scanned.into_iter().chain(chrome).collect());
     Ok(ScanOutcome { adapter: ADAPTER_UIA, count, indexed, app: Some(raw.app), screen: Some(raw.screen) })
 }
 
@@ -143,7 +171,13 @@ pub fn element_at_core(x: f64, y: f64) -> Option<ElementHit> {
     }
     let last = LAST.lock().unwrap_or_else(|p| p.into_inner());
     let hit = deepest_at(&last, x, y)?;
-    Some(ElementHit { id: hit.id.clone()?, role: hit.role.clone(), name: hit.name.clone(), bounds: hit.bounds? })
+    Some(ElementHit {
+        id: hit.id.clone(),
+        part: hit.part.map(str::to_owned),
+        role: hit.role.clone(),
+        name: hit.name.clone(),
+        bounds: hit.bounds?,
+    })
 }
 
 /// The stored box of element `el` of `project` (for a highlight that names only the element).
