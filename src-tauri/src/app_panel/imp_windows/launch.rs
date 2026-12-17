@@ -1,4 +1,5 @@
 use super::*;
+use crate::design::launch::{stop_tree, LaunchError, LaunchSpec, Started, LAUNCH_TIMEOUT};
 
 /// Same executable in watchdog mode: no window, no Tauri, only waits for this process to end.
 pub(crate) fn spawn_watchdog(path: &Path) -> bool {
@@ -147,9 +148,20 @@ pub(crate) fn obtain_own_window(exe: &Path, args: &[String]) -> Result<isize, St
     let child = command
         .spawn()
         .map_err(|e| format!("Cannot start the app: {e}"))?;
-    let launched = child.id();
     let exe_text = exe.to_string_lossy().into_owned();
     let deadline = Instant::now() + Duration::from_secs(15);
+    wait_for_own_window(&before, child.id(), &exe_text, deadline)
+        .ok_or_else(|| NO_OWN_WINDOW_MESSAGE.to_owned())
+}
+
+/// Waits until a new framed top-level window of `exe` or of a process below `launched` shows
+/// (see `pick_custom_window`); None at `deadline`.
+pub(crate) fn wait_for_own_window(
+    before: &[isize],
+    launched: u32,
+    exe: &str,
+    deadline: Instant,
+) -> Option<isize> {
     loop {
         let windows = top_windows();
         // The process table is read at most once per round, and only when a new window of an
@@ -159,12 +171,58 @@ pub(crate) fn obtain_own_window(exe: &Path, args: &[String]) -> Result<isize, St
             let map = parents.get_or_insert_with(process_parents);
             descends_from(pid, launched, &|p| map.get(&p).copied())
         };
-        if let Some(found) = pick_custom_window(&before, &windows, &exe_text, &mut in_tree) {
-            return Ok(found);
+        if let Some(found) = pick_custom_window(before, &windows, exe, &mut in_tree) {
+            return Some(found);
         }
         if Instant::now() >= deadline {
-            return Err(NO_OWN_WINDOW_MESSAGE.to_owned());
+            return None;
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+}
+
+/// Starts a program for the design area (`design_open {target: {command}}`): an argument list,
+/// never a shell, no console window of its own, no inherited streams. Waits for a window of that
+/// process or one below it; when none shows in time the started process tree is stopped again.
+pub fn start_for_design(spec: &LaunchSpec) -> Result<Started, LaunchError> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let before: Vec<isize> = top_windows().iter().map(|w| w.hwnd).collect();
+    let child = Command::new(&spec.command)
+        .args(&spec.args)
+        .current_dir(&spec.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| LaunchError::Spawn(format!("Cannot start `{}`: {e}", spec.command)))?;
+    let pid = child.id();
+    match wait_for_own_window(&before, pid, "", Instant::now() + LAUNCH_TIMEOUT) {
+        Some(hwnd) => Ok(Started { pid, hwnd }),
+        None => {
+            stop_tree(pid, None);
+            Err(LaunchError::NoWindow(format!(
+                "`{}` started but showed no window within {} s; it was stopped",
+                spec.command,
+                LAUNCH_TIMEOUT.as_secs()
+            )))
+        }
+    }
+}
+
+/// Hosts the window of a program the design area started (see `crate::design::launch`) the same
+/// way as one of the user's own apps.
+pub fn open_launched(
+    app: &AppHandle,
+    id: &str,
+    hwnd: isize,
+    rect: DockRect,
+) -> Result<PanelState, String> {
+    if !window_exists(hwnd) {
+        return Err("The program the agent started has closed its window".to_owned());
+    }
+    let mode = app_panel_apps::WindowMode::default();
+    open_with(app, id, true, mode, rect, || Ok(hwnd))
 }

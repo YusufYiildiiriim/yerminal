@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const sectionsCss = readFileSync(join(process.cwd(), "src", "features", "git", "git-sections.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const appCss = readFileSync(join(process.cwd(), "src", "styles", "app.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** Declarations of the rule whose selector list contains `selector` in the section stylesheet. */
-function ruleBody(selector: string): string {
-  const bodies = [...sectionsCss.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+/** Declarations of the rule whose selector list contains `selector` in the given stylesheet. */
+function ruleBody(selector: string, source = sectionsCss): string {
+  const bodies = [...source.matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .filter((match) => match[1].split(",").map((part) => part.trim().replace(/\s+/g, " ")).includes(selector))
     .map((match) => match[2]);
   if (bodies.length === 0) throw new Error(`rule ${selector} not found`);
@@ -41,6 +42,12 @@ describe("Git Changes segment styles", () => {
     expect(panel).toMatch(/(^|;)\s*height:\s*\d+px/);
     expect(panel).toMatch(/overflow-y:\s*auto/);
     expect(ruleBody(".git-section-empty")).toMatch(/place-items:\s*center/);
+  });
+  it("uses flex sizing with min-height: 0 on .tool-view so the changes list fills remaining height and scrolls", () => {
+    const toolView = ruleBody(".tool-view", appCss);
+    expect(toolView).toMatch(/flex:\s*1\s+1\s+auto/);
+    expect(toolView).toMatch(/min-height:\s*0/);
+    expect(toolView).not.toMatch(/height:\s*100%/);
   });
 });
 

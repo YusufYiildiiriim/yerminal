@@ -1,21 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
 import { overlapsContent, overlayBoxes } from "./overlayGeometry";
 import { toDockRect, type DockRect } from "./dockRect";
-import { parseSnapshot, type SnapshotImage } from "./snapshotImage";
+import type { SnapshotImage } from "./snapshotImage";
+import { placeRequest, registerOverlayHideHandler, setHostVisible as setVisible, takeSnapshot, useOverlayHold } from "./hostCommands";
 
 /** Dialogs open and close in bursts; this keeps the overlay check off the hot path of terminal output. */
 const OVERLAY_CHECK_DELAY_MS = 50;
-
-/**
- * Numbers placement and hide/show requests upward so the backend can drop one that arrives late
- * (the commands run on separate threads). Starts at the clock so a reloaded page still counts
- * higher than the numbers the backend saw before.
- */
-let requestSeq = Date.now();
-const placeRequest = (rect: DockRect) => invoke("app_panel_place", { rect, seq: ++requestSeq });
-/** A show sent before the app selection opened must not land after its hide and bring the window back. */
-const setVisible = (visible: boolean) => invoke("app_panel_set_visible", { visible, seq: ++requestSeq });
 
 /**
  * The hosted native window and its still frame: it is placed over its box, hidden while a dialog or a
@@ -45,17 +36,24 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
 }) {
   const [overlay, setOverlay] = useState(false);
   const [snapshot, setSnapshot] = useState<SnapshotImage | null>(null);
+  const overlayHeld = useOverlayHold();
   /** The window is hidden because the stage is not drawn; it is shown again when the stage is drawn. */
   const hiddenByStage = useRef(false);
   /** Whether the window should be visible right now; placement and re-show are skipped while it is covered. */
   const shownRef = useRef(false);
+  /** True after prepareOverlayHide has already captured a snapshot and hidden the window. */
+  const preHiddenRef = useRef(false);
+  /** Shared in-flight pre-hide promise so concurrent callers wait on one snapshot + hide. */
+  const preHideInFlightRef = useRef<Promise<void> | null>(null);
   /** Measures and places the window now (the stage slot calls it while a card or divider moves). */
   const placeHook = useRef<(() => void) | null>(null);
-  /** Dialogs, menus, a tab drag and the app selection cover the window: it is hidden and a still frame stands in. */
-  const covered = overlay || tabDrag || Boolean(selection);
+  /** Dialogs, menus, a tab drag, an overlay hold and the app selection cover the window: it is hidden and a still frame stands in. */
+  const covered = overlay || tabDrag || Boolean(selection) || overlayHeld;
 
   /** The window may be drawn here: its dock or stage box is there and the window is this workspace's. */
   const here = visibleHere && !parked;
+  const hereRef = useRef(here);
+  hereRef.current = here;
   const shown = here && !covered;
   shownRef.current = shown;
   /** The selection is drawn in the window's own box: read when the window hides, not a reason to hide again. */
@@ -87,6 +85,36 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
   }, [visibleHere, width, hostElement]);
 
   useEffect(() => {
+    if (!here || !isTauri()) return;
+    return registerOverlayHideHandler(async () => {
+      if (preHideInFlightRef.current) {
+        await preHideInFlightRef.current;
+        return;
+      }
+      if (!hereRef.current || preHiddenRef.current) return;
+      // Block placement/rAF immediately while the snapshot and hide are in flight.
+      shownRef.current = false;
+      const task = (async () => {
+        if (selectionHereRef.current) {
+          setSnapshot(null);
+          await setVisible(false);
+        } else {
+          const image = await takeSnapshot();
+          setSnapshot(image);
+          await setVisible(false);
+        }
+        preHiddenRef.current = true;
+      })();
+      preHideInFlightRef.current = task;
+      try {
+        await task;
+      } finally {
+        if (preHideInFlightRef.current === task) preHideInFlightRef.current = null;
+      }
+    });
+  }, [here]);
+
+  useEffect(() => {
     if (!isTauri()) return;
     let cancelled = false;
     const sync = async () => {
@@ -95,27 +123,38 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
         // drawn under it, so none is taken, and the window goes at once (a slow or failing capture
         // must not keep it over the selection).
         if (!here || selectionHereRef.current) {
+          if (preHideInFlightRef.current) {
+            await preHideInFlightRef.current;
+            if (cancelled) return;
+          }
+          preHiddenRef.current = false;
           setSnapshot(null);
           await setVisible(false);
           return;
         }
+        // Already hidden (or being hidden) with a snapshot by prepareOverlayHide before the overlay mounted.
+        if (preHideInFlightRef.current) {
+          await preHideInFlightRef.current;
+          return;
+        }
+        if (preHiddenRef.current) return;
         // A dialog, a menu or a tab drag: one still frame is taken while the window is still
         // drawn (a hidden window captures blank), then the window hides.
-        let image: SnapshotImage | null = null;
-        try {
-          image = parseSnapshot(await invoke<unknown>("app_panel_snapshot"));
-        } catch {
-          image = null;
-        }
+        const image = await takeSnapshot();
         if (cancelled) return;
         setSnapshot(image);
         await setVisible(false);
         return;
       }
+      if (preHideInFlightRef.current) {
+        await preHideInFlightRef.current;
+        if (cancelled || !shownRef.current) return;
+      }
+      preHiddenRef.current = false;
       await setVisible(true);
       // The selection or a dialog may have opened while the show was in flight: a placement from
       // this older request must not follow it and place the window over them.
-      if (cancelled) return;
+      if (cancelled || !shownRef.current) return;
       const rect = currentRect();
       if (rect) await placeRequest(rect);
       // The stage is not drawn (its terminal view is behind another view): the window must not stay where it was.
@@ -123,7 +162,7 @@ export function useHostedWindow({ visibleHere, parked = false, inStage, tabDrag,
         hiddenByStage.current = true;
         await setVisible(false);
       }
-      if (!cancelled) setSnapshot(null);
+      if (!cancelled && shownRef.current) setSnapshot(null);
     };
     sync().catch(() => undefined);
     return () => { cancelled = true; };

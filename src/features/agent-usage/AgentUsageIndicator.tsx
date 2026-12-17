@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AgentUsagePopover } from "./AgentUsagePopover";
 import { useAgentUsagePoll } from "./useAgentUsagePoll";
 import { busiestFiveHourLimit } from "./busiestLimit";
+import { prepareOverlayHide } from "../app-panel/hostCommands";
 import "./agent-usage-titlebar.css";
 
 /** Popover width (px); keep in step with `.agent-usage-popover` in agent-usage-titlebar.css. */
@@ -21,7 +22,58 @@ export function AgentUsageIndicator({ enabled }: { enabled: boolean }) {
   const [place, setPlace] = useState<{ top: number; left: number; host: HTMLElement } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const releaseHoldRef = useRef<(() => void) | null>(null);
+  const openingRef = useRef(false);
+  const openSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const busiest = busiestFiveHourLimit(snapshot);
+
+  const releaseHold = () => {
+    const release = releaseHoldRef.current;
+    releaseHoldRef.current = null;
+    release?.();
+  };
+
+  const closePopover = () => {
+    openingRef.current = false;
+    openSeqRef.current += 1;
+    setOpen(false);
+    releaseHold();
+  };
+
+  const handleToggle = () => {
+    if (open || openingRef.current) {
+      closePopover();
+      return;
+    }
+    openingRef.current = true;
+    const seq = ++openSeqRef.current;
+    void prepareOverlayHide().then((release) => {
+      if (!mountedRef.current || !openingRef.current || openSeqRef.current !== seq) {
+        release();
+        return;
+      }
+      openingRef.current = false;
+      releaseHoldRef.current = release;
+      setOpen(true);
+    }, () => {
+      if (openSeqRef.current === seq) openingRef.current = false;
+    });
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      openingRef.current = false;
+      openSeqRef.current += 1;
+      releaseHold();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) closePopover();
+  }, [enabled]);
 
   // Under the trigger, right-aligned, kept inside the viewport. Re-measured when the window is resized.
   useLayoutEffect(() => {
@@ -45,10 +97,10 @@ export function AgentUsageIndicator({ enabled }: { enabled: boolean }) {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
       if (target && (triggerRef.current?.contains(target) || popoverRef.current?.contains(target))) return;
-      setOpen(false);
+      closePopover();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") closePopover();
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -61,7 +113,7 @@ export function AgentUsageIndicator({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   const hot = busiest !== null && busiest.usedPercent > 80;
   return <>
-    <button ref={triggerRef} type="button" className={`agent-usage-indicator${hot ? " is-hot" : ""}`} aria-label="Agent usage" aria-haspopup="dialog" aria-expanded={open} title="Agent usage" onClick={() => setOpen((value) => !value)}>
+    <button ref={triggerRef} type="button" className={`agent-usage-indicator${hot ? " is-hot" : ""}`} aria-label="Agent usage" aria-haspopup="dialog" aria-expanded={open} title="Agent usage" onClick={handleToggle}>
       <svg className="agent-usage-indicator-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-5" /></svg>
       <span>{busiest ? `${busiest.id} ${busiest.usedPercent}%` : "usage"}</span>
       {busiest && <span className="agent-usage-indicator-bar" aria-hidden="true"><span className="agent-usage-indicator-fill" style={{ width: `${busiest.usedPercent}%` }} /></span>}

@@ -1,23 +1,84 @@
-// Right activity rail, drawn like the left one (48 px card, 36 px icon buttons): the Apps button on top and
-// the auto-hide toggle at the bottom. The Apps button opens the app selection in the dock (the open apps
-// are listed there with their icons, at the top); the rail itself lists no apps, so it stays short.
+// Right activity rail, drawn like the left one (48 px card, 36 px icon buttons):
+// top: Apps button, then open apps (icon buttons with right-click context menu), bottom: Design button.
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { AppMarkGlyph } from "../features/app-panel/AppIconPicker";
+import { resolveAppMark } from "../features/app-panel/appIcons";
 import { APPS_UNSUPPORTED_HINT } from "../features/app-panel/platform";
 
-export function RightActivityRail({ unsupported = false, appsOpen, onToggleApps, autoHide, onToggleAutoHide }: {
+export interface RailApp {
+  id: string;
+  name: string;
+  realIcon?: string | null;
+}
+
+const NO_APPS: readonly RailApp[] = [];
+const NO_ICONS: Record<string, string> = {};
+
+export function RightActivityRail({
+  unsupported = false,
+  appsOpen,
+  onToggleApps,
+  apps = NO_APPS,
+  activeAppId = null,
+  appIcons = NO_ICONS,
+  onSelectApp,
+  onAppContextMenu,
+  onAppPointerDown,
+  designOpen = false,
+  onToggleDesign,
+}: {
   unsupported?: boolean;
   appsOpen: boolean;
   onToggleApps: () => void;
-  autoHide: boolean;
-  onToggleAutoHide: () => void;
+  apps?: readonly RailApp[];
+  activeAppId?: string | null;
+  appIcons?: Record<string, string>;
+  onSelectApp?: (id: string) => void;
+  onAppContextMenu?: (id: string, anchor: { top: number; left: number }) => void;
+  onAppPointerDown?: (id: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
+  /** The design area button; shown only when given. */
+  designOpen?: boolean;
+  onToggleDesign?: () => void;
 }) {
   const iconProps = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, focusable: false as const };
-  return <nav className="right-rail" aria-label="Right activity rail">
-    <button className="right-rail-button" type="button" aria-label="Apps" aria-pressed={appsOpen} disabled={unsupported} title={unsupported ? APPS_UNSUPPORTED_HINT : appsOpen ? "Back to the app" : "Show apps"} onClick={onToggleApps}>
-      <svg {...iconProps} aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" /></svg>
-    </button>
-    {/* The left rail's panel icon, mirrored: the divider sits on the right, next to the app panel. */}
-    <button className="right-rail-button right-rail-autohide" type="button" aria-label={autoHide ? "Keep app panel visible" : "Automatically hide app panel"} aria-pressed={autoHide} disabled={unsupported} title={unsupported ? APPS_UNSUPPORTED_HINT : autoHide ? "Keep app panel visible" : "Automatically hide app panel"} onClick={onToggleAutoHide}>
-      <svg {...iconProps} aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg>
-    </button>
-  </nav>;
+  return (
+    <nav className="right-rail" aria-label="Right activity rail">
+      <button className="right-rail-button" type="button" aria-label="Apps" aria-pressed={appsOpen} disabled={unsupported} title={unsupported ? APPS_UNSUPPORTED_HINT : appsOpen ? "Close apps" : "Show apps"} onClick={onToggleApps}>
+        <svg {...iconProps} aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" /></svg>
+      </button>
+      {apps.length > 0 && (
+        <div className="right-rail-apps" role="list" aria-label="Open apps">
+          {apps.map((app) => (
+            <div key={app.id} role="listitem">
+              <button
+                className="right-rail-button right-rail-app"
+                type="button"
+                aria-label={app.name}
+                aria-pressed={activeAppId === app.id}
+                title={app.name}
+                data-app-id={app.id}
+                onClick={() => onSelectApp?.(app.id)}
+                onPointerDown={(event) => onAppPointerDown?.(app.id, event)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  onAppContextMenu?.(app.id, {
+                    top: event.clientY || rect.top,
+                    left: event.clientX || rect.left,
+                  });
+                }}
+              >
+                <AppMarkGlyph mark={resolveAppMark(appIcons[app.id], app.realIcon)} name={app.name} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {onToggleDesign && (
+        <button className="right-rail-button right-rail-design" type="button" aria-label="Design" aria-pressed={designOpen} title={designOpen ? "Close design" : "Open design"} onClick={onToggleDesign}>
+          <svg {...iconProps} aria-hidden="true"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z" /><path d="M14 7l3 3" /></svg>
+        </button>
+      )}
+    </nav>
+  );
 }

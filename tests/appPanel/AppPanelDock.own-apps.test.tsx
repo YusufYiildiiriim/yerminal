@@ -77,7 +77,7 @@ describe("AppPanelDock", () => {
       await screen.findByRole("button", { name: "Open Postman" });
       fireEvent.click(within(openApps()).getByRole("button", { name: "Open Postman" }));
       await waitFor(() => expect(calls("app_panel_open")).toEqual([["app_panel_open", { id: "custom-1", rect: RECT }]]));
-      expect(await screen.findByRole("heading", { name: "Postman" })).toBeTruthy();
+      await waitFor(() => expect(document.querySelector(".app-panel-content")?.getAttribute("data-active-app")).toBe("custom-1"));
     });
 
     it("ignores a double click on a saved app", async () => {

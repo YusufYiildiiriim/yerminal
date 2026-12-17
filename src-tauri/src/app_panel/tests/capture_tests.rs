@@ -114,6 +114,13 @@ pub(crate) fn snapshot_payload_starts_with_little_endian_size_and_offset() {
 }
 
 #[test]
+pub(crate) fn snapshot_payload_carries_rgba_rows_so_the_page_draws_them_without_a_copy() {
+    let bgra = [10u8, 20, 30, 255, 1, 2, 3, 128];
+    let bytes = snapshot_bytes(2, 1, (0, 0), &bgra);
+    assert_eq!(&bytes[16..], &[30u8, 20, 10, 255, 3, 2, 1, 128]);
+}
+
+#[test]
 pub(crate) fn the_still_frame_sits_where_the_visible_window_is_inside_the_dock() {
     let dock = rect(1000, 200, 900, 600);
     // A fitted window: centred in the dock, its visible box starts 8 px in and 31 px down.

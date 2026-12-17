@@ -35,8 +35,8 @@ function summarize(label: string, message: string): string {
 }
 
 /**
- * Remote toolbar of a repository: Push (or Publish) stays visible with its count; Fetch and Pull,
- * New branch, Refresh and the list/tree switch live in the ⋯ menu. Nothing is removed, only moved.
+ * Remote toolbar of a repository: Push (or Publish) and Pull stay visible with their counts;
+ * Fetch, New branch, Refresh and the list/tree switch live in the ⋯ menu.
  * Without any remote, Publish also appears and asks for a remote URL before it adds the remote and pushes.
  */
 export function SyncBar({ repoPath, refreshKey, onChanged, onError, onAheadChange, onNewBranch, onRefresh, view = "list", onViewChange, onDiscardAll, publishSlot }: Props) {
@@ -129,21 +129,30 @@ export function SyncBar({ repoPath, refreshKey, onChanged, onError, onAheadChang
     setMenu({ x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + 4, label: "Git actions", items });
   };
 
+  const loadingOrUnknown = state === null;
   const hasRemote = Boolean(state?.hasRemote);
   const detached = state?.branch === null;
   const published = state?.upstream != null;
 
-  // Push (or Publish) is always shown: Push with its count even when nothing is ahead, disabled then; Publish while there is no upstream or no remote (it asks for the URL first).
+  // Push (or Publish) and Pull are always shown (disabled while loading/unknown or unavailable).
   const publishCard = Boolean(publishSlot && state?.branch && !published);
-  const showPublish = state !== null && !publishCard;
+  const showPushOrPublish = !publishCard;
+  const isPush = loadingOrUnknown || published;
   const nothingToPush = published && (state?.ahead ?? 0) === 0;
+  const pushDisabled = loadingOrUnknown || busy !== null || detached || nothingToPush;
+  const pullDisabled = loadingOrUnknown || !hasRemote || !published || detached || busy !== null;
 
   return <div className="sync-bar" role="group" aria-label="Remote sync">
-    {showPublish && <button type="button" className="sync-button primary" aria-label={published ? "Push to remote" : "Publish branch"} title={published ? `Push to ${state?.upstream}` : hasRemote ? "Publish this branch to the remote" : "Add a remote and publish this branch"} disabled={busy !== null || detached || nothingToPush} onClick={() => (hasRemote ? void run("push") : openPublish())}>
+    {showPushOrPublish && <button type="button" className="sync-button primary" aria-label={isPush ? "Push to remote" : "Publish branch"} title={loadingOrUnknown ? "Push to remote" : published ? `Push to ${state?.upstream}` : hasRemote ? "Publish this branch to the remote" : "Add a remote and publish this branch"} disabled={pushDisabled} onClick={() => (hasRemote ? void run("push") : openPublish())}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V7M6 12l6-6 6 6" /></svg>
-      <span>{busy === "push" ? (published ? "Pushing…" : "Publishing…") : published ? "Push" : "Publish"}</span>
+      <span>{busy === "push" ? (published ? "Pushing…" : "Publishing…") : isPush ? "Push" : "Publish"}</span>
       {published && <small className="sync-count" aria-label={`${state?.ahead ?? 0} commits to push`}>{state?.ahead ?? 0}</small>}
     </button>}
+    <button type="button" className="sync-button sync-pull" aria-label="Pull from remote" title={published && hasRemote ? `Pull from ${state?.upstream}` : "Pull from remote"} disabled={pullDisabled} onClick={() => void run("pull")}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v13M6 12l6 6 6-6" /></svg>
+      <span>{busy === "pull" ? "Pulling…" : "Pull"}</span>
+      {published && <small className="sync-count" aria-label={`${state?.behind ?? 0} commits to pull`}>{state?.behind ?? 0}</small>}
+    </button>
     <button ref={moreRef} type="button" className="sync-button sync-more" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={menu !== null} onClick={openMenu}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
     </button>

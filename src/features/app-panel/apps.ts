@@ -5,7 +5,7 @@
 export interface AppInfo {
   id: string;
   name: string;
-  kind: "builtin" | "custom";
+  kind: "builtin" | "custom" | "web";
   args?: string;
   exe_name?: string;
 }
@@ -18,7 +18,7 @@ export const READY_MADE_APPS: readonly AppInfo[] = [
 ];
 
 export function splitApps(list: readonly AppInfo[]): { ready: AppInfo[]; own: AppInfo[] } {
-  return { ready: list.filter((app) => app.kind === "builtin"), own: list.filter((app) => app.kind === "custom") };
+  return { ready: list.filter((app) => app.kind === "builtin"), own: list.filter((app) => app.kind === "custom" || app.kind === "web") };
 }
 
 /** Display name of an id: current list first, then a name seen earlier (an app removed from the list while open), then the id. */

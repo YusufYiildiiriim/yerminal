@@ -1,0 +1,47 @@
+/* Design pane: its own card beside the app panel; fullscreen fills the window above the shell. */
+.app-shell[data-theme] .design-pane { display: flex; flex-direction: column; flex: 0 0 min(520px, 42vw); gap: 6px; min-width: 320px; min-height: 0; padding: 8px; border: 1px solid var(--theme-border); border-radius: var(--card-radius); background: var(--theme-surface); color: var(--theme-text); font-size: var(--fs-xs); outline: none; }
+.app-shell[data-theme] .design-pane:focus-visible { border-color: var(--theme-accent); }
+.app-shell[data-theme] .design-pane[data-fullscreen="true"] { position: fixed; inset: 8px; z-index: 900; min-width: 0; box-shadow: 0 12px 40px color-mix(in srgb, black 35%, transparent); }
+.app-shell[data-theme] .design-pane-header { display: flex; flex: none; align-items: center; gap: 4px; }
+.app-shell[data-theme] .design-pane-header h2 { margin: 0 6px 0 2px; font-size: var(--fs-sm); font-weight: 600; }
+.app-shell[data-theme] .design-target-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.app-shell[data-theme] .design-pane-header .design-tool { flex: none; border-color: var(--theme-border); }
+.app-shell[data-theme] .design-pane-header .design-tool:disabled { opacity: 0.5; cursor: default; }
+.app-shell[data-theme] .design-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: 6px; min-height: 0; }
+.app-shell[data-theme] .design-stage { position: relative; flex: 1 1 auto; min-height: 160px; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-terminal); }
+.app-shell[data-theme] .design-stage .app-panel-hidden-note { margin: 12px; color: var(--text-muted); }
+/* A web target: the page itself fills the stage; marks lie over it unless the user interacts. */
+.app-shell[data-theme] .design-live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: white; }
+.app-shell[data-theme] .design-frame[data-interact="true"] { pointer-events: none; }
+.app-shell[data-theme] .design-frame[data-interact="true"] .design-surface { cursor: default; }
+/* The view of the stage: moved (Alt/Space drag) and zoomed (Ctrl+wheel) around its centre. */
+.app-shell[data-theme] .design-stage-canvas { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; }
+.app-shell[data-theme] .design-stage[data-space="true"], .app-shell[data-theme] .design-stage[data-space="true"] .design-surface { cursor: grab; }
+.app-shell[data-theme] .design-stage[data-dragging="pan"], .app-shell[data-theme] .design-stage[data-dragging="pan"] .design-surface { cursor: grabbing; }
+.app-shell[data-theme] .design-stage[data-dragging="resize"] { cursor: nwse-resize; }
+/* The target box: fills the stage, or has the real size the hosted window or page gets. */
+.app-shell[data-theme] .design-target { position: absolute; inset: 0; }
+.app-shell[data-theme] .design-target[data-sized="true"] { inset: auto; outline: 1px dashed color-mix(in srgb, var(--theme-accent) 55%, transparent); outline-offset: 0; }
+.app-shell[data-theme] .design-target .app-panel-hidden-note { position: absolute; inset: 0; }
+.app-shell[data-theme] .design-resize { position: absolute; z-index: 2; touch-action: none; }
+.app-shell[data-theme] .design-resize[data-edge="right"] { top: 0; right: -4px; width: 8px; height: 100%; cursor: ew-resize; }
+.app-shell[data-theme] .design-resize[data-edge="bottom"] { left: 0; bottom: -4px; width: 100%; height: 8px; cursor: ns-resize; }
+.app-shell[data-theme] .design-resize[data-edge="corner"] { right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 3px; background: var(--theme-accent); cursor: nwse-resize; }
+.app-shell[data-theme] .design-target[data-sized="false"] .design-resize:not([data-edge="corner"]) { display: none; }
+.app-shell[data-theme] .design-target[data-sized="false"] .design-resize[data-edge="corner"] { right: 2px; bottom: 2px; opacity: 0.6; }
+/* View controls: target size, zoom, fit. */
+.app-shell[data-theme] .design-view-bar { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--theme-border); border-radius: 8px; background: color-mix(in srgb, var(--theme-raised) 92%, transparent); }
+.app-shell[data-theme] .design-view-bar select { height: 24px; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 6px; background: var(--theme-terminal); color: var(--theme-text); font: inherit; }
+.app-shell[data-theme] .design-view-btn { min-width: 24px; height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit; cursor: pointer; }
+.app-shell[data-theme] .design-view-btn:hover { background: var(--hover); }
+.app-shell[data-theme] .design-view-btn:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.app-shell[data-theme] .design-view-zoom { min-width: 40px; color: var(--text-muted); text-align: center; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme] .design-tabstrip { flex: none; display: flex; align-items: flex-end; height: 26px; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 8px 8px 0 0; background: var(--theme-raised); }
+.app-shell[data-theme] .design-tab { display: flex; align-items: center; gap: 2px; max-width: 220px; height: 22px; padding: 0 6px; border-radius: 6px 6px 0 0; background: var(--theme-terminal); }
+.app-shell[data-theme] .design-tab-part { display: inline-flex; align-items: center; min-width: 0; height: 18px; padding: 0 3px; border: 0; border-radius: 4px; background: transparent; color: var(--theme-text); font: inherit; cursor: pointer; }
+.app-shell[data-theme] .design-tab-part:hover { background: var(--hover); }
+.app-shell[data-theme] .design-tab-part:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.app-shell[data-theme] .design-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 18px; }
+.app-shell[data-theme] .design-tab-icon-empty { width: 14px; height: 14px; border-radius: 3px; background: var(--theme-border); }
+.app-shell[data-theme] .design-skill { position: relative; }
+.app-shell[data-theme] .design-skill-popover { top: 100%; right: auto; left: 0; margin-top: 4px; width: min(360px, 90vw); }

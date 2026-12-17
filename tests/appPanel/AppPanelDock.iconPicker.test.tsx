@@ -12,13 +12,12 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefi
 import { AppPanelDock } from "../../src/features/app-panel/AppPanelDock";
 import { readAppIcons, writeAppIcon } from "../../src/features/app-panel/appIcons";
 import { loadRealAppIcon, resetRealAppIcons } from "../../src/features/app-panel/realAppIcons";
-import { resetDock } from "./AppPanelDock.helpers";
+import { resetDock, settle } from "./AppPanelDock.helpers";
 
-/** The dock the way App wires it: icon choices kept in local storage, the selection toggled from outside. */
-function Dock({ browse = false }: { browse?: boolean }) {
+function Dock({ browse = false, contextMenuRequest = null }: { browse?: boolean; contextMenuRequest?: { id: string; top: number; left: number; seq: number } | null }) {
   const [icons, setIcons] = useState(() => readAppIcons());
   const [open, setOpen] = useState(browse);
-  return <AppPanelDock open onClose={vi.fn()} browse={open} onBrowseChange={setOpen} appIcons={icons} onAppIconChange={(id, iconId) => setIcons(writeAppIcon(id, iconId))} />;
+  return <AppPanelDock open onClose={vi.fn()} browse={open} onBrowseChange={setOpen} contextMenuRequest={contextMenuRequest} appIcons={icons} onAppIconChange={(id, iconId) => setIcons(writeAppIcon(id, iconId))} />;
 }
 
 describe("AppPanelDock icon picker", () => {
@@ -34,16 +33,18 @@ describe("AppPanelDock icon picker", () => {
     vi.restoreAllMocks();
   });
 
-  it("opens from the shown app's header title on right-click and keeps the choice", async () => {
-    render(<Dock />);
-    const title = await screen.findByRole("button", { name: "YouTube Music" });
-    fireEvent.contextMenu(title);
+  it("opens from the right-rail context menu via Change icon… and keeps the choice", async () => {
+    const view = render(<Dock />);
+    await settle();
+    view.rerender(<Dock contextMenuRequest={{ id: "youtube-music", top: 100, left: 900, seq: 1 }} />);
+
+    const menu = await screen.findByRole("menu", { name: "YouTube Music" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Change icon…" }));
     const picker = screen.getByRole("menu", { name: "Icon for YouTube Music" });
     fireEvent.click(within(picker).getByRole("menuitemradio", { name: "Music" }));
 
     expect(screen.queryByRole("menu")).toBeNull();
     expect(readAppIcons()).toEqual({ "youtube-music": "music" });
-    expect(title.querySelector(".app-panel-current-icon svg")).not.toBeNull();
   });
 
   it("opens from an open app row in the selection on right-click", async () => {
@@ -71,24 +72,23 @@ describe("AppPanelDock icon picker", () => {
       if (command === "app_panel_app_icon") return args?.id === "youtube-music" ? png : null;
       return undefined;
     });
-    // The icon read once this session (as the dock does after the app shows up).
     await loadRealAppIcon("youtube-music");
-    render(<Dock />);
-    const title = await screen.findByRole("button", { name: "YouTube Music" });
-    expect(title.querySelector(".app-panel-current-icon img")?.getAttribute("src")).toBe(png);
+    render(<Dock browse />);
+    const row = await screen.findByRole("button", { name: "Show YouTube Music" });
+    expect(row.querySelector(".app-panel-row-mark img")?.getAttribute("src")).toBe(png);
 
-    fireEvent.contextMenu(title);
+    fireEvent.contextMenu(row);
     let picker = screen.getByRole("menu", { name: "Icon for YouTube Music" });
     expect(within(picker).getByRole("menuitemradio", { name: "App icon" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(picker).getByRole("menuitemradio", { name: "Music" }));
-    expect(title.querySelector(".app-panel-current-icon img")).toBeNull();
-    expect(title.querySelector(".app-panel-current-icon svg")).not.toBeNull();
+    expect(row.querySelector(".app-panel-row-mark img")).toBeNull();
+    expect(row.querySelector(".app-panel-row-mark svg")).not.toBeNull();
 
-    fireEvent.contextMenu(title);
+    fireEvent.contextMenu(row);
     picker = screen.getByRole("menu", { name: "Icon for YouTube Music" });
     fireEvent.click(within(picker).getByRole("menuitemradio", { name: "App icon" }));
     expect(readAppIcons()).toEqual({});
-    expect(title.querySelector(".app-panel-current-icon img")?.getAttribute("src")).toBe(png);
+    expect(row.querySelector(".app-panel-row-mark img")?.getAttribute("src")).toBe(png);
   });
 
   it("falls back to the initials when the app has no icon of its own", async () => {

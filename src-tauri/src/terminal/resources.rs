@@ -120,37 +120,64 @@ impl TerminalResourceMonitor {
             }
         };
 
-        metrics_system.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            ProcessRefreshKind::nothing().with_cpu().with_memory(),
-        );
+        // Two passes: the process table alone (pid, parent, start time), then CPU and memory only
+        // for the processes of the terminal trees. Asking every process on the machine for CPU and
+        // memory opens each of them, every tick.
+        metrics_system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
 
-        let system: &System = metrics_system;
-        let process_start_times: HashMap<Pid, u64> = system
+        let process_start_times: HashMap<Pid, u64> = metrics_system
             .processes()
             .iter()
             .map(|(pid, process)| (pid.clone(), process.start_time()))
             .collect();
-        let children = child_map(system);
+        let (requested_trees, session_trees) = {
+            let system: &System = metrics_system;
+            let children = child_map(system);
+            let tree_of = |root: &TerminalProcessRoot| -> Option<HashSet<Pid>> {
+                if !root.running {
+                    return None;
+                }
+                let root_pid = Pid::from(root.process_id? as usize);
+                let expected_start_time = root.process_start_time?;
+                if system
+                    .process(root_pid.clone())
+                    .is_none_or(|process| process.start_time() != expected_start_time)
+                {
+                    return None;
+                }
+                Some(process_tree(root_pid, &children))
+            };
+            let requested_trees: Vec<(TerminalProcessRoot, Option<HashSet<Pid>>)> = requested
+                .into_iter()
+                .map(|root| {
+                    let tree = tree_of(&root);
+                    (root, tree)
+                })
+                .collect();
+            let session_trees: Vec<HashSet<Pid>> = all_sessions.iter().filter_map(tree_of).collect();
+            (requested_trees, session_trees)
+        };
 
+        let measured: HashSet<Pid> = requested_trees
+            .iter()
+            .filter_map(|(_, tree)| tree.as_ref())
+            .chain(&session_trees)
+            .flatten()
+            .cloned()
+            .collect();
+        if !measured.is_empty() {
+            let measured: Vec<Pid> = measured.into_iter().collect();
+            metrics_system.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&measured),
+                false,
+                ProcessRefreshKind::nothing().with_cpu().with_memory(),
+            );
+        }
+
+        let system: &System = metrics_system;
         let cpu_count = std::thread::available_parallelism()
             .map(|count| count.get() as f32)
             .unwrap_or(1.0);
-        let tree_of = |root: &TerminalProcessRoot| -> Option<HashSet<Pid>> {
-            if !root.running {
-                return None;
-            }
-            let root_pid = Pid::from(root.process_id? as usize);
-            let expected_start_time = root.process_start_time?;
-            if system
-                .process(root_pid.clone())
-                .is_none_or(|process| process.start_time() != expected_start_time)
-            {
-                return None;
-            }
-            Some(process_tree(root_pid, &children))
-        };
         let sum = |process_ids: &HashSet<Pid>| {
             let mut memory_bytes = 0u64;
             let mut cpu_usage = 0.0f32;
@@ -168,10 +195,10 @@ impl TerminalResourceMonitor {
                 .then(|| machine_cpu_percent(cpu_usage, cpu_count))
         };
 
-        let sessions = requested
+        let sessions = requested_trees
             .into_iter()
-            .map(|root| {
-                let Some(process_ids) = tree_of(&root) else {
+            .map(|(root, tree)| {
+                let Some(process_ids) = tree else {
                     return TerminalResourceUsage::unavailable(root.session_id);
                 };
                 let (memory_bytes, cpu_usage) = sum(&process_ids);
@@ -185,14 +212,8 @@ impl TerminalResourceMonitor {
             })
             .collect();
 
-        let mut session_count = 0;
-        let mut all_process_ids = HashSet::new();
-        for root in &all_sessions {
-            if let Some(process_ids) = tree_of(root) {
-                session_count += 1;
-                all_process_ids.extend(process_ids);
-            }
-        }
+        let session_count = session_trees.len();
+        let all_process_ids: HashSet<Pid> = session_trees.into_iter().flatten().collect();
         let (memory_bytes, cpu_usage) = sum(&all_process_ids);
         let total = TerminalResourceTotal {
             session_count,

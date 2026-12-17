@@ -25,6 +25,16 @@ Object.defineProperty(globalThis, "ResizeObserver", {
   },
 });
 
+// jsdom has no ImageData (the still frame wraps its pixels in one before drawing).
+if (typeof globalThis.ImageData === "undefined") {
+  Object.defineProperty(globalThis, "ImageData", {
+    configurable: true,
+    value: class ImageData {
+      constructor(readonly data: Uint8ClampedArray, readonly width: number, readonly height: number) {}
+    },
+  });
+}
+
 if (!HTMLElement.prototype.scrollIntoView) {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 }

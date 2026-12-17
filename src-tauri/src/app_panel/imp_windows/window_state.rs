@@ -212,6 +212,12 @@ pub(crate) fn client_size(hwnd: isize) -> Option<(i32, i32)> {
 /// its caption, or in crop mode loses the caption band Chromium draws inside its client area.
 pub(crate) fn measure_frame(hwnd: isize, scale: f64, hosting: Hosting) -> (Insets, i32) {
     let insets = measure(hwnd).unwrap_or_default();
+    if hosting == Hosting::Whole {
+        let whole = live_state(hwnd).map_or(insets, |live| {
+            whole_insets(live.outer, visible_bounds(hwnd), insets)
+        });
+        return (whole, hosted_band(hosting, None, whole.top, scale, None));
+    }
     if hosting == Hosting::Caption {
         return (insets, hosted_band(hosting, None, insets.top, scale, None));
     }
@@ -233,6 +239,33 @@ pub(crate) fn measure_frame(hwnd: isize, scale: f64, hosting: Hosting) -> (Inset
         insets,
         hosted_band(hosting, offset, insets.top, scale, known),
     )
+}
+
+/// The visible frame of the window without its invisible resize borders, in screen pixels
+/// (`DWMWA_EXTENDED_FRAME_BOUNDS`); None when DWM does not answer.
+pub(crate) fn visible_bounds(hwnd: isize) -> Option<PhysicalRect> {
+    const DWMWA_EXTENDED_FRAME_BOUNDS: u32 = 9;
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    let size = std::mem::size_of::<RECT>() as u32;
+    let hr = unsafe {
+        DwmGetWindowAttribute(
+            hwnd_of(hwnd),
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut r as *mut RECT as *mut i32,
+            size,
+        )
+    };
+    (hr == 0).then_some(PhysicalRect {
+        x: r.left,
+        y: r.top,
+        width: r.right - r.left,
+        height: r.bottom - r.top,
+    })
 }
 
 /// Last band measured on each hosted browser window while its page widget existed:

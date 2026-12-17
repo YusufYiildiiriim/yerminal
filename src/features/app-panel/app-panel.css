@@ -25,25 +25,12 @@
 .app-shell[data-theme] .app-panel-icon-button[aria-expanded="true"] { background: var(--hover); color: var(--theme-text); }
 .app-shell[data-theme] .app-panel-icon-button[aria-pressed="true"] { background: color-mix(in srgb, var(--theme-accent) 16%, transparent); color: var(--theme-accent); }
 .app-shell[data-theme] .app-panel-icon-button:focus-visible,
-.app-shell[data-theme] .app-panel-current-select:focus-visible,
-.app-shell[data-theme] .app-panel-current-close:focus-visible,
 .app-shell[data-theme] .app-panel-menu-action:focus-visible,
 .app-shell[data-theme] .app-panel-empty-item:focus-visible,
 .app-shell[data-theme] .app-panel-empty-add:focus-visible,
 .app-shell[data-theme] .app-panel-search-input:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
-/* The header names the shown app with the same mark as its rail square (icon or initials); the rail switches apps, so there are no tabs here. The title takes the free width and the name ends in an ellipsis. */
 .app-shell[data-theme] .app-panel-title { display: flex; flex: 1 1 auto; align-items: center; gap: 2px; min-width: 0; }
-.app-shell[data-theme] .app-panel-header h2.app-panel-current { flex: 0 1 auto; min-width: 0; margin: 0; }
-.app-shell[data-theme] .app-panel-current-select { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; height: 28px; padding: 0 6px 0 0; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: grab; }
-.app-shell[data-theme] .app-panel-current-select:hover { background: var(--hover); }
-.app-shell[data-theme] .app-panel-current-icon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1px solid var(--theme-border); border-radius: 8px; background: color-mix(in srgb, var(--theme-accent) 16%, var(--theme-surface)); color: var(--theme-text); font-size: var(--fs-xs); font-weight: 600; line-height: 1; letter-spacing: 0.02em; }
-.app-shell[data-theme] .app-panel-current-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .app-mark-image { display: block; object-fit: contain; image-rendering: auto; }
-.app-shell[data-theme] .app-panel-current-icon .app-mark-image { width: 20px; height: 20px; }
-.app-shell[data-theme] .app-panel-current-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell[data-theme] .app-panel-current-close { width: 24px; height: 24px; flex: none; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
-.app-shell[data-theme] .app-panel-current-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.app-shell[data-theme] .app-panel-current-close:hover { background: var(--hover); color: var(--theme-text); }
 
 .app-shell[data-theme] .app-panel-header > .app-panel-icon-button { align-self: center; }
 .app-shell[data-theme] .app-panel-opening { display: flex; align-items: center; padding: 0 8px; color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
@@ -87,6 +74,7 @@
 
 /* The native app window is laid over this box and nothing else; it sits inside the card padding so the card corners stay clear. */
 .app-shell[data-theme] .app-panel-content { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 12px 12px; border-radius: 8px; background: var(--theme-terminal); }
+.app-shell[data-theme] .app-panel-content[data-headerless="true"] { margin: 12px; }
 .app-shell[data-theme] .app-panel-content[data-empty="true"] { margin: 0; border-radius: 0 0 15px 15px; background: transparent; }
 .app-shell[data-theme] .app-panel-snapshot { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; pointer-events: none; }
 .app-shell[data-theme] .app-panel-snapshot canvas { position: absolute; display: block; }
@@ -148,3 +136,47 @@
 .app-shell[data-theme] .app-icon-picker-grid button:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 .app-shell[data-theme] .app-icon-picker-grid .app-mark-image { width: 18px; height: 18px; }
 .right-rail-button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Footer: the dashed "Add with AI" button next to "Add app". */
+.app-shell[data-theme] .app-panel-empty-footer { gap: 8px; align-items: center; }
+.app-shell[data-theme] .app-panel-empty-footer .app-panel-empty-add { flex: 0 0 auto; }
+.app-shell[data-theme] .app-panel-empty-ai { flex: 1 1 auto; min-width: 0; height: 32px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; border: 1px dashed color-mix(in srgb, var(--theme-accent) 60%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--theme-raised) 60%, transparent); color: var(--theme-accent); font: 500 13px/18px var(--font-text); cursor: pointer; transition: background-color .15s ease; }
+.app-shell[data-theme] .app-panel-empty-ai svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .app-panel-empty-ai:hover:not(:disabled) { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); }
+.app-shell[data-theme] .app-panel-empty-ai:disabled { opacity: .5; cursor: default; }
+.app-shell[data-theme] .app-panel-empty-ai:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+/* A web app row shows a small "web" badge instead of the status dot. */
+.app-shell[data-theme] .app-panel-web-badge { flex: none; padding: 2px 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--text-muted); font: 400 var(--fs-xs)/1.2 var(--font-code); }
+.app-shell[data-theme] .app-panel-empty-item:has(.app-panel-web-badge)::after { display: none; }
+
+/* Right-rail open app context menu: mode, placement, icon and close. */
+.app-shell[data-theme] .app-context-menu {
+  position: fixed; z-index: 1000; min-width: 192px; max-width: 240px; padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text);
+}
+.app-shell[data-theme] .app-context-menu-title {
+  padding: 4px 8px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--theme-text); font-family: var(--font-display); font-size: var(--fs-sm); font-weight: 600; line-height: 1.3;
+}
+.app-shell[data-theme] .app-context-menu-group-label {
+  padding: 2px 8px; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 500; line-height: 1.4;
+}
+.app-shell[data-theme] .app-context-menu-sep { height: 1px; margin: 4px 2px; background: var(--theme-border); }
+.app-shell[data-theme] .app-context-menu-item {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--theme-text);
+  font-size: var(--fs-sm); line-height: 1.3; text-align: left; cursor: pointer;
+}
+.app-shell[data-theme] .app-context-menu-item:hover:not(:disabled) { background: var(--hover); }
+.app-shell[data-theme] .app-context-menu-item:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.app-shell[data-theme] .app-context-menu-item:disabled { opacity: .45; cursor: default; }
+.app-shell[data-theme] .app-context-menu-item[aria-checked="true"] { color: var(--theme-accent); }
+.app-shell[data-theme] .app-context-menu-icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.app-shell[data-theme] .app-context-menu-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .app-context-menu-dot { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.app-shell[data-theme] .app-context-menu-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: transparent; border: 1px solid var(--theme-border); }
+.app-shell[data-theme] .app-context-menu-item[aria-checked="true"] .app-context-menu-dot::before { background: var(--theme-accent); border-color: var(--theme-accent); }
+.app-shell[data-theme] .app-context-menu-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell[data-theme] .app-context-menu-state { flex: none; color: var(--text-muted); font-size: var(--fs-xs); }
+.app-shell[data-theme] .app-context-menu-danger:hover:not(:disabled) { color: var(--theme-accent); }

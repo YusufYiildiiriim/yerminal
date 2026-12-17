@@ -30,6 +30,9 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
+      - name: Check the repository is English
+        run: node scripts/check-english.mjs
+
       - name: Build frontend
         run: npm run build
 

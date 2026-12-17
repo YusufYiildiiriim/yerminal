@@ -71,6 +71,12 @@ By default, an app window is **locked to the dock** and fills it. Use the **Free
 
 ![Apps panel hosting Character Map next to a terminal](docs/images/app-panel.webp)
 
+### Design mode
+
+Design mode turns the right side of the window into a design area for an app that is hosted in the Apps panel. Host an app in the design area, then mark elements on the stage, the window title bar, or a browser tab, and describe the change you want. Use **Redesign whole screen** to ask the agent for a full-interface redesign instead of a single fix. You can attach a UI design skill to each project, so redesigns follow the same guidelines every time. Marks are grouped into rounds, and the **Current** and **History** views show the rounds you sent and the changes that were applied.
+
+Agents reach the design area through the `yerminal-design-mcp` package (0.2.0). The design area lists the install commands for the supported agent CLIs.
+
 ### Settings
 
 Open settings from the **Help & Settings** button at the bottom of the sidebar. The sections are:
@@ -224,6 +230,7 @@ Issues and pull requests are welcome.
 
 - **Branches**: create feature branches from `develop` and open pull requests into `develop`. `main` holds the released code.
 - **Commits**: use [Conventional Commits](https://www.conventionalcommits.org) in English, for example `fix(app-panel): keep free window inside the dock`.
+- **Language**: code, comments, user-facing text, tests, docs, commits, branches, issues and pull requests are in English. `node scripts/check-english.mjs` (run in CI) fails on Turkish text outside its short allowlist (the translated README and Unicode test fixtures).
 - **Tests**: add or update a test before you change behavior. Run `npm run test:run` and `cargo test --locked` before you open a pull request.
 - **Larger changes**: open an issue first so we can agree on the approach.
 - **Other platforms**: if you run yerminal on Linux or macOS, reports on what breaks are especially valuable.

@@ -29,15 +29,35 @@ pub fn load_agent_profiles(app: &AppHandle) -> Result<Vec<AgentProfile>, String>
         .path()
         .app_config_dir()
         .map_err(|error| format!("Could not locate app configuration folder: {error}"))?;
-    fs::create_dir_all(&config_directory)
+    load_agent_profiles_from(&config_directory)
+}
+
+/// Guarded read of `agents.toml` in `config_directory`: a file changed outside the app (and not
+/// yet approved) is not applied, the last known good content is used instead.
+pub(crate) fn load_agent_profiles_from(
+    config_directory: &std::path::Path,
+) -> Result<Vec<AgentProfile>, String> {
+    use crate::settings_guard::{guarded_write, last_good_if_changed};
+    fs::create_dir_all(config_directory)
         .map_err(|error| format!("Could not create app configuration folder: {error}"))?;
     let path = config_directory.join("agents.toml");
-    if !path.exists() {
-        fs::write(&path, include_str!("../../agents.toml"))
-            .map_err(|error| format!("Could not create default agent profiles: {error}"))?;
-    }
-    let content = fs::read_to_string(path)
-        .map_err(|error| format!("Could not read agent profiles: {error}"))?;
+    let content = match last_good_if_changed(config_directory, "agents.toml")
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+    {
+        Some(good) => good,
+        None => {
+            if !path.exists() {
+                guarded_write(
+                    config_directory,
+                    "agents.toml",
+                    include_str!("../../agents.toml").as_bytes(),
+                )
+                .map_err(|error| format!("Could not create default agent profiles: {error}"))?;
+            }
+            fs::read_to_string(path)
+                .map_err(|error| format!("Could not read agent profiles: {error}"))?
+        }
+    };
     let profiles = toml::from_str::<AgentConfig>(&content)
         .map_err(|error| format!("Could not parse agent profiles: {error}"))?
         .agents;

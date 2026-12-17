@@ -21,8 +21,9 @@ function toBytes(raw: unknown): Uint8Array | null {
 
 /**
  * Reads the native payload: width and height as little-endian u32, the offset inside the dock box
- * as little-endian i32, then BGRA rows. Anything that is not exactly one whole frame gives null
- * (the caller shows its plain note instead).
+ * as little-endian i32, then RGBA rows. The pixels stay in the received buffer (a view, no copy: a
+ * 4K frame is over 30 MB). Anything that is not exactly one whole frame gives null (the caller
+ * shows its plain note instead).
  */
 export function parseSnapshot(raw: unknown): SnapshotImage | null {
   const bytes = toBytes(raw);
@@ -33,12 +34,6 @@ export function parseSnapshot(raw: unknown): SnapshotImage | null {
   const x = view.getInt32(8, true);
   const y = view.getInt32(12, true);
   if (width === 0 || height === 0 || bytes.length !== HEADER + width * height * 4) return null;
-  const rgba = new Uint8ClampedArray(width * height * 4);
-  for (let i = 0, o = HEADER; i < rgba.length; i += 4, o += 4) {
-    rgba[i] = bytes[o + 2];
-    rgba[i + 1] = bytes[o + 1];
-    rgba[i + 2] = bytes[o];
-    rgba[i + 3] = bytes[o + 3];
-  }
+  const rgba = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset + HEADER, width * height * 4);
   return { width, height, x, y, rgba };
 }

@@ -2,6 +2,8 @@ pub mod agent_usage;
 pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
+pub mod bridge;
+pub mod design;
 pub mod display_path;
 pub mod git;
 pub mod git_gate;
@@ -10,6 +12,7 @@ pub mod terminal;
 pub mod workspace_fs;
 pub mod workspace_watch;
 
+mod settings_guard;
 mod commands;
 #[cfg(test)]
 mod tests;
@@ -30,6 +33,7 @@ pub fn run() {
         .manage(Mutex::new(SessionManager::default()))
         .manage(Mutex::new(TerminalResourceMonitor::default()))
         .manage(workspace_watch::WorkspaceWatchState::default())
+        .manage(settings_guard::watch::PendingState::default())
         .manage(Arc::new(Mutex::new(agent_usage::AgentUsageCache::default())))
         .invoke_handler(tauri::generate_handler![
             check_terminal_directory,
@@ -49,6 +53,22 @@ pub fn run() {
             app_panel_apps::app_panel_app_register,
             app_panel_apps::app_panel_app_update,
             app_panel_apps::app_panel_app_remove,
+            bridge::bridge_status,
+            bridge::approval_app::bridge_approval_current,
+            bridge::approval_app::bridge_approval_resolve,
+            design::commands::design_submit_round,
+            design::commands::design_rounds,
+            design::commands::design_round_approve,
+            design::commands::design_session_current,
+            design::commands::design_index_upsert,
+            design::commands::design_scan,
+            design::commands::design_element_at,
+            design::commands::design_element_box,
+            design::commands::design_launched_stop,
+            design::page_meta::design_page_meta,
+            design::skill::design_skill_get,
+            design::skill::design_skill_set,
+            design::skill::design_skill_clear,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
             app_panel::app_panel_close_all,
@@ -101,7 +121,9 @@ pub fn run() {
             read_workspace_text_file,
             write_workspace_text_file,
             create_workspace_directory,
-            watch_workspace_roots
+            watch_workspace_roots,
+            settings_guard::watch::settings_guard_pending,
+            settings_guard::watch::settings_guard_resolve
         ])
         .setup(|_app| {
             // Windows a dead yerminal left hidden or clipped are given back (own thread: a hung browser must not delay start).
@@ -110,6 +132,11 @@ pub fn run() {
             // Toast clicks are only reported for toasts shown after a handler exists.
             terminal::register_attention_actions(_app.handle());
             terminal::spawn_attention_monitor(_app.handle().clone());
+            // Local IPC bridge for the MCP helpers; runs without it when the endpoint is taken.
+            bridge::start(_app.handle().clone());
+            // Settings guard: questions for files changed outside the app, then watch the settings folders.
+            settings_guard::watch::startup_check(_app.handle());
+            settings_guard::watch::start(_app.handle().clone());
             // Linux: X11 docks read the window icon at runtime (dev runs have no .desktop file).
             #[cfg(target_os = "linux")]
             if let (Some(icon), Some(window)) = (_app.default_window_icon().cloned(), _app.get_webview_window("main")) {
@@ -120,10 +147,15 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if should_close_sessions(event) {
+            if window.label() == "main" && should_close_sessions(event) {
                 // The main window is being destroyed: give hosted app windows back to the desktop (they stay open).
                 app_panel::release_all();
+                design::launch::stop_all();
                 close_all_sessions(window.app_handle());
+                // A waiting approval must not keep the app alive without its main window (closing it cancels).
+                if let Some(approval) = window.app_handle().get_webview_window(bridge::approval::APPROVAL_WINDOW) {
+                    let _ = approval.destroy();
+                }
             }
         })
         .build(tauri::generate_context!())
@@ -132,6 +164,7 @@ pub fn run() {
             // Safety net for exits that do not destroy the window first.
             if let tauri::RunEvent::Exit = event {
                 app_panel::release_all();
+                design::launch::stop_all();
                 close_all_sessions(app);
             }
         });

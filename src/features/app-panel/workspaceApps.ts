@@ -186,6 +186,21 @@ export function addOwnApps(map: WorkspaceAppsMap, workspaceId: string, added: re
 }
 
 /**
+ * Saved apps that no workspace lists go to `workspaceId`. Such an app was saved from outside the page
+ * (the MCP bridge) while the page was not there to list it: before a reload, during a restart, or by
+ * a build without the live hand-over. Without this it stays hidden in every workspace for good.
+ * A workspace that has not copied the list yet lists every app, so then nothing is unlisted.
+ * Returns `map` itself when nothing changed.
+ */
+export function adoptUnlistedApps(map: WorkspaceAppsMap, workspaceId: string, ownIds: readonly string[]): WorkspaceAppsMap {
+  const entries = Object.values(map);
+  if (!map[workspaceId] || entries.some((entry) => entry.own === null)) return map;
+  const unlisted = ownIds.filter((app) => entries.every((entry) => !entry.own?.includes(app)));
+  if (unlisted.length === 0) return map;
+  return updateEntry(map, workspaceId, (entry) => ({ ...entry, own: [...(entry.own ?? []), ...unlisted] }));
+}
+
+/**
  * Removes an own app from one workspace's list. `unused` is true when no other workspace lists it
  * (a workspace that has not copied the list yet counts as listing it): then the saved app itself can go.
  */

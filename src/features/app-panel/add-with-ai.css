@@ -1,0 +1,43 @@
+/* "Add apps with AI" setup modal (Stitch mcp-dialogs reference). Tokens only; the dialog sits inside the themed app shell. */
+.add-ai-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: color-mix(in srgb, var(--theme-background) 70%, transparent); }
+.add-ai-dialog { box-sizing: border-box; width: 100%; max-width: 640px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--theme-border); border-radius: 16px; background: var(--theme-surface); color: var(--theme-text); font-family: var(--font-text); }
+.add-ai-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 24px 24px 12px; }
+.add-ai-heading { display: flex; flex-direction: column; gap: 4px; }
+.add-ai-title-row { display: flex; align-items: center; gap: 8px; }
+.add-ai-title-row svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--theme-accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.add-ai-title-row h2 { margin: 0; font: 500 18px/1.3 var(--font-display); letter-spacing: -0.01em; color: var(--theme-text); }
+.add-ai-heading p { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.add-ai-close { width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.add-ai-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.add-ai-close:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--theme-text); }
+.add-ai-body { display: flex; flex-direction: column; gap: 12px; padding: 0 24px 12px; overflow: auto; }
+.add-ai-steps { display: flex; align-items: center; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--theme-border); }
+.add-ai-step { display: flex; align-items: center; gap: 4px; color: var(--text-muted); }
+.add-ai-step[data-current="true"] { color: var(--theme-accent); }
+.add-ai-step-number { font: 400 12px/16px var(--font-code); }
+.add-ai-step[data-current="true"] .add-ai-step-number { font-weight: 500; }
+.add-ai-step-label { font: 500 12px/16px var(--font-text); }
+.add-ai-tabs { display: flex; gap: 4px; width: fit-content; padding: 4px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); }
+.add-ai-tab { padding: 4px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font: 500 12px/16px var(--font-text); cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.add-ai-tab:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--theme-text); }
+.add-ai-tab[aria-selected="true"] { background: color-mix(in srgb, var(--theme-text) 16%, var(--theme-raised)); color: var(--theme-text); }
+.add-ai-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); }
+.add-ai-card h3 { margin: 0; font: 600 var(--fs-md)/20px var(--font-text); color: var(--theme-text); }
+.add-ai-card p { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.add-ai-code { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-background); }
+.add-ai-code code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/16px var(--font-code); color: var(--theme-text); }
+.add-ai-copy { flex: none; padding: 2px 8px; border: 1px solid var(--theme-border); border-radius: 4px; background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--theme-text); font: 500 12px/16px var(--font-text); cursor: pointer; transition: background-color .15s ease; }
+.add-ai-copy:hover { background: color-mix(in srgb, var(--theme-text) 16%, var(--theme-raised)); }
+.add-ai-status { display: flex; align-items: center; gap: 8px; padding-top: 4px; font: 400 12px/16px var(--font-code); color: var(--text-muted); }
+.add-ai-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--theme-muted); }
+.add-ai-dot[data-on="true"] { background: var(--theme-success); }
+.add-ai-prompt { padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-background); font: 400 12px/16px var(--font-code); color: var(--theme-accent); }
+.add-ai-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
+.add-ai-tools-label { margin-right: 4px; font: 500 12px/16px var(--font-text); color: var(--text-muted); }
+.add-ai-chip { padding: 2px 6px; border: 1px solid var(--theme-border); border-radius: 4px; background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); font: 400 12px/16px var(--font-code); color: var(--theme-text); }
+.add-ai-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--theme-border); background: color-mix(in srgb, var(--theme-text) 4%, var(--theme-surface)); font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.add-ai-button { flex: none; padding: 8px 12px; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); color: var(--theme-text); font: 500 13px/18px var(--font-text); cursor: pointer; transition: background-color .15s ease; }
+.add-ai-button:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); }
+.add-ai-close:focus-visible, .add-ai-tab:focus-visible, .add-ai-copy:focus-visible, .add-ai-button:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+.add-ai-code[data-prompt="true"] code { white-space: normal; color: var(--theme-accent); }
+.design-mcp-setup { display: flex; flex-direction: column; gap: 8px; width: min(560px, 100%); margin: 12px auto 0; text-align: left; font-family: var(--font-text); }

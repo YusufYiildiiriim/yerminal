@@ -14,3 +14,4 @@ mod catalog_store_tests;
 mod edit_tests;
 mod exe_path_tests;
 mod window_prefs_tests;
+mod web_app_tests;

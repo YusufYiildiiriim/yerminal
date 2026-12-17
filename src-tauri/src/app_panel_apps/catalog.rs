@@ -5,6 +5,8 @@ pub const MAX_NAME_LEN: usize = 60;
 pub const MAX_ARGS_LEN: usize = 1024;
 pub(crate) const CUSTOM_KIND: &str = "custom";
 pub(crate) const CUSTOM_PREFIX: &str = "custom-";
+pub(crate) const WEB_KIND: &str = "web";
+pub const MAX_URL_LEN: usize = 2048;
 
 /// How a hosted browser app window shows its top: with its own caption (the whole window sits on
 /// the dock box, like a window moved into it), or cropped so only the page shows.
@@ -65,6 +67,9 @@ pub struct CustomApp {
     /// Older store files have no such field: they start without arguments.
     #[serde(default)]
     pub args: String,
+    /// Only a `web` entry carries one (http or https); older files and exe entries have none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub url: String,
 }
 
 /// What the page sees of an app: id, display name, kind, the arguments (text the page itself
@@ -78,10 +83,20 @@ pub struct AppInfo {
     pub exe_name: String,
 }
 
+/// A site opened as a browser `--app` window: a ready-made app or a saved web entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebTarget {
+    pub id: String,
+    pub url: String,
+    /// Picks the new window out of the ones a launch opens (a saved entry uses its own name).
+    pub title_hint: String,
+    pub mode: WindowMode,
+}
+
 /// What a registered id launches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Launch {
-    Browser(&'static BuiltinApp),
+    Browser(WebTarget),
     Custom(CustomApp),
 }
 
@@ -96,7 +111,11 @@ pub fn list_all(custom: &[CustomApp]) -> Vec<AppInfo> {
     let own = custom.iter().map(|a| AppInfo {
         id: a.id.clone(),
         name: a.name.clone(),
-        kind: CUSTOM_KIND,
+        kind: if a.kind == WEB_KIND {
+            WEB_KIND
+        } else {
+            CUSTOM_KIND
+        },
         args: a.args.clone(),
         exe_name: Path::new(&a.exe_path)
             .file_name()
@@ -109,14 +128,27 @@ pub fn list_all(custom: &[CustomApp]) -> Vec<AppInfo> {
 /// Registered ids only: a ready-made id or a saved custom id. Anything else (a path, a url) is refused.
 pub fn resolve(id: &str, custom: &[CustomApp]) -> Result<Launch, String> {
     if let Some(app) = builtin(id) {
-        return Ok(Launch::Browser(app));
+        return Ok(Launch::Browser(WebTarget {
+            id: app.id.to_owned(),
+            url: app.url.to_owned(),
+            title_hint: app.title_hint.to_owned(),
+            mode: app.mode,
+        }));
     }
-    custom
+    let app = custom
         .iter()
         .find(|a| a.id == id)
         .cloned()
-        .map(Launch::Custom)
-        .ok_or_else(|| "Unknown app".to_owned())
+        .ok_or_else(|| "Unknown app".to_owned())?;
+    if app.kind == WEB_KIND {
+        return Ok(Launch::Browser(WebTarget {
+            id: app.id,
+            url: app.url,
+            title_hint: app.name,
+            mode: WindowMode::default(),
+        }));
+    }
+    Ok(Launch::Custom(app))
 }
 
 // ---------------------------------------------------------------------------

@@ -26,9 +26,8 @@ export function SnapshotView({ image }: { image: SnapshotImage }) {
     canvas.height = image.height;
     const context = canvas.getContext("2d");
     if (context) {
-      const data = context.createImageData(image.width, image.height);
-      data.data.set(image.rgba);
-      context.putImageData(data, 0, 0);
+      // ImageData wraps the frame's own pixels (no second full-size copy before the canvas).
+      context.putImageData(new ImageData(image.rgba as Uint8ClampedArray<ArrayBuffer>, image.width, image.height), 0, 0);
     }
     return () => {
       canvas.width = 0;

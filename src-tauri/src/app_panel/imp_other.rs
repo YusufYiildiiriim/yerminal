@@ -80,3 +80,20 @@ pub fn release_all(_non_blocking: bool) {}
 pub fn app_icon(_id: &str) -> Option<String> {
     None
 }
+
+pub fn start_for_design(
+    _spec: &crate::design::launch::LaunchSpec,
+) -> Result<crate::design::launch::Started, crate::design::launch::LaunchError> {
+    Err(crate::design::launch::LaunchError::Unsupported(
+        "Starting a program for the design area is available on Windows only".to_owned(),
+    ))
+}
+
+pub fn open_launched(
+    _app: &AppHandle,
+    _id: &str,
+    _hwnd: isize,
+    _rect: DockRect,
+) -> Result<PanelState, String> {
+    Err(UNSUPPORTED.to_owned())
+}

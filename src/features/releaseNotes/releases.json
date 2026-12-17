@@ -2,6 +2,34 @@
   "repository": "https://github.com/YusufYiildiiriim/yerminal",
   "releases": [
     {
+      "version": "0.7.2",
+      "date": "2026-12-17",
+      "issues": [
+        { "number": 99, "title": "MCP foundation: add App Panel apps from an AI CLI agent" },
+        { "number": 165, "title": "Settings: ask before accepting settings files changed outside Yerminal" },
+        { "number": 166, "title": "Design mode: app-panel design layer and design MCP" },
+        { "number": 167, "title": "Open the Apps panel directly on click and remove right-rail auto-hide" },
+        { "number": 168, "title": "Make the Apps panel and the Design area mutually exclusive on the right side" },
+        { "number": 169, "title": "Move open app tabs to the right rail and keep tab actions in the context menu" },
+        { "number": 170, "title": "Restore push/pull controls and the changed files list in the Git Changes panel" },
+        { "number": 171, "title": "Design: drag and pan the hosted app inside the canvas with annotations tracking it" },
+        { "number": 172, "title": "Design: Interact tool to navigate the hosted app without triggering markup tools" },
+        { "number": 173, "title": "Design: remove the dock app selector from the Design area header" },
+        { "number": 174, "title": "Design: attach a custom UI design skill for full-interface redesigns" },
+        { "number": 175, "title": "Design: Clear button to reset marks and rounds" },
+        { "number": 176, "title": "Design: History view of past design rounds and applied changes" },
+        { "number": 177, "title": "Close the right-click context menu immediately after selecting an action" },
+        { "number": 178, "title": "Design: move the Current/History rounds drawer into a top-bar popover" },
+        { "number": 179, "title": "Hide the hosted native app before showing the Agent Usage overlay to prevent flicker" },
+        { "number": 180, "title": "Design: MCP installation commands section" },
+        { "number": 181, "title": "Design: round-ready line typed into the agent terminal is not in English" },
+        { "number": 182, "title": "English-only source text and a CI check that enforces it" },
+        { "number": 183, "title": "Design: resize the target, zoom the stage and move with Alt-drag shortcuts" },
+        { "number": 184, "title": "Design: target window chrome, browser tab and emulator controls" },
+        { "number": 185, "title": "Design: Behavior tool for transitions and state issues" }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-13",
       "issues": [

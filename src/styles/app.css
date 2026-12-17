@@ -38,7 +38,7 @@ button { color: inherit; font: inherit; cursor: pointer; }
 .titlebar-shortcut kbd { padding: 3px 6px; border: 1px solid #3a3b44; border-radius: 5px; background: #111216; color: #d5d3df; font: var(--fs-xs) var(--font-mono-ui); white-space: nowrap; }
 .icon-button { border: 1px solid transparent; border-radius: 5px; background: transparent; color: #90929c; display: grid; place-items: center; }
 
-.tool-view { height: 100%; display: flex; flex-direction: column; }
+.tool-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .tool-header { padding: 23px 18px 20px; display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid #222329; }
 .tool-header h1 { margin: 0; font-size: var(--fs-md); font-weight: 650; }.tool-header p { margin: 6px 0 0; font-size: var(--fs-xs); color: var(--text-muted); }
 .refresh-button { width: 27px; height: 27px; font-size: var(--fs-xl); }

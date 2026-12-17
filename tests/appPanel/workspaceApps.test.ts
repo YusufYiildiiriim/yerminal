@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   WORKSPACE_APPS_KEY,
   addOwnApps,
+  adoptUnlistedApps,
   claimHosted,
   copyOwnApps,
   readWorkspaceApps,
@@ -68,6 +69,20 @@ describe("workspaceApps", () => {
     map = addOwnApps(map, "a", ["custom-2"], ["custom-1"]);
     expect(map.a.own).toEqual(["custom-1", "custom-2"]);
     expect(map.b.own).toEqual(["custom-1"]);
+  });
+
+  it("gives saved apps that no workspace lists to the active workspace", () => {
+    const map: WorkspaceAppsMap = { a: entry({ own: ["custom-1"] }), b: entry({ own: ["custom-2"] }) };
+    const next = adoptUnlistedApps(map, "b", ["custom-1", "custom-2", "custom-3"]);
+    expect(next.a.own).toEqual(["custom-1"]);
+    expect(next.b.own).toEqual(["custom-2", "custom-3"]);
+    // Every app listed somewhere: nothing changes.
+    expect(adoptUnlistedApps(map, "a", ["custom-1", "custom-2"])).toBe(map);
+    // A workspace that has not copied the list yet lists every app.
+    const fresh = { ...map, c: entry() };
+    expect(adoptUnlistedApps(fresh, "a", ["custom-3"])).toBe(fresh);
+    // Unknown workspace: nothing changes.
+    expect(adoptUnlistedApps(map, "zz", ["custom-3"])).toBe(map);
   });
 
   it("removes an own app from one workspace and reports when no workspace lists it any more", () => {

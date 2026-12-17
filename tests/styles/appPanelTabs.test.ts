@@ -12,36 +12,30 @@ function body(selector: string): string {
   return found.join(";");
 }
 
-// One row: the active app (icon + name), add, collapse. No tab strip.
-describe("app panel single row uses the Stitch chip language", () => {
-  it("is one transparent row inside the card: no frame, no second strip", () => {
+describe("app panel headerless mode and context menu CSS", () => {
+  it("keeps the launcher header transparent with no border and no tab strip", () => {
     const row = body(".app-panel-header");
     expect(row).toContain("background: transparent");
     expect(row).toContain("padding: 12px 12px 8px");
     expect(row).not.toMatch(/border/);
     expect(() => body(".app-panel-tabs-row")).toThrow();
-  });
-
-  it("keeps the icon button fixed while the active app name shrinks with an ellipsis", () => {
-    expect(() => body(".app-panel-add")).toThrow();
-    expect(body(".app-panel-icon-button")).toMatch(/flex:\s*none/);
-    expect(body(".app-panel-header h2.app-panel-current")).toMatch(/min-width:\s*0/);
-    expect(body(".app-panel-current-select")).toMatch(/min-width:\s*0/);
-    expect(body(".app-panel-current-name")).toMatch(/text-overflow:\s*ellipsis/);
     expect(() => body(".app-panel-tabs")).toThrow();
     expect(() => body(".app-panel-tab")).toThrow();
   });
 
-  it("draws the active app icon as a 28 px tile with an 8 px radius", () => {
-    const icon = body(".app-panel-current-icon");
-    expect(icon).toMatch(/width:\s*28px/);
-    expect(icon).toMatch(/height:\s*28px/);
-    expect(icon).toMatch(/border-radius:\s*8px/);
-    expect(icon).toContain("border: 1px solid var(--theme-border)");
+  it("removes legacy header current-app rules now that controls live in the right rail context menu", () => {
+    expect(() => body(".app-panel-add")).toThrow();
+    expect(() => body(".app-panel-header h2.app-panel-current")).toThrow();
+    expect(() => body(".app-panel-current-select")).toThrow();
+    expect(() => body(".app-panel-current-icon")).toThrow();
+    expect(() => body(".app-panel-current-name")).toThrow();
+    expect(() => body(".app-panel-current-close")).toThrow();
   });
 
-  it("keeps 28 px icon buttons and a 24 px close", () => {
-    expect(body(".app-panel-current-close")).toMatch(/width:\s*24px/);
-    expect(body(".app-panel-icon-button")).toMatch(/width:\s*28px/);
+  it("gives headerless content full card margin and styles the floating context menu", () => {
+    expect(body('.app-panel-content[data-headerless="true"]')).toMatch(/margin:\s*12px/);
+    const menu = body(".app-context-menu");
+    expect(menu).toMatch(/position:\s*fixed/);
+    expect(menu).toMatch(/background:\s*var\(--theme-raised\)/);
   });
 });

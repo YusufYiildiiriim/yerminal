@@ -20,6 +20,7 @@ mod registry_tests;
 mod restore_requests_tests;
 mod restore_tests;
 mod toolbars_bands_tests;
+mod whole_hosting_tests;
 mod window_pick_tests;
 mod window_state_tests;
 mod zorder_tests;
