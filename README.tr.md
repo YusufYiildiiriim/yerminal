@@ -71,6 +71,12 @@ Varsayılan olarak bir uygulama penceresi **dock'a kilitlidir** ve dock'u doldur
 
 ![Bir terminalin yanında Character Map barındıran Apps paneli](docs/images/app-panel.webp)
 
+### Tasarım modu
+
+Tasarım modu, pencerenin sağ tarafını Apps panelinde barındırılan bir uygulama için tasarım alanına çevirir. Uygulamayı tasarım alanında barındırın, sahnedeki öğeleri, pencere başlık çubuğunu ya da bir tarayıcı sekmesini işaretleyin ve istediğiniz değişikliği anlatın. Tek bir düzeltme yerine arayüzün tamamını yeniden tasarlatmak için **Redesign whole screen** düğmesini kullanın. Her projeye bir UI tasarım becerisi bağlayabilirsiniz; böylece yeniden tasarımlar her seferinde aynı yönergeleri izler. İşaretler turlar halinde gruplanır; **Current** ve **History** görünümleri gönderdiğiniz turları ve uygulanan değişiklikleri gösterir.
+
+Ajanlar tasarım alanına `yerminal-design-mcp` paketi (0.2.0) üzerinden ulaşır. Tasarım alanı, desteklenen ajan CLI'ları için kurulum komutlarını listeler.
+
 ### Ayarlar
 
 Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşırsınız. Bölümler şunlardır:
