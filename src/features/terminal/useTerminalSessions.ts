@@ -11,6 +11,8 @@ import { appendTerminalToLayout, removeTerminalFromGroups } from "./terminalWork
 import { buildTerminalLayout, splitTerminal } from "./terminalLayoutTree";
 import type { TerminalExitOptions } from "./TerminalPane";
 import type { ShellKind, TerminalSession, TerminalWorkspace } from "./terminalTypes";
+import { agentChildrenCloseNote, withAgentsExited } from "../agents/agentTerminals";
+import { useAgentTerminals } from "../agents/useAgentTerminals";
 import { syncTerminalGroups, updateActiveTerminalGroup, updateTerminalGroup, type TerminalWorkspaceState } from "./terminalWorkspaceState";
 
 /** Resolves after `ms`, so restored terminals start one by one. */
@@ -48,6 +50,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
   // Terminals restored at startup that could not start at all are dropped (the others keep the exited state).
   const restoredTerminalIdsRef = useRef(new Set<string>());
   const showToastRef = useRef<(message: string) => void>(() => {});
+  useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState });
   const handleTerminalExit = useCallback((id: string, options?: TerminalExitOptions) => {
     if (options?.startFailed && restoredTerminalIdsRef.current.has(id)) {
       restoredTerminalIdsRef.current.delete(id);
@@ -258,7 +261,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
       for (const workspace of terminalWorkspaceState.workspaces) {
         workspaces[workspace.id] = snapshotWorkspaceSessions(
           workspace.groups.map((group) => ({ id: group.id, terminalIds: group.terminalIds, activeTerminalId: group.activeTerminalId })),
-          terminals.map((terminal) => ({ id: terminal.id, name: terminal.name, shell: terminal.shell, workingDirectory: terminal.workingDirectory, exited: terminal.exited })),
+          withAgentsExited(terminals).map((terminal) => ({ id: terminal.id, name: terminal.name, shell: terminal.shell, workingDirectory: terminal.workingDirectory, exited: terminal.exited })),
         );
       }
       writeTerminalSessions({ workspaces });
@@ -286,7 +289,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
       if (inTauri && !terminal.exited && !skipConfirm) {
         const confirmed = await askTerminalConfirm({
           title: "Close terminal session?",
-          message: `"${terminal.name}" is a live terminal session. Running processes in this terminal may be interrupted.`,
+          message: `"${terminal.name}" is a live terminal session. Running processes in this terminal may be interrupted.${agentChildrenCloseNote(terminalsRef.current, id)}`,
           confirmLabel: "Close terminal",
         });
         if (!confirmed) return;

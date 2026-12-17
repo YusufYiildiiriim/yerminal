@@ -60,3 +60,9 @@
 .app-shell[data-theme] .ts-group-head .ts-counts { min-width: 0; flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
 .app-shell[data-theme] .ts-usage { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme] .ts-usage::before { content: "·"; margin-right: 4px; }
+
+/* Sub-agents sit under their parent, indented, with a status dot in the existing dot language. */
+.app-shell[data-theme] .ts-card-agent { margin-left: 14px; width: calc(100% - 14px); }
+.app-shell[data-theme] .ts-dot[data-status="waiting"] { background: transparent; border: 2px solid var(--theme-text); opacity: .75; }
+.app-shell[data-theme] .ts-dot[data-status="reported"] { background: var(--theme-accent); opacity: 1; }
+.app-shell[data-theme] .ts-agent-status { flex: none; color: var(--text-muted); font: var(--mono-sm); font-size: var(--fs-xs); }

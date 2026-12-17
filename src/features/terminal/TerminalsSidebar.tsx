@@ -5,6 +5,7 @@ import type { TerminalGroup } from "./terminalWorkspaceActions";
 import type { TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSidebarName";
 import { TerminalResourceStat } from "./TerminalResourceStat";
+import { agentDotStatus, orderWithChildren } from "../agents/agentTerminals";
 import { TerminalAttentionBadge } from "./TerminalAttentionBadge";
 import { TerminalResourceSummary } from "./TerminalResourceSummary";
 import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
@@ -82,25 +83,27 @@ export function TerminalsSidebar(props: Props) {
   const renderCard = (item: TerminalGroup, terminal: TerminalSession) => {
     const renaming = renamingTerminalId === terminal.id;
     const selected = terminal.id === activeTerminalId;
+    const agentStatus = agentDotStatus(terminal);
     const openMenu = (event: { preventDefault: () => void; clientX: number; clientY: number }) => {
       event.preventDefault();
       setTerminalMenu({ x: event.clientX, y: event.clientY, label: `${terminal.name} actions`, items: terminalMenuItems(terminalGroups.filter((other) => other.id !== item.id), { onRename: () => props.onRenameTerminal(item.id, terminal), onMove: (groupId) => props.onMoveTerminal(terminal.id, groupId), onClose: () => props.onCloseTerminal(terminal.id) }) });
     };
     const contents = <>
       <span className="ts-card-head">
-        <span className="ts-dot" data-status={terminal.exited ? "exited" : selected ? "running" : "idle"} aria-hidden="true" />
+        <span className="ts-dot" data-status={agentStatus ?? (terminal.exited ? "exited" : selected ? "running" : "idle")} aria-hidden="true" />
         {renaming
           ? <TerminalSidebarNameEditor name={terminal.name} onRename={(name) => props.onRenameTerminalName(terminal.id, name)} onDone={() => setRenamingTerminalId(null)} />
           : <TerminalSidebarName name={terminal.name} onEdit={() => setRenamingTerminalId(terminal.id)} />}
+        {agentStatus !== null && <span className="ts-agent-status">{agentStatus}</span>}
         <TerminalAttentionBadge sessionId={terminal.id} />
         {!renaming && <TerminalResourceStat sessionId={terminal.id} />}
       </span>
       {!renaming && <span className="ts-card-line" title={displayPath(terminal.workingDirectory) ?? undefined}><bdo dir="ltr">{workingDirectoryLine(terminal)}</bdo></span>}
     </>;
-    const className = "ts-card" + (selected ? " selected" : "");
+    const className = "ts-card" + (selected ? " selected" : "") + (terminal.parentId !== undefined ? " ts-card-agent" : "");
     // While a name is being edited the card is a plain div: a button must not contain the input.
     if (renaming) return <div className={className} key={terminal.id} onClick={() => props.onSelectTerminal(item.id, terminal.id)} onContextMenu={openMenu}>{contents}</div>;
-    return <button className={className} type="button" key={terminal.id} aria-label={"Select terminal " + terminal.name} aria-pressed={selected} title={terminal.name} onClick={() => props.onSelectTerminal(item.id, terminal.id)} onContextMenu={openMenu}>{contents}</button>;
+    return <button className={className} type="button" key={terminal.id} aria-label={"Select terminal " + terminal.name} data-agent-status={agentStatus ?? undefined} aria-pressed={selected} title={terminal.name} onClick={() => props.onSelectTerminal(item.id, terminal.id)} onContextMenu={openMenu}>{contents}</button>;
   };
 
   return <div className="ts-body">
@@ -115,7 +118,7 @@ export function TerminalsSidebar(props: Props) {
     <div className="ts-groups">
       {terminalGroups.map((item) => {
         const active = item.id === group?.id;
-        const members = terminalsOf(item);
+        const members = orderWithChildren(terminalsOf(item));
         return <section className="ts-group" key={item.id} aria-label={`Terminal group ${item.name}`} data-active={active ? "true" : undefined}>
           <div className="ts-group-row">
             {renamingGroupId === item.id

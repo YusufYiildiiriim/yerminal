@@ -1,0 +1,47 @@
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { TerminalSession } from "../terminal/terminalTypes";
+import type { TerminalWorkspaceState } from "../terminal/terminalWorkspaceState";
+import { addAgentTerminal, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
+
+type Args = {
+  terminalsRef: MutableRefObject<TerminalSession[]>;
+  setTerminals: Dispatch<SetStateAction<TerminalSession[]>>;
+  setTerminalWorkspaceState: Dispatch<SetStateAction<TerminalWorkspaceState>>;
+};
+
+/**
+ * Listens for the backend's sub-agent events: agent-spawned adds a terminal row under its parent's "Agents" group
+ * (the pane starts the agent with the same id and does not take focus), agent-status updates its status dot.
+ */
+export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState }: Args) {
+  const refs = useRef({ terminalsRef, setTerminals, setTerminalWorkspaceState });
+  refs.current = { terminalsRef, setTerminals, setTerminalWorkspaceState };
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    const stops: Array<() => void> = [];
+    const keep = (stop: () => void) => { if (cancelled) stop(); else stops.push(stop); };
+    void listen<unknown>("agent-spawned", ({ payload }) => {
+      if (!isAgentSpawned(payload)) return;
+      const spawn = { ...payload, workingDirectory: payload.workingDirectory ?? null };
+      const { terminalsRef: live, setTerminals: setRows, setTerminalWorkspaceState: setState } = refs.current;
+      if (live.current.some((terminal) => terminal.id === spawn.id)) return;
+      const parentName = live.current.find((terminal) => terminal.id === spawn.parentId)?.name ?? "terminal";
+      // Keep the ref in step now so a quick agent-status for this id finds the row before React re-renders.
+      live.current = addAgentTerminal(live.current, spawn, Date.now());
+      setRows((current) => addAgentTerminal(current, spawn, Date.now()));
+      setState((current) => ({ ...current, workspaces: placeAgentTerminal(current.workspaces, current.activeId, spawn, parentName) }));
+    }).then(keep).catch((error: unknown) => console.warn("Could not listen for sub-agents:", error));
+    void listen<unknown>("agent-status", ({ payload }) => {
+      if (!isAgentStatusEvent(payload)) return;
+      refs.current.terminalsRef.current = applyAgentStatus(refs.current.terminalsRef.current, payload);
+      refs.current.setTerminals((current) => applyAgentStatus(current, payload));
+    }).then(keep).catch((error: unknown) => console.warn("Could not listen for sub-agent status:", error));
+    return () => {
+      cancelled = true;
+      stops.forEach((stop) => stop());
+    };
+  }, []);
+}
