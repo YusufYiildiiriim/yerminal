@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./add-with-ai.css";
-import { AgentTabs, CopyCode, DesignMcpSetup, mcpAddCommand, type Agent } from "../ai-setup/mcpSetup";
+import { AgentTabs, AgentsMcpSetup, CopyCode, DesignMcpSetup, mcpAddCommand, type Agent } from "../ai-setup/mcpSetup";
 
 type BridgeStatus = { listening: boolean; endpoint: string };
 
@@ -77,6 +77,7 @@ export function AddWithAiDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           <DesignMcpSetup agent={agent} />
+          <AgentsMcpSetup agent={agent} />
         </div>
         <div className="add-ai-footer">
           <span>Nothing is added without your approval.</span>
