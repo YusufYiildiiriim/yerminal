@@ -5,6 +5,7 @@ import type { SnapshotImage } from "../app-panel/snapshotImage";
 import { DesignHistory } from "./DesignHistory";
 import { DesignItemForm, NO_GHOST, type Ghost, type Tool } from "./DesignItemForm";
 import { DesignList } from "./DesignList";
+import { DesignTabStrip } from "./DesignTabStrip";
 import { DesignSurface, type Mark } from "./DesignSurface";
 import { DesignToolbar } from "./DesignToolbar";
 import { MAX_ITEMS, nextId, replaceItem, type Draft, type Item, type Rect01, type Shape, type Target } from "./designTypes";
@@ -15,7 +16,7 @@ import "./design.css";
 
 export interface DesignApp { id: string; name: string; kind: Target["kind"]; url?: string }
 
-type Pending = { area?: Rect01; el?: string };
+type Pending = { area?: Rect01; el?: string; part?: string };
 /** The element under a click (from the core's last scan of the hosted window). */
 interface ElementHit { id: string; role: string; name: string; bounds: Rect01 }
 
@@ -167,18 +168,30 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
 
   const submit = (raw: Draft) => {
     const el = editing?.el ?? pending?.el;
-    const draft = el && raw.op !== "align" && raw.op !== "draw" ? ({ ...raw, el } as Draft) : raw;
+    const part = editing?.part ?? pending?.part;
+    const named = el && raw.op !== "align" && raw.op !== "draw" ? ({ ...raw, el } as Draft) : raw;
+    const draft = part ? ({ ...named, part } as Draft) : named;
     if (editing) setItems(replaceItem(items, { ...draft, id: editing.id } as Item));
     else if (items.length >= MAX_ITEMS) design.setMessage(`A round holds at most ${MAX_ITEMS} requests.`);
     else setItems([...items, { ...draft, id: nextId(items) } as Item]);
     stop();
   };
 
+  /** A part of the page tab strip was clicked: start a comment about it. */
+  const markPart = (part: string) => {
+    if (tool === "interact") onInteractChange?.(false);
+    setTool("comment");
+    setEditing(null);
+    setGhost(NO_GHOST);
+    setDrawerTab("current");
+    setPending({ part });
+  };
+
   const edit = (item: Item) => {
     if (tool === "interact") onInteractChange?.(false);
     setTool(TOOL_OF[item.op]);
     setEditing(item);
-    setPending({ area: item.area, el: item.el });
+    setPending({ area: item.area, el: item.el, part: item.part });
     setGhost(item.op === "move" ? { ...NO_GHOST, dx: item.dx, dy: item.dy } : item.op === "resize" ? { ...NO_GHOST, dw: item.dw, dh: item.dh } : NO_GHOST);
   };
 
@@ -202,6 +215,7 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
     <div className="design-layer" data-design-layer aria-label="Design layer">
       <DesignToolbar tool={formTool} shape={shape} onTool={pickTool} onShape={setShape} onClose={design.close} collapsed={toolsCollapsed} onCollapsedChange={setToolsCollapsed} />
       <div className="design-body">
+        {app?.kind === "web" && app.url && <DesignTabStrip url={app.url} onPart={markPart} />}
         <div
           ref={stage}
           className="design-stage"
@@ -289,7 +303,7 @@ export function DesignLayer({ image, app, design, stage, box, frameRef, viewport
               {!design.project && <p className="design-message" role="status">No project yet. Ask the agent to open design mode; requests you add stay here meanwhile.</p>}
               {form && (
                 <DesignItemForm
-                  key={editing?.id ?? `${formTool}-${pending?.area ? "a" : "n"}`}
+                  key={editing?.id ?? `${formTool}-${pending?.area ? "a" : "n"}-${pending?.part ?? ""}`}
                   tool={formTool}
                   area={pending?.area}
                   initial={editing ?? undefined}

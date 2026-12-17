@@ -65,6 +65,7 @@ pub fn run() {
             design::commands::design_element_at,
             design::commands::design_element_box,
             design::commands::design_launched_stop,
+            design::page_meta::design_page_meta,
             app_panel::app_panel_place,
             app_panel::app_panel_close,
             app_panel::app_panel_close_all,

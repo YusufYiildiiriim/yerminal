@@ -19,6 +19,7 @@ pub mod index;
 pub mod launch;
 pub mod model;
 pub mod notify;
+pub mod page_meta;
 pub mod rounds;
 pub mod session;
 pub mod stale;
