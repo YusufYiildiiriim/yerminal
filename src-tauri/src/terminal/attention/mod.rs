@@ -1,6 +1,7 @@
 //! "Needs attention" detection for terminal sessions. Works only from PTY
 //! output and input; no AI tool configuration is read or changed.
 
+mod inbox;
 mod monitor;
 mod signal;
 mod toast;
@@ -19,6 +20,7 @@ use serde::Serialize;
 pub use monitor::spawn_attention_monitor;
 pub use toast::{register_attention_actions, show_attention_toast};
 
+use inbox::Inbox;
 use signal::AttentionSignalParser;
 use tracker::{is_user_input, AttentionTracker};
 
@@ -53,6 +55,7 @@ pub struct AttentionNotice {
 struct AttentionState {
     parser: AttentionSignalParser,
     tracker: AttentionTracker,
+    inbox: Inbox,
 }
 
 /// Per-session detector shared by the output reader, the input path and the monitor.
@@ -70,6 +73,7 @@ impl SessionAttention {
             state: Mutex::new(AttentionState {
                 parser: AttentionSignalParser::default(),
                 tracker: AttentionTracker::default(),
+                inbox: Inbox::default(),
             }),
         }
     }
@@ -114,6 +118,31 @@ impl SessionAttention {
 
     pub(super) fn poll_idle(&self, now: Instant, has_process: bool) -> bool {
         self.state().tracker.poll(now, || has_process)
+    }
+
+    /// Whether the program in the session waits for input.
+    pub(super) fn waiting(&self) -> bool {
+        self.state().tracker.waiting()
+    }
+
+    /// Queues a line to type once the program waits for input (see [`inbox`]).
+    pub(super) fn queue_line(&self, key: &str, line: &str) {
+        self.state().inbox.queue(key, line);
+    }
+
+    pub(super) fn withdraw_line(&self, key: &str) {
+        self.state().inbox.withdraw(key);
+    }
+
+    /// The queued lines as one line when the program waits for input; it then counts as busy.
+    pub(super) fn take_deliverable(&self) -> Option<String> {
+        let mut state = self.state();
+        if !state.tracker.waiting() {
+            return None;
+        }
+        let line = state.inbox.take()?;
+        state.tracker.clear_waiting();
+        Some(line)
     }
 }
 

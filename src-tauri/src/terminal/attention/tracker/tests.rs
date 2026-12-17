@@ -130,3 +130,43 @@ fn user_input_filter_skips_terminal_reports() {
     assert!(!is_user_input("\x1b]11;rgb:0000/0000/0000\x1b\\"));
     assert!(!is_user_input(""));
 }
+
+#[test]
+fn waiting_starts_at_a_transition_and_ends_with_input_or_new_work() {
+    let mut tracker = AttentionTracker::default();
+    assert!(!tracker.waiting());
+    let start = Instant::now();
+    let end = burst(&mut tracker, start, 3 * SECOND, 8 * 1024);
+    assert!(!tracker.waiting(), "busy is not waiting");
+    assert!(tracker.poll(end + IDLE_AFTER, || true));
+    assert!(tracker.waiting());
+    tracker.on_input(end + IDLE_AFTER + SECOND);
+    assert!(!tracker.waiting(), "the user typed");
+
+    let later = end + 3 * IDLE_AFTER;
+    let end = burst(&mut tracker, later, 3 * SECOND, 8 * 1024);
+    tracker.poll(end + IDLE_AFTER, || true);
+    assert!(tracker.waiting());
+    burst(&mut tracker, end + 2 * IDLE_AFTER, 3 * SECOND, 8 * 1024);
+    assert!(!tracker.waiting(), "a new busy stretch");
+}
+
+#[test]
+fn a_signal_marks_waiting_even_when_it_does_not_notify() {
+    let mut tracker = AttentionTracker::default();
+    let start = Instant::now();
+    assert!(tracker.on_signal(start, SignalKind::Osc9));
+    assert!(tracker.waiting());
+    tracker.clear_waiting();
+    assert!(!tracker.waiting());
+    assert!(!tracker.on_signal(start + SECOND, SignalKind::Osc9), "not re-armed");
+    assert!(tracker.waiting());
+}
+
+#[test]
+fn a_bare_prompt_without_a_program_is_not_waiting() {
+    let mut tracker = AttentionTracker::default();
+    let end = burst(&mut tracker, Instant::now(), 3 * SECOND, 8 * 1024);
+    assert!(!tracker.poll(end + IDLE_AFTER, || false));
+    assert!(!tracker.waiting());
+}

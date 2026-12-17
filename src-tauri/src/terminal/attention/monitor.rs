@@ -24,9 +24,10 @@ pub fn spawn_attention_monitor(app: AppHandle) {
             let mut system: Option<System> = None;
             loop {
                 thread::sleep(TICK);
-                if detect_idle() {
-                    check_idle_sessions(&app, &mut system);
-                }
+                // Always run: queued sub-agent lines need the waiting state even when the user
+                // turned idle notifications off; only the notice itself follows the setting.
+                check_idle_sessions(&app, &mut system);
+                deliver_queued_lines(&app);
             }
         });
     if let Err(error) = spawned {
@@ -74,11 +75,28 @@ fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
         } else {
             busy_shells.contains(&session_id)
         };
-        if candidate.attention.poll_idle(now, has_process) {
+        if candidate.attention.poll_idle(now, has_process) && detect_idle() {
             let notice = AttentionNotice { session_id, source: "idle", title: None, body: None };
             candidate.gate.emit_if_active(|| {
                 let _ = app.emit("terminal-attention", notice);
             });
+        }
+    }
+}
+
+/// Types the queued lines of every session whose program waits for input: the text, then Enter
+/// as its own write, outside the manager lock.
+fn deliver_queued_lines(app: &AppHandle) {
+    let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
+        return;
+    };
+    let due = match manager.lock() {
+        Ok(manager) => manager.deliverable_lines(),
+        Err(_) => return,
+    };
+    for (session, line) in due {
+        if session.pty_input.enqueue(line.as_bytes()).is_ok() {
+            let _ = session.pty_input.enqueue(b"\r");
         }
     }
 }

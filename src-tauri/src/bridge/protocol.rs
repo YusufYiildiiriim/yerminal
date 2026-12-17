@@ -54,6 +54,18 @@ pub mod codes {
     pub const LAUNCH_FAILED: &str = "launch_failed";
     /// The program named by `target.command` started but showed no window in time; it was stopped.
     pub const NO_WINDOW: &str = "no_window";
+    /// An `agent_*` call came from a process that does not run inside a Yerminal terminal.
+    pub const NOT_IN_TERMINAL: &str = "not_in_terminal";
+    /// The calling terminal already has the most sub-agents it may run at once.
+    pub const LIMIT_REACHED: &str = "limit_reached";
+    /// The `agent_spawn` task does not fit on the command line of the agent program.
+    pub const TASK_TOO_LONG: &str = "task_too_long";
+    /// `agent_report` came from a terminal that is not a sub-agent.
+    pub const NOT_A_SUB_AGENT: &str = "not_a_sub_agent";
+    /// A sub-agent tried to start a sub-agent of its own (only one level is allowed).
+    pub const NESTED_NOT_ALLOWED: &str = "nested_not_allowed";
+    /// `agent_spawn` named a tool that has no agent profile.
+    pub const UNKNOWN_PROFILE: &str = "unknown_profile";
 }
 
 /// Which side has to be updated after a [`codes::PROTOCOL_MISMATCH`].

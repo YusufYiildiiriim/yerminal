@@ -26,6 +26,9 @@ pub(crate) struct AttentionTracker {
     /// Whether the next transition may notify; cleared by a notification.
     armed: bool,
     busy: bool,
+    /// The program is waiting for input: set by a busy-to-waiting transition (notified or not),
+    /// cleared by user input, by a new busy stretch, or once a line was typed for it.
+    waiting: bool,
     burst_start: Option<Instant>,
     burst_bytes: usize,
     last_output: Option<Instant>,
@@ -38,6 +41,7 @@ impl Default for AttentionTracker {
             explicit_seen: false,
             armed: true,
             busy: false,
+            waiting: false,
             burst_start: None,
             burst_bytes: 0,
             last_output: None,
@@ -50,6 +54,7 @@ impl AttentionTracker {
     /// The user typed into the session: whatever comes next is a new transition.
     pub(crate) fn on_input(&mut self, now: Instant) {
         self.last_input = Some(now);
+        self.waiting = false;
         self.armed = true;
         self.busy = false;
         self.burst_start = None;
@@ -74,6 +79,7 @@ impl AttentionTracker {
             .map_or(Duration::ZERO, |start| now.saturating_duration_since(start));
         if !self.busy && self.burst_bytes >= BUSY_MIN_BYTES && span >= BUSY_MIN_SPAN {
             self.busy = true;
+            self.waiting = false;
             self.armed = true;
         }
     }
@@ -114,7 +120,18 @@ impl AttentionTracker {
         self.take_transition()
     }
 
+    /// Whether the program waits for input (see the `waiting` field).
+    pub(crate) fn waiting(&self) -> bool {
+        self.waiting
+    }
+
+    /// A line was typed for the waiting program; it is busy again until the next transition.
+    pub(crate) fn clear_waiting(&mut self) {
+        self.waiting = false;
+    }
+
     fn take_transition(&mut self) -> bool {
+        self.waiting = true;
         let notify = self.armed;
         self.armed = false;
         self.busy = false;

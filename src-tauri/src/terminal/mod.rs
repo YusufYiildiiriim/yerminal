@@ -1,4 +1,5 @@
 mod attention;
+pub mod caller;
 mod history;
 mod input;
 mod job;
@@ -20,7 +21,8 @@ pub use launch::validate_terminal_directory;
 pub use profiles::{agent_profile_list, load_agent_profiles, AgentProfile, AgentProfileInfo};
 pub use resources::{TerminalResourceMonitor, TerminalResourceReport};
 pub use session::{
-    close_session, reap_all_on_exit, write_to_session, SessionManager, TerminalInput, MAX_TERMINAL_INPUT_BYTES,
+    close_session, reap_all_on_exit, resolve_agent_directory, resolve_agent_program, write_to_session,
+    ScreenSource, SessionManager, SpawnOptions, TerminalInput, MAX_TERMINAL_INPUT_BYTES, SESSION_ID_ENV,
 };
 
 use serde::Serialize;
