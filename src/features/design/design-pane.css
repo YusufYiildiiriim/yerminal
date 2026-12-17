@@ -43,3 +43,5 @@
 .app-shell[data-theme] .design-tab-part:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
 .app-shell[data-theme] .design-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; line-height: 18px; }
 .app-shell[data-theme] .design-tab-icon-empty { width: 14px; height: 14px; border-radius: 3px; background: var(--theme-border); }
+.app-shell[data-theme] .design-skill { position: relative; }
+.app-shell[data-theme] .design-skill-popover { top: 100%; right: auto; left: 0; margin-top: 4px; width: min(360px, 90vw); }

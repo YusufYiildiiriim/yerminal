@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { isElementId, isHex, type AlignKind, type ColorProp, type Draft, type Item, type Rect01 } from "./designTypes";
 
-export type Tool = "interact" | "move" | "resize" | "color" | "text" | "align" | "draw" | "comment" | "behavior";
+export type Tool = "interact" | "move" | "resize" | "color" | "text" | "align" | "draw" | "comment" | "behavior" | "redesign";
 
 /** Pixel change of the ghost preview (the layer draws it, the form shows and types the numbers). */
 export interface Ghost { dx: number; dy: number; dw: number; dh: number }
@@ -65,6 +65,9 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
       case "comment":
         if (!comment.trim()) return fail("Write the comment");
         return onSubmit({ ...base, op: "comment" });
+      case "redesign":
+        if (!comment.trim()) return fail("Say how the screen should change");
+        return onSubmit({ id: base.id, comment: comment.trim(), op: "redesign" });
       case "behavior": {
         if (!comment.trim()) return fail("Say what happens");
         const text = (value: string) => value.trim() || undefined;
@@ -123,7 +126,7 @@ export function DesignItemForm({ tool, area, initial, ghost, onGhost, onSubmit, 
           <label>Expected (optional)<input type="text" value={expected} onChange={(e) => setExpected(e.target.value)} /></label>
         </>
       ) : (
-        <label>{tool === "comment" && !onlyNote ? "Comment" : "Note (optional)"}<textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
+        <label>{tool === "redesign" ? "How should the whole screen change?" : tool === "comment" && !onlyNote ? "Comment" : "Note (optional)"}<textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
       )}
       {error && <p className="design-error" role="alert">{error}</p>}
       <div className="design-row design-actions">
