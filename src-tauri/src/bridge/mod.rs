@@ -45,6 +45,8 @@ mod tests;
 mod approval_tests;
 #[cfg(test)]
 mod design_tests;
+#[cfg(test)]
+mod design_skill_tests;
 
 use std::collections::BTreeMap;
 use std::future::Future;

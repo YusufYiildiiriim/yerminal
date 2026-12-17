@@ -119,6 +119,28 @@ Asks the user to add an app to the dock. Params (unknown fields are rejected):
 The reply comes only after the user has answered (see below), so allow a read timeout above 60
 seconds. Nothing is started by `add_app`: approval only saves the entry.
 
+### `design_get_round`
+
+Params: `project` (absolute path), `n` (optional round number; default the newest open round).
+Answers `{"round": {...}}`, and `"skill_name"` (string) next to it when the project has a UI design
+skill attached. Without `skill_name` there is no skill. Fails with `not_found` when there is no such
+round.
+
+### `design_get_skill`
+
+Params: `project` (absolute path; unknown fields are rejected). Answers the UI design skill of the
+project, `{"name": "...", "content": "..."}`, or `null` when none is attached. `content` is the
+skill text, or the contents of the skill file read at call time. A file over 64 KB (or not UTF-8
+text) fails with `bad_request`; a missing file fails with `not_found`.
+
+```json
+{"id": 4, "method": "design_get_skill", "params": {"project": "C:\\work\\app"}}
+```
+
+```json
+{"id": 4, "result": {"name": "Brand", "content": "Use 8px spacing."}}
+```
+
 ## Approval flow
 
 1. yerminal validates the params and checks for a duplicate. Failures answer immediately.

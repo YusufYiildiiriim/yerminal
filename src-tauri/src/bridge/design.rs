@@ -13,6 +13,9 @@
 //!   not Windows: `unsupported_platform`.
 //! - `design_get_round {project, n?}` -> `{round}`; no `n`: the newest open round. Items carry the
 //!   `ref` and `stale` of their element. No such round: `not_found`.
+//! - `design_get_skill {project}` -> `{name, content}` or `null`: the UI design skill of the project
+//!   (the text, or the file behind its path read now; over 64 KB: `bad_request`). `design_get_round`
+//!   also answers `skill_name` when a skill is attached.
 //! - `design_resolve {project, n, note, items?: [id]}` -> `{n, status, done: [id]}`; no `items`:
 //!   all done. Calling it again updates the note (`design-round-changed`).
 //! - `design_highlight {project, el? | area?, label?}` -> `{shown: true}`; exactly one of `el` and
@@ -31,11 +34,13 @@ use crate::design::index::{link_element, refresh_refs};
 use crate::design::launch::{self, LaunchError};
 use crate::design::model::{check_text, is_element_id, Rect01};
 use crate::design::rounds::{get_round, open_numbers, resolve_round};
+use crate::design::skill::{get_skill, load_skill};
 use crate::design::session::{self, OpenTarget, Session};
 use crate::design::{resolve_project, DesignError, DesignHost, Project};
 
 pub const DESIGN_OPEN: &str = "design_open";
 pub const DESIGN_GET_ROUND: &str = "design_get_round";
+pub const DESIGN_GET_SKILL: &str = "design_get_skill";
 pub const DESIGN_RESOLVE: &str = "design_resolve";
 pub const DESIGN_HIGHLIGHT: &str = "design_highlight";
 pub const DESIGN_INDEX_LINK: &str = "design_index_link";
@@ -44,10 +49,11 @@ pub const OPEN_EVENT: &str = "design-open";
 pub const HIGHLIGHT_EVENT: &str = "design-highlight";
 pub use crate::design::commands::ROUND_CHANGED_EVENT;
 
-/// Registers the five design methods.
+/// Registers the six design methods.
 pub fn register<C: DesignHost>(registry: &mut MethodRegistry<C>) {
     registry.register(DESIGN_OPEN, design_open::<C>);
     registry.register(DESIGN_GET_ROUND, design_get_round::<C>);
+    registry.register(DESIGN_GET_SKILL, design_get_skill::<C>);
     registry.register(DESIGN_RESOLVE, design_resolve::<C>);
     registry.register(DESIGN_HIGHLIGHT, design_highlight::<C>);
     registry.register(DESIGN_INDEX_LINK, design_index_link::<C>);
@@ -185,7 +191,26 @@ async fn design_get_round<C: DesignHost>(ctx: C, params: Value) -> MethodResult 
         let mut round = get_round(&dir, &project.key, params.n)?;
         let index = refresh_refs(&dir, &project.key, &project.root)?;
         index.annotate(&mut round.items);
-        Ok(json!({ "round": round }))
+        let mut reply = json!({ "round": round });
+        if let Some(skill) = get_skill(&dir, &project.key)? {
+            reply["skill_name"] = json!(skill.name);
+        }
+        Ok(reply)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GetSkillParams {
+    project: String,
+}
+
+async fn design_get_skill<C: DesignHost>(ctx: C, params: Value) -> MethodResult {
+    let params: GetSkillParams = parse(DESIGN_GET_SKILL, params)?;
+    blocking(move || {
+        let project = resolve_project(&params.project)?;
+        Ok(json!(load_skill(&data_dir(&ctx)?, &project.key)?))
     })
     .await
 }

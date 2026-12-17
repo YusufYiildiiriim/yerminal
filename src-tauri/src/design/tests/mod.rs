@@ -7,4 +7,5 @@ mod launch_tests;
 mod model_tests;
 mod page_meta_tests;
 mod rounds_tests;
+mod skill_tests;
 mod uia_tests;

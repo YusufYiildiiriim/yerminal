@@ -22,6 +22,7 @@ pub mod notify;
 pub mod page_meta;
 pub mod rounds;
 pub mod session;
+pub mod skill;
 pub mod stale;
 pub mod uia;
 
