@@ -142,6 +142,10 @@ pub struct Item {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+    /// A named part of the frame that has no element in the UI index: `window:<name>`,
+    /// `tab:<name>` or `emulator:<name>` (e.g. `tab:title`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     #[serde(default)]
     pub status: ItemStatus,
     /// Source place of `el` (`src/a.tsx:42`); filled from the UI index when a round is read, never stored.
@@ -172,6 +176,14 @@ pub struct Round {
 /// `E12`: an element id of the UI index.
 pub fn is_element_id(text: &str) -> bool {
     text.len() <= 12 && text.strip_prefix('E').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `window:title`, `tab:favicon`, `emulator:cursor`: `^(window|tab|emulator):[a-z_]{1,32}$`.
+pub fn is_part(text: &str) -> bool {
+    let Some((kind, name)) = text.split_once(':') else { return false };
+    matches!(kind, "window" | "tab" | "emulator")
+        && (1..=32).contains(&name.len())
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
 }
 
 /// `#rrggbb`.
@@ -217,6 +229,11 @@ pub fn validate_item(item: &Item) -> Result<(), String> {
     if let Some(el) = &item.el {
         if !is_element_id(el) {
             return Err(format!("`el` must look like E12, got `{el}`"));
+        }
+    }
+    if let Some(part) = &item.part {
+        if !is_part(part) {
+            return Err(format!("`part` must look like window:name, tab:name or emulator:name, got `{part}`"));
         }
     }
     if item.area.is_some_and(|a| !a.is_valid()) {

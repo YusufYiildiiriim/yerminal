@@ -147,3 +147,20 @@ fn images_are_limited_to_256_kb_of_base64() {
     assert!(validate_image(&"A".repeat(MAX_IMAGE_BASE64 + 1)).is_err());
     assert!(validate_image("not base64!").is_err());
 }
+
+#[test]
+fn a_part_names_a_window_tab_or_emulator_piece() {
+    passes(json!({ "op": "comment", "comment": "Wrong icon", "part": "tab:favicon" }));
+    passes(json!({ "op": "comment", "comment": "Too tall", "part": "window:title_bar" }));
+    passes(json!({ "op": "comment", "comment": "Blurry", "part": "emulator:screen" }));
+    passes(json!({ "op": "comment", "comment": "No part" }));
+    fails(json!({ "op": "comment", "comment": "x", "part": "tab:" }));
+    fails(json!({ "op": "comment", "comment": "x", "part": "page:title" }));
+    fails(json!({ "op": "comment", "comment": "x", "part": "tab:Title" }));
+    fails(json!({ "op": "comment", "comment": "x", "part": "tab:a-b" }));
+    fails(json!({ "op": "comment", "comment": "x", "part": format!("tab:{}", "a".repeat(33)) }));
+    let item = parsed(json!({ "op": "comment", "comment": "x", "part": "tab:title" }));
+    assert_eq!(serde_json::to_value(&item).unwrap()["part"], "tab:title");
+    let plain = parsed(json!({ "op": "comment", "comment": "x" }));
+    assert!(serde_json::to_value(&plain).unwrap().get("part").is_none());
+}

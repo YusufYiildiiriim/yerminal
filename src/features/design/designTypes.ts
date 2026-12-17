@@ -23,6 +23,8 @@ interface ItemBase {
   area?: Rect01;
   label?: string;
   comment?: string;
+  /** A named part without an element id: `window:<name>`, `tab:<name>` or `emulator:<name>`. */
+  part?: string;
   status?: ItemStatus;
 }
 export type Item = ItemBase & Op;

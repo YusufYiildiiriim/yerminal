@@ -89,6 +89,7 @@ pub(crate) fn item(op: Op) -> Item {
         area: None,
         label: None,
         comment: None,
+        part: None,
         status: Default::default(),
         source_ref: None,
         stale: None,
