@@ -18,10 +18,12 @@ use super::reader::{spawn_output_reader, OutputGate};
 use super::resources::{read_process_start_time, TerminalProcessRoot};
 use super::{ShellKind, TerminalInfo};
 
+mod agent;
 mod idle;
 mod reap;
 #[cfg(test)]
 use reap::reap_all_bounded;
+pub use agent::{resolve_agent_directory, resolve_agent_program, ScreenSource};
 pub use reap::{close_session, reap_all_on_exit, PendingKill};
 
 pub(super) struct TerminalSession {
@@ -49,6 +51,17 @@ impl TerminalSession {
 }
 
 pub const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
+
+/// Environment variable every terminal gets: its own session id (for diagnostics only; the bridge
+/// finds a caller's terminal through the process tree, never through this value).
+pub const SESSION_ID_ENV: &str = "YERMINAL_SESSION_ID";
+
+/// What a start adds to a program: environment variables and arguments after its own.
+#[derive(Debug, Clone, Default)]
+pub struct SpawnOptions {
+    pub env: Vec<(String, String)>,
+    pub args: Vec<String>,
+}
 
 fn validate_terminal_input(data: &str) -> Result<(), String> {
     if data.len() > MAX_TERMINAL_INPUT_BYTES {
@@ -127,7 +140,7 @@ impl SessionManager {
             app,
             id,
             executable,
-            Vec::new(),
+            SpawnOptions::default(),
             shell.label().to_owned(),
             false,
             cwd,
@@ -145,8 +158,27 @@ impl SessionManager {
         cols: u16,
         rows: u16,
     ) -> Result<TerminalInfo, String> {
+        self.create_agent_with(app, id, profile_id, working_directory, cols, rows, SpawnOptions::default())
+    }
+
+    /// [`Self::create_agent`] with `options` added to the profile's environment and arguments.
+    /// A sub-agent's id is never started again once its session is gone.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_agent_with(
+        &mut self,
+        app: AppHandle,
+        id: String,
+        profile_id: &str,
+        working_directory: Option<String>,
+        cols: u16,
+        rows: u16,
+        options: SpawnOptions,
+    ) -> Result<TerminalInfo, String> {
         if let Some(info) = self.existing_info(&id) {
             return Ok(info);
+        }
+        if crate::agents::is_sub_agent(&app, &id) && options.args.is_empty() {
+            return Err("This sub-agent has ended; start a new one".to_owned());
         }
         let profile = load_agent_profiles(&app)?
             .into_iter()
@@ -158,11 +190,13 @@ impl SessionManager {
         self.reserve_start(&id)?;
         let cwd = resolve_working_directory(working_directory)?;
         let executable = resolve_program(&profile.command)?;
+        let mut args = profile.args;
+        args.extend(options.args);
         self.spawn_process(
             app,
             id,
             executable,
-            profile.args,
+            SpawnOptions { env: options.env, args },
             profile.name,
             true,
             cwd,
@@ -225,7 +259,7 @@ impl SessionManager {
         app: AppHandle,
         id: String,
         executable: String,
-        args: Vec<String>,
+        options: SpawnOptions,
         label: String,
         program_root: bool,
         cwd: PathBuf,
@@ -254,10 +288,14 @@ impl SessionManager {
             .map_err(|error| format!("Could not create terminal: {error}"))?;
 
         let mut command = CommandBuilder::new(&executable);
-        command.args(args);
+        command.args(options.args);
         command.cwd(&cwd);
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
+        command.env(SESSION_ID_ENV, &id);
+        for (key, value) in options.env {
+            command.env(key, value);
+        }
         let reader = pair
             .master
             .try_clone_reader()

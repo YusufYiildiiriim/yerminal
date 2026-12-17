@@ -1,0 +1,204 @@
+//! The sub-agent operations behind the `agent_*` bridge methods, for a caller terminal that the
+//! bridge already resolved. Ownership: a terminal sees and controls only the sub-agents it started.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+
+use super::host::{AgentHost, StartSpec};
+use super::registry::{AgentRecord, AgentStatus, RegistryError, Report};
+use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
+use super::spawn::{display_name, task_args, TaskError};
+use super::AgentError;
+
+/// Event: a sub-agent terminal was started; the page shows it in the Agents group.
+pub const SPAWNED_EVENT: &str = "agent-spawned";
+/// Event: a sub-agent's status changed.
+pub const STATUS_EVENT: &str = "agent-status";
+/// Tool used when `agent_spawn` names none.
+pub const DEFAULT_TOOL: &str = "claude";
+/// Environment variable a sub-agent gets: the session id of the terminal that started it.
+pub const PARENT_ENV: &str = "YERMINAL_PARENT_SESSION_ID";
+/// Most characters of an `agent_report` summary.
+pub const MAX_SUMMARY_CHARS: usize = 8_000;
+
+impl From<RegistryError> for AgentError {
+    fn from(error: RegistryError) -> Self {
+        match error {
+            RegistryError::Nested => AgentError::NestedNotAllowed,
+            RegistryError::Limit => AgentError::LimitReached,
+            RegistryError::NotFound => AgentError::NotFound,
+            RegistryError::NotASubAgent => AgentError::NotASubAgent,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SpawnRequest {
+    pub task: String,
+    pub tool: Option<String>,
+    pub cwd: Option<String>,
+    pub name: Option<String>,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// A new terminal id: ASCII letters, digits and `-`, unique in this run.
+fn new_id() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    format!("agent-{:x}-{}", now_ms(), NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// The `agent-status` payload: `{id, status, report?}`.
+pub fn status_payload(record: &AgentRecord) -> Value {
+    let mut payload = json!({ "id": record.id, "status": record.status });
+    if let Some(report) = &record.report {
+        payload["report"] = json!(report);
+    }
+    payload
+}
+
+/// Starts a sub-agent of `parent` running `request.task`; emits `agent-spawned`.
+pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Result<AgentRecord, AgentError> {
+    let registry = host.registry();
+    if registry.is_sub_agent(parent) {
+        return Err(AgentError::NestedNotAllowed);
+    }
+    let tool = request.tool.as_deref().unwrap_or(DEFAULT_TOOL).to_owned();
+    let profile = host
+        .resolve_profile(&tool)
+        .map_err(AgentError::Internal)?
+        .ok_or_else(|| AgentError::UnknownProfile(tool.clone()))?;
+    let args = task_args(&profile.executable, &profile.args, &request.task).map_err(|error| match error {
+        TaskError::Empty => AgentError::BadRequest("The task is empty".to_owned()),
+        TaskError::TooLong { length, limit } => {
+            AgentError::TaskTooLong(format!("The command line would be {length} characters; at most {limit} fit"))
+        }
+    })?;
+    let base = host.working_directory(parent).unwrap_or_default();
+    let wanted = match request.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
+        Some(cwd) if std::path::Path::new(cwd).is_absolute() || base.is_empty() => cwd.to_owned(),
+        Some(cwd) => std::path::Path::new(&base).join(cwd).to_string_lossy().into_owned(),
+        None => base,
+    };
+    let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
+    let record = AgentRecord {
+        id: new_id(),
+        parent: parent.to_owned(),
+        name: display_name(request.name.as_deref(), &request.task),
+        tool: profile.id.clone(),
+        cwd: cwd.clone(),
+        started_at: now_ms(),
+        status: AgentStatus::Running,
+        report: None,
+        final_text: None,
+    };
+    registry.add(record.clone())?;
+    let spec = StartSpec {
+        id: record.id.clone(),
+        profile_id: profile.id,
+        cwd,
+        env: vec![(PARENT_ENV.to_owned(), parent.to_owned())],
+        args,
+    };
+    if let Err(error) = host.start(&spec) {
+        registry.remove(&record.id);
+        return Err(AgentError::Internal(format!("Could not start the sub-agent: {error}")));
+    }
+    host.emit(
+        SPAWNED_EVENT,
+        json!({
+            "id": record.id,
+            "parentId": record.parent,
+            "name": record.name,
+            "profileId": record.tool,
+            "workingDirectory": record.cwd,
+        }),
+    );
+    Ok(record)
+}
+
+/// The views of `records`; their reports count as read, so their queued notices are withdrawn.
+pub fn views_read<H: AgentHost>(host: &H, parent: &str, records: &[AgentRecord]) -> Vec<Value> {
+    for record in records.iter().filter(|r| r.report.is_some()) {
+        host.withdraw_line(parent, &record.id);
+    }
+    records.iter().map(AgentRecord::view).collect()
+}
+
+pub fn list<H: AgentHost>(host: &H, parent: &str) -> Value {
+    let children = host.registry().children(parent);
+    json!({ "agents": views_read(host, parent, &children) })
+}
+
+pub fn status<H: AgentHost>(host: &H, parent: &str, id: &str) -> Result<Value, AgentError> {
+    let record = host.registry().owned(parent, id)?;
+    Ok(views_read(host, parent, &[record]).remove(0))
+}
+
+/// The last `lines` lines the sub-agent's terminal shows (or showed when it exited).
+pub fn read<H: AgentHost>(host: &H, parent: &str, id: &str, lines: Option<usize>) -> Result<Value, AgentError> {
+    let record = host.registry().owned(parent, id)?;
+    let lines = lines.unwrap_or(DEFAULT_LINES).clamp(1, MAX_LINES);
+    let text = match host.screen(id) {
+        Some(source) => last_lines(source.data.as_bytes(), source.cols, source.rows, lines),
+        None => {
+            let kept = record.final_text.unwrap_or_default();
+            let all: Vec<&str> = kept.lines().collect();
+            all[all.len().saturating_sub(lines)..].join("\n")
+        }
+    };
+    Ok(json!({ "text": text }))
+}
+
+/// Types `text` into the sub-agent's terminal, then Enter as a separate write.
+pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Result<Value, AgentError> {
+    let record = host.registry().owned(parent, id)?;
+    if record.status == AgentStatus::Exited || host.is_running(id) != Some(true) {
+        return Err(AgentError::NotFound);
+    }
+    host.write(id, text).map_err(AgentError::Internal)?;
+    host.write(id, "\r").map_err(AgentError::Internal)?;
+    Ok(json!({ "sent": true }))
+}
+
+/// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes or
+/// `timeout` passes.
+pub async fn wait<H: AgentHost>(
+    host: &H,
+    parent: &str,
+    ids: Option<Vec<String>>,
+    timeout: Duration,
+) -> Result<Value, AgentError> {
+    let registry = host.registry();
+    let (done, running) = registry.wait(parent, ids.as_deref(), timeout).await?;
+    Ok(json!({ "done": views_read(host, parent, &done), "running": views_read(host, parent, &running) }))
+}
+
+/// The line typed into the parent's terminal when a sub-agent reports (English, one line).
+pub fn report_line(record: &AgentRecord) -> String {
+    match &record.report {
+        Some(report) => format!(
+            "Sub-agent \"{}\" ({}) reported {}. Call agent_status or agent_wait to read the report.",
+            record.name,
+            record.id,
+            report.status.as_str()
+        ),
+        None => format!("Sub-agent \"{}\" ({}) exited without a report. Call agent_read to see its output.", record.name, record.id),
+    }
+}
+
+/// `agent_report` from the sub-agent terminal `child`: stores it, wakes the waiters, emits
+/// `agent-status` and queues the notice for the parent.
+pub fn report<H: AgentHost>(host: &H, child: &str, report: Report) -> Result<Value, AgentError> {
+    if report.summary.chars().count() > MAX_SUMMARY_CHARS {
+        return Err(AgentError::BadRequest(format!("The summary is longer than {MAX_SUMMARY_CHARS} characters")));
+    }
+    let record = host.registry().report(child, report)?;
+    host.emit(STATUS_EVENT, status_payload(&record));
+    host.queue_line(&record.parent, &record.id, &report_line(&record));
+    Ok(json!({ "accepted": true }))
+}

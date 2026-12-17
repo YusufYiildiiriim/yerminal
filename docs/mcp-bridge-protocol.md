@@ -141,6 +141,61 @@ text) fails with `bad_request`; a missing file fails with `not_found`.
 {"id": 4, "result": {"name": "Brand", "content": "Use 8px spacing."}}
 ```
 
+### Sub-agent methods
+
+An agent running in a yerminal terminal can start other agents ("sub-agents") in new terminals,
+follow them and read their reports. The caller is the terminal the client process runs in,
+found from the process id of the connection; a client outside every terminal gets
+`not_in_terminal`. A terminal sees and controls only the sub-agents it started; any other id
+answers `not_found`. Sub-agents are one level deep: a sub-agent cannot start sub-agents
+(`nested_not_allowed`). No approval window is shown. Sub-agents live in memory and are
+forgotten when the app restarts.
+
+An agent object is `{"id", "name", "tool", "status", "started_at", "report"?}`: `tool` is the
+agent profile id, `started_at` Unix time in milliseconds, `status` one of `running`, `waiting`
+(the program waits for input), `reported` and `exited`, and `report` is
+`{"status": "done" | "blocked" | "failed", "summary"}` once the sub-agent reported.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task) | `{"id", "name", "cwd"}` |
+| `agent_list` | none | `{"agents": [agent]}`, oldest first |
+| `agent_status` | `id` | agent |
+| `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
+| `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter |
+| `agent_wait` | `ids` (default all own sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
+| `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters) | `{"accepted": true}` |
+
+- `agent_spawn` starts the agent profile in a new terminal with the task as its first prompt, as
+  one line, followed by a note to call `agent_report` when done. A task that would make the command
+  line too long (8000 characters for a `.cmd`/`.bat` shim, 30000 otherwise) fails with
+  `task_too_long`; an unknown profile with `unknown_profile`; a terminal that already runs 8
+  sub-agents with `limit_reached` (exited ones do not count).
+- `agent_wait` returns as soon as a watched sub-agent that had not finished reports or exits, at
+  once when none of them is unfinished, and otherwise after `timeout_ms`. `done` holds the
+  watched sub-agents that reported or exited, `running` the rest.
+- `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
+- `agent_send` to a sub-agent whose program has ended fails with `not_found`.
+- `agent_report` is called by the sub-agent itself; any other caller gets `not_a_sub_agent`. A
+  newer report replaces the older one. While the parent's program waits for input, one line is
+  typed into the parent terminal (`Sub-agent "<name>" (<id>) reported <status>. ...`); while it is
+  busy the line waits. Reading the report with `agent_status`, `agent_list` or `agent_wait` first
+  withdraws the line. A sub-agent that exits without a report queues a similar line.
+
+The app page gets two events: `agent-spawned` `{"id", "parentId", "name", "profileId",
+"workingDirectory"}` when a sub-agent terminal starts, and `agent-status` `{"id", "status",
+"report"?}` when its status changes. Every terminal gets its session id in the
+`YERMINAL_SESSION_ID` environment variable, and a sub-agent the id of its parent in
+`YERMINAL_PARENT_SESSION_ID` (for diagnostics only; the bridge does not trust them).
+
+```json
+{"id": 5, "method": "agent_spawn", "params": {"task": "Run the tests and fix failures", "cwd": "app"}}
+```
+
+```json
+{"id": 5, "result": {"id": "agent-19a2b3c4d5e-1", "name": "Run the tests and fix failures", "cwd": "C:\\work\\app"}}
+```
+
 ## Approval flow
 
 1. yerminal validates the params and checks for a duplicate. Failures answer immediately.
@@ -167,6 +222,12 @@ approval, and a late click after the timeout cannot approve the request.
 | `busy` | Another `add_app` is waiting for approval. Retry later. | |
 | `rejected` | The user cancelled or closed the window, or nobody answered in time. | `reason`: `cancelled` or `timeout` |
 | `duplicate` | The same executable or the same address is already in the list. | |
+| `not_in_terminal` | An `agent_*` method from a process that does not run in a yerminal terminal. | |
+| `limit_reached` | `agent_spawn` from a terminal that already runs 8 sub-agents. | |
+| `task_too_long` | The `agent_spawn` task does not fit on the command line. | |
+| `not_a_sub_agent` | `agent_report` from a terminal that is not a sub-agent. | |
+| `nested_not_allowed` | `agent_spawn` from a sub-agent. | |
+| `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
 
 Clients should treat an unknown `code` as a generic failure.
 

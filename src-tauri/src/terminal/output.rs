@@ -381,6 +381,11 @@ impl SessionOutput {
         self.notify_all();
     }
 
+    /// The kept output history as one string, for reading a session without attaching to it.
+    pub(super) fn history_text(&self) -> String {
+        self.lock().history.snapshot().events.into_iter().map(|event| event.data).collect()
+    }
+
     pub(super) fn push(&self, data: String) {
         let wake = self.lock().push(Instant::now(), data);
         if wake {

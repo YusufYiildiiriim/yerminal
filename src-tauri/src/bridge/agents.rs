@@ -1,0 +1,200 @@
+//! The sub-agent methods of the bridge. The caller is the terminal the client process runs in
+//! (found from the connection's peer process id); a client outside every terminal gets
+//! `not_in_terminal`. A terminal sees and controls only the sub-agents it started (others:
+//! `not_found`). The work is in [`crate::agents`].
+//!
+//! - `agent_spawn {task, tool?: "claude", cwd?, name?}` -> `{id, name, cwd}`; starts the agent
+//!   profile `tool` in a new terminal with `task` as its first prompt (`agent-spawned`). `cwd` is
+//!   absolute or relative to the caller's folder (default: the caller's folder). Errors:
+//!   `unknown_profile`, `task_too_long`, `limit_reached` (8 running per terminal),
+//!   `nested_not_allowed` (the caller is itself a sub-agent).
+//! - `agent_list {}` -> `{agents: [{id, name, tool, status, started_at, report?}]}`; `status` is
+//!   `running`, `waiting`, `reported` or `exited`.
+//! - `agent_status {id}` -> `{id, name, tool, status, started_at, report?}`.
+//! - `agent_read {id, lines?: 40}` -> `{text}`: the last `lines` (at most 200) lines of the screen,
+//!   as plain text.
+//! - `agent_send {id, text}` -> `{sent: true}`: types `text`, then Enter.
+//! - `agent_wait {ids?, timeout_ms?: 55000}` -> `{done: [agent], running: [agent]}`: returns when a
+//!   watched sub-agent that had not finished reports or exits, at once when none is unfinished,
+//!   or after `timeout_ms` (at most 55000).
+//! - `agent_report {status: done|blocked|failed, summary}` -> `{accepted: true}`; called by the
+//!   sub-agent itself (others: `not_a_sub_agent`). `summary` holds at most 8000 characters.
+
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::protocol::{codes, BridgeError};
+use super::{MethodRegistry, MethodResult};
+use crate::agents::host::AgentHost;
+use crate::agents::registry::{Report, ReportStatus};
+use crate::agents::service::{self, SpawnRequest};
+use crate::agents::AgentError;
+
+pub const AGENT_SPAWN: &str = "agent_spawn";
+pub const AGENT_LIST: &str = "agent_list";
+pub const AGENT_STATUS: &str = "agent_status";
+pub const AGENT_READ: &str = "agent_read";
+pub const AGENT_SEND: &str = "agent_send";
+pub const AGENT_WAIT: &str = "agent_wait";
+pub const AGENT_REPORT: &str = "agent_report";
+
+/// Longest `agent_wait`, below the clients' request timeout.
+pub const MAX_WAIT_MS: u64 = 55_000;
+
+/// Registers the seven sub-agent methods.
+pub fn register<C: AgentHost>(registry: &mut MethodRegistry<C>) {
+    registry.register(AGENT_SPAWN, agent_spawn::<C>);
+    registry.register(AGENT_LIST, agent_list::<C>);
+    registry.register(AGENT_STATUS, agent_status::<C>);
+    registry.register(AGENT_READ, agent_read::<C>);
+    registry.register(AGENT_SEND, agent_send::<C>);
+    registry.register(AGENT_WAIT, agent_wait::<C>);
+    registry.register(AGENT_REPORT, agent_report::<C>);
+}
+
+impl From<AgentError> for BridgeError {
+    fn from(error: AgentError) -> Self {
+        match error {
+            AgentError::NotInTerminal => BridgeError::new(
+                codes::NOT_IN_TERMINAL,
+                "The caller does not run in a Yerminal terminal",
+            ),
+            AgentError::NotFound => BridgeError::new(codes::NOT_FOUND, "No such sub-agent of this terminal"),
+            AgentError::LimitReached => BridgeError::new(
+                codes::LIMIT_REACHED,
+                "This terminal already runs the most sub-agents it may; wait for one to finish",
+            ),
+            AgentError::TaskTooLong(m) => BridgeError::new(codes::TASK_TOO_LONG, m),
+            AgentError::NotASubAgent => {
+                BridgeError::new(codes::NOT_A_SUB_AGENT, "Only a sub-agent terminal can report")
+            }
+            AgentError::NestedNotAllowed => {
+                BridgeError::new(codes::NESTED_NOT_ALLOWED, "A sub-agent cannot start sub-agents")
+            }
+            AgentError::UnknownProfile(tool) => {
+                BridgeError::new(codes::UNKNOWN_PROFILE, format!("No agent profile named `{tool}`"))
+            }
+            AgentError::BadRequest(m) => BridgeError::bad_request(m),
+            AgentError::Internal(m) => BridgeError::internal(m),
+        }
+    }
+}
+
+fn parse<T: DeserializeOwned>(method: &str, params: Value) -> Result<T, BridgeError> {
+    serde_json::from_value(params).map_err(|e| BridgeError::bad_request(format!("Bad {method} params: {e}")))
+}
+
+/// Runs `work` for the caller's terminal off the connection task (process lookups, starting a
+/// terminal and rendering a screen all block).
+async fn for_caller<C, T, F>(ctx: C, work: F) -> Result<T, BridgeError>
+where
+    C: AgentHost,
+    T: Send + 'static,
+    F: FnOnce(&C, &str) -> Result<T, AgentError> + Send + 'static,
+{
+    let pid = super::current_peer_pid();
+    tokio::task::spawn_blocking(move || {
+        let terminal = pid.and_then(|pid| ctx.terminal_of(pid)).ok_or(AgentError::NotInTerminal)?;
+        work(&ctx, &terminal)
+    })
+    .await
+    .map_err(|_| BridgeError::internal("The sub-agent request failed"))?
+    .map_err(BridgeError::from)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpawnParams {
+    task: String,
+    #[serde(default)]
+    tool: Option<String>,
+    #[serde(default)]
+    cwd: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let p: SpawnParams = parse(AGENT_SPAWN, params)?;
+    let request = SpawnRequest { task: p.task, tool: p.tool, cwd: p.cwd, name: p.name };
+    let record = for_caller(ctx, move |host, parent| service::spawn(host, parent, request)).await?;
+    Ok(serde_json::json!({ "id": record.id, "name": record.name, "cwd": record.cwd }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoParams {}
+
+async fn agent_list<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let params = if params.is_null() { Value::Object(Default::default()) } else { params };
+    let NoParams {} = parse(AGENT_LIST, params)?;
+    for_caller(ctx, |host, parent| Ok(service::list(host, parent))).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IdParams {
+    id: String,
+}
+
+async fn agent_status<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let IdParams { id } = parse(AGENT_STATUS, params)?;
+    for_caller(ctx, move |host, parent| service::status(host, parent, &id)).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReadParams {
+    id: String,
+    #[serde(default)]
+    lines: Option<usize>,
+}
+
+async fn agent_read<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let ReadParams { id, lines } = parse(AGENT_READ, params)?;
+    for_caller(ctx, move |host, parent| service::read(host, parent, &id, lines)).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SendParams {
+    id: String,
+    text: String,
+}
+
+async fn agent_send<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let SendParams { id, text } = parse(AGENT_SEND, params)?;
+    for_caller(ctx, move |host, parent| service::send(host, parent, &id, &text)).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WaitParams {
+    #[serde(default)]
+    ids: Option<Vec<String>>,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
+}
+
+async fn agent_wait<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let params = if params.is_null() { Value::Object(Default::default()) } else { params };
+    let WaitParams { ids, timeout_ms } = parse(AGENT_WAIT, params)?;
+    let timeout = Duration::from_millis(timeout_ms.unwrap_or(MAX_WAIT_MS).min(MAX_WAIT_MS));
+    let (host, parent) = for_caller(ctx, |host, parent| Ok((host.clone(), parent.to_owned()))).await?;
+    service::wait(&host, &parent, ids, timeout).await.map_err(BridgeError::from)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReportParams {
+    status: ReportStatus,
+    summary: String,
+}
+
+async fn agent_report<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let ReportParams { status, summary } = parse(AGENT_REPORT, params)?;
+    for_caller(ctx, move |host, child| service::report(host, child, Report { status, summary })).await
+}

@@ -33,6 +33,7 @@
 //! (file or process I/O) belongs in `tokio::task::spawn_blocking`. A panicking handler is
 //! answered with `internal_error`; the connection stays open.
 
+pub mod agents;
 pub mod approval;
 pub mod approval_app;
 pub mod design;
@@ -41,6 +42,8 @@ mod server;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod agents_tests;
 #[cfg(test)]
 mod approval_tests;
 #[cfg(test)]
@@ -132,6 +135,7 @@ pub fn app_methods() -> MethodRegistry<tauri::AppHandle> {
     register_core(&mut registry);
     approval::register_add_app(&mut registry);
     design::register(&mut registry);
+    agents::register(&mut registry);
     registry
 }
 
