@@ -116,6 +116,9 @@ pub enum Op {
     Align { els: Vec<String>, align: AlignKind, #[serde(default)] gap: Option<u32> },
     Draw { shape: Shape, points: Vec<[f64; 2]> },
     Comment {},
+    /// A request to redesign the whole screen: `comment` says what the new design should be.
+    /// It has no `el` and no `area`; it is about the screen as a whole, not a part of it.
+    Redesign {},
     /// A problem a still frame cannot show (a transition, a flash, a state after an action):
     /// `comment` says what happens, `trigger` when (screen change or action), `steps` how to see
     /// it, `expected` what should happen instead.
@@ -268,6 +271,14 @@ pub fn validate_item(item: &Item) -> Result<(), String> {
         Op::Comment {} => {
             if item.comment.as_deref().map_or(true, |c| c.trim().is_empty()) {
                 return Err("A comment item needs a `comment`".into());
+            }
+        }
+        Op::Redesign {} => {
+            if item.comment.as_deref().map_or(true, |c| c.trim().is_empty()) {
+                return Err("A redesign item needs a `comment` saying what the new design should be".into());
+            }
+            if item.el.is_some() || item.area.is_some() {
+                return Err("A redesign item covers the whole screen: it takes no `el` and no `area`".into());
             }
         }
         Op::Behavior { trigger, steps, expected } => {

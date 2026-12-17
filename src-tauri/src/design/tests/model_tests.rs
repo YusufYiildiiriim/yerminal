@@ -164,3 +164,14 @@ fn a_part_names_a_window_tab_or_emulator_piece() {
     let plain = parsed(json!({ "op": "comment", "comment": "x" }));
     assert!(serde_json::to_value(&plain).unwrap().get("part").is_none());
 }
+
+#[test]
+fn a_redesign_item_needs_a_comment_and_covers_the_whole_screen() {
+    passes(json!({ "op": "redesign", "comment": "Make it a two column layout" }));
+    fails(json!({ "op": "redesign" }));
+    fails(json!({ "op": "redesign", "comment": "  " }));
+    fails(json!({ "op": "redesign", "comment": "x", "el": "E1" }));
+    fails(json!({ "op": "redesign", "comment": "x", "area": { "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2 } }));
+    let item = parsed(json!({ "op": "redesign", "comment": "x" }));
+    assert_eq!(serde_json::to_value(&item).unwrap()["op"], "redesign");
+}

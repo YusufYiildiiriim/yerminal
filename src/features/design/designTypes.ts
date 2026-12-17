@@ -14,6 +14,8 @@ export type Op =
   | { op: "align"; els: string[]; align: AlignKind; gap?: number }
   | { op: "draw"; shape: Shape; points: [number, number][] }
   | { op: "comment" }
+  /** A request to redesign the whole screen: `comment` says how; no `el` and no `area`. */
+  | { op: "redesign" }
   /** A problem a still frame cannot show: `comment` says what happens, the rest when and how. */
   | { op: "behavior"; trigger?: string; steps?: string; expected?: string };
 
@@ -114,6 +116,7 @@ export function describe(item: Item): string {
     case "align": return `Align ${item.align.replace("_", " ")} ${item.els.join(", ")}${item.gap !== undefined ? ` (gap ${item.gap})` : ""}`;
     case "draw": return SHAPE_NAME[item.shape];
     case "comment": return "Comment";
+    case "redesign": return "Redesign the whole screen";
     case "behavior": return item.trigger ? `Behavior: ${item.trigger}` : "Behavior";
   }
 }
