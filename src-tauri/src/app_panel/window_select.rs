@@ -129,6 +129,9 @@ pub enum Hosting {
     Caption,
     /// A browser app window cropped to its page: the band above the page is cut away too.
     Crop,
+    /// A program the design area started: the whole window with its own title bar, frame and
+    /// icon; only the invisible resize borders are cut away (see `whole_insets`).
+    Whole,
 }
 
 impl Hosting {
@@ -137,6 +140,16 @@ impl Hosting {
             (true, _) => Hosting::Own,
             (false, app_panel_apps::WindowMode::Caption) => Hosting::Caption,
             (false, app_panel_apps::WindowMode::Crop) => Hosting::Crop,
+        }
+    }
+
+    /// The hosting of one hosted window: an own program the design area started is shown whole
+    /// (its title bar and icon can be marked); every other window keeps `of`.
+    pub fn of_entry(id: &str, custom: bool, mode: app_panel_apps::WindowMode) -> Hosting {
+        if custom && id.starts_with(crate::design::launch::LAUNCHED_PREFIX) {
+            Hosting::Whole
+        } else {
+            Hosting::of(custom, mode)
         }
     }
 }
@@ -152,7 +165,7 @@ pub fn hosted_band(
 ) -> i32 {
     match hosting {
         Hosting::Own => own_band(content_offset, top_inset),
-        Hosting::Caption => 0,
+        Hosting::Caption | Hosting::Whole => 0,
         Hosting::Crop => top_band_known(content_offset, top_inset, scale, known),
     }
 }
