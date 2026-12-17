@@ -21,6 +21,7 @@ pub mod model;
 pub mod notify;
 pub mod rounds;
 pub mod session;
+pub mod skill;
 pub mod stale;
 pub mod uia;
 
