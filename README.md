@@ -21,7 +21,7 @@ yerminal is a Windows desktop app for developers who run several AI coding agent
 
 - **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout. Closing a terminal also stops the processes it started.
 - **Terminal groups**: group terminals in the sidebar, for example agents in one group and dev servers or logs in another.
-- **Agent profiles**: Claude Code and Codex CLI are included. Add your own agents (command and arguments) in `agents.toml`.
+- **Agent profiles**: Claude Code, Codex CLI, Antigravity CLI, Kimi Code and OpenCode are included (see [Supported agents](#supported-agents)). Add your own agents (command and arguments) in `agents.toml`.
 - **Resource usage**: CPU and memory for each session, shown in a strip at the bottom of the workspace.
 - **Agent usage**: an optional sidebar panel that shows local usage for Codex CLI and Claude Code.
 - **Editor**: Monaco editor with file tabs, autosave, a file explorer, and Ctrl+P quick open. Razor (`.razor`, `.cshtml`) is enabled by default, and XML (`.csproj`, `.props`, `.targets`) can be enabled in Settings.
@@ -103,9 +103,6 @@ Each agent is a profile in `agents.toml`. A profile runs as the main agent of a 
 | OpenCode | `opencode` | `opencode` | yes | yes |
 
 GLM and other models are not separate profiles: use them through OpenCode or Claude Code.
-
-Profiles added in this version are in the bundled `agents.toml`. An existing `agents.toml` in the app configuration folder is kept as it is, so copy the new profile blocks from the bundled file to use them.
-
 ## Install
 
 1. Download the latest build from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). On Windows, choose the setup executable (`.exe`) or the MSI installer (`.msi`). On Linux, choose the `.deb` or the `.AppImage`.

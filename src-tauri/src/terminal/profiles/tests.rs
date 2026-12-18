@@ -34,6 +34,27 @@ fn bundled_profiles_include_antigravity_kimi_and_opencode() {
 }
 
 #[test]
+fn builtin_profiles_missing_from_the_user_file_are_added_and_user_profiles_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"mine\"\nname = \"Mine\"\ncommand = \"mine\"\nargs = []\n\n\
+                [[agents]]\nid = \"opencode\"\nname = \"My OpenCode\"\ncommand = \"myopen\"\nargs = [\"--x\"]\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let profiles = load_agent_profiles_from(dir.path()).unwrap();
+    let find = |id: &str| profiles.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("missing {id}"));
+    // The user's own profiles are kept as they are, even when a built-in has the same id.
+    assert_eq!(find("mine").command, "mine");
+    assert_eq!(find("opencode").command, "myopen");
+    assert_eq!(find("opencode").args, vec!["--x".to_owned()]);
+    assert_eq!(profiles.iter().filter(|p| p.id == "opencode").count(), 1);
+    // Built-in profiles the user lacks are added with their bundled values.
+    assert_eq!(find("antigravity").command, "agy");
+    assert_eq!(find("kimi").command, "kimi");
+    assert_eq!(profiles.len(), 6, "mine, opencode (user) plus claude, codex, antigravity, kimi");
+    // The file itself is not rewritten.
+    assert_eq!(fs::read_to_string(dir.path().join("agents.toml")).unwrap(), user);
+}
+
+#[test]
 fn default_profiles_are_written_guarded_and_load() {
     let dir = tempfile::tempdir().unwrap();
     let profiles = load_agent_profiles_from(dir.path()).unwrap();

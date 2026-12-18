@@ -62,9 +62,19 @@ pub(crate) fn load_agent_profiles_from(
                 .map_err(|error| format!("Could not read agent profiles: {error}"))?
         }
     };
-    let profiles = toml::from_str::<AgentConfig>(&content)
+    let mut profiles = toml::from_str::<AgentConfig>(&content)
         .map_err(|error| format!("Could not parse agent profiles: {error}"))?
         .agents;
+    // Built-in profiles that the user's file lacks are added (in memory; the file is not changed).
+    // A profile with the same id as the user's own is never replaced.
+    let builtin = toml::from_str::<AgentConfig>(include_str!("../../agents.toml"))
+        .map_err(|error| format!("Could not parse bundled agent profiles: {error}"))?
+        .agents;
+    for profile in builtin {
+        if !profiles.iter().any(|known| known.id == profile.id) {
+            profiles.push(profile);
+        }
+    }
     if profiles.len() > 20
         || profiles.iter().any(|profile| {
             profile.id.is_empty()

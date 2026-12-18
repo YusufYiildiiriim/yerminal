@@ -2,15 +2,21 @@ import { useEffect, useState } from "react";
 import "../app-panel/add-with-ai.css";
 
 /** Terminal agents whose MCP install command Yerminal shows. */
-export type Agent = "claude" | "codex";
+export type Agent = "claude" | "codex" | "antigravity" | "kimi" | "opencode";
 export const AGENTS: { id: Agent; label: string }[] = [
   { id: "claude", label: "Claude Code" },
   { id: "codex", label: "Codex" },
+  { id: "antigravity", label: "Antigravity CLI" },
+  { id: "kimi", label: "Kimi Code" },
+  { id: "opencode", label: "OpenCode" },
 ];
 
 /** The command that registers an MCP server (run with npx) in an agent. */
 export function mcpAddCommand(agent: Agent, name: string, pkg: string): string {
-  return `${agent} mcp add ${agent === "claude" && name === AGENTS_MCP_NAME ? "--scope user " : ""}${name} -- npx -y ${pkg}`;
+  const cli = agent === "antigravity" ? "agy" : agent;
+  const scope = agent === "claude" && name === AGENTS_MCP_NAME ? "--scope user " : "";
+  const flags = agent === "kimi" ? "--transport stdio " : agent === "opencode" ? "--global " : "";
+  return `${cli} mcp add ${scope}${flags}${name} -- npx -y ${pkg}`;
 }
 
 export const AGENTS_MCP_PACKAGE = "@yerminal/agents-mcp";

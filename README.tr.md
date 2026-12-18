@@ -21,7 +21,7 @@ yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı 
 
 - **Terminal çalışma alanı**: Her biri kendi bölmesinde çalışan PowerShell, Bash veya Zsh oturumları. **Split** düzeniyle yan yana dizebilir ya da **Free** düzeniyle bir tuval üzerinde serbestçe yerleştirebilirsiniz. Bir terminali kapattığınızda, o terminalin başlattığı işlemler de durdurulur.
 - **Terminal grupları**: Terminalleri kenar çubuğunda gruplayın. Örneğin ajanları bir grupta, geliştirme sunucularını ya da günlükleri başka bir grupta tutun.
-- **Ajan profilleri**: Claude Code ve Codex CLI hazır gelir. Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
+- **Ajan profilleri**: Claude Code, Codex CLI, Antigravity CLI, Kimi Code ve OpenCode hazır gelir (bkz. Desteklenen ajanlar). Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
 - **Kaynak kullanımı**: Her oturumun CPU ve bellek kullanımı, çalışma alanının altındaki şeritte gösterilir.
 - **Ajan kullanımı**: Codex CLI ve Claude Code'un yerel kullanımını gösteren, isteğe bağlı bir kenar çubuğu paneli.
 - **Editör**: Dosya sekmeleri, otomatik kaydetme, dosya gezgini ve Ctrl+P ile hızlı dosya açma özellikli Monaco editörü. Razor (`.razor`, `.cshtml`) varsayılan olarak etkindir; XML (`.csproj`, `.props`, `.targets`) ise Ayarlar'dan etkinleştirilebilir.
