@@ -72,12 +72,16 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         .resolve_profile(&tool)
         .map_err(AgentError::Internal)?
         .ok_or_else(|| AgentError::UnknownProfile(tool.clone()))?;
-    let args = task_args(&profile.executable, &profile.args, &request.task).map_err(|error| match error {
+    // The prompt flag (when the profile has one) precedes the task; both count toward the length.
+    let flag: Vec<String> = profile.prompt_flag.iter().cloned().collect();
+    let checked: Vec<String> = profile.args.iter().chain(&flag).cloned().collect();
+    let task_arg = task_args(&profile.executable, &checked, &request.task).map_err(|error| match error {
         TaskError::Empty => AgentError::BadRequest("The task is empty".to_owned()),
         TaskError::TooLong { length, limit } => {
             AgentError::TaskTooLong(format!("The command line would be {length} characters; at most {limit} fit"))
         }
     })?;
+    let args: Vec<String> = flag.into_iter().chain(task_arg).collect();
     let base = host.working_directory(parent).unwrap_or_default();
     let wanted = match request.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
         Some(cwd) if std::path::Path::new(cwd).is_absolute() || base.is_empty() => cwd.to_owned(),

@@ -18,6 +18,22 @@ fn bundled_agent_config_parses_with_valid_profiles() {
 
 
 #[test]
+fn bundled_profiles_include_antigravity_kimi_and_opencode() {
+    let content = include_str!("../../../agents.toml");
+    let config = toml::from_str::<AgentConfig>(content).expect("bundled agents.toml should parse");
+    let find = |id: &str| {
+        config.agents.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("missing profile {id}"))
+    };
+    assert_eq!(find("antigravity").command, "agy");
+    assert_eq!(find("antigravity").prompt_flag.as_deref(), Some("--prompt-interactive"));
+    assert_eq!(find("kimi").command, "kimi");
+    assert_eq!(find("kimi").prompt_flag, None);
+    assert_eq!(find("opencode").command, "opencode");
+    assert_eq!(find("opencode").prompt_flag.as_deref(), Some("--prompt"));
+    assert_eq!(find("claude").prompt_flag, None);
+}
+
+#[test]
 fn default_profiles_are_written_guarded_and_load() {
     let dir = tempfile::tempdir().unwrap();
     let profiles = load_agent_profiles_from(dir.path()).unwrap();

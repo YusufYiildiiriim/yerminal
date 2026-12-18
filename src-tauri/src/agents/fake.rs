@@ -45,7 +45,12 @@ impl FakeHost {
     }
 
     pub fn add_profile(&self, id: &str, executable: &str) {
-        let profile = ResolvedProfile { id: id.into(), args: vec!["--flag".into()], executable: executable.into() };
+        let profile = ResolvedProfile {
+            id: id.into(),
+            args: vec!["--flag".into()],
+            prompt_flag: None,
+            executable: executable.into(),
+        };
         self.state().profiles.push(profile);
     }
 

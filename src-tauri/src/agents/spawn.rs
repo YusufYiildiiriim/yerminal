@@ -164,6 +164,14 @@ mod tests {
     }
 
     #[test]
+    fn a_prompt_flag_task_keeps_quotes_and_percent_safe_in_a_batch_shim() {
+        let flags = vec!["--prompt".to_owned()];
+        let args = task_args(r"C:\npm\opencode.cmd", &flags, r#"print "100%" & run %PATH%"#).unwrap();
+        assert_eq!(args, vec![format!("print '100 percent ' & run percent PATH percent {REPORT_NOTE}")]);
+        assert!(!args[0].contains('"') && !args[0].contains('%'), "{args:?}");
+    }
+
+    #[test]
     fn names_are_one_short_line() {
         assert_eq!(display_name(Some("  Build\nfixer "), "x"), "Build fixer");
         assert_eq!(display_name(None, "Fix the\nlogin page"), "Fix the login page");

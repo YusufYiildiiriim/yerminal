@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::fake::FakeHost;
-use super::host::AgentHost;
+use super::host::{AgentHost, ResolvedProfile};
 use super::registry::{AgentStatus, Report, ReportStatus, MAX_PER_PARENT};
 use super::service::{self, SpawnRequest, PARENT_ENV, SPAWNED_EVENT, STATUS_EVENT};
 use super::spawn::REPORT_NOTE;
@@ -72,6 +72,22 @@ fn spawn_resolves_the_folder_against_the_parent_folder() {
     assert_eq!(service::spawn(&host, PARENT, request).unwrap().cwd, absolute.replace('\\', "/"));
     let missing = SpawnRequest { cwd: Some("missing".into()), ..task("t") };
     assert!(matches!(service::spawn(&host, PARENT, missing), Err(AgentError::BadRequest(_))));
+}
+
+#[test]
+fn a_prompt_flag_passes_the_task_as_its_value_after_the_profile_arguments() {
+    let host = host();
+    host.state().profiles.push(ResolvedProfile {
+        id: "flagged".into(),
+        args: vec!["--model".into(), "x".into()],
+        prompt_flag: Some("--prompt".into()),
+        executable: "flagged.cmd".into(),
+    });
+    let request = SpawnRequest { tool: Some("flagged".into()), ..task("Fix \"it\" 100%") };
+    service::spawn(&host, PARENT, request).expect("spawn");
+    let start = host.state().starts[0].clone();
+    assert_eq!(start.profile_id, "flagged");
+    assert_eq!(start.args, vec!["--prompt".to_owned(), format!("Fix 'it' 100 percent {REPORT_NOTE}")]);
 }
 
 #[test]

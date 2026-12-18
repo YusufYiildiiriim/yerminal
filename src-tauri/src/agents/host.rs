@@ -19,6 +19,8 @@ pub const START_ROWS: u16 = 30;
 pub struct ResolvedProfile {
     pub id: String,
     pub args: Vec<String>,
+    /// Flag that takes the task as its value; sub-agent starts only.
+    pub prompt_flag: Option<String>,
     pub executable: String,
 }
 
@@ -82,7 +84,7 @@ impl AgentHost for tauri::AppHandle {
             return Ok(None);
         };
         let executable = crate::terminal::resolve_agent_program(&profile.command)?;
-        Ok(Some(ResolvedProfile { id: profile.id, args: profile.args, executable }))
+        Ok(Some(ResolvedProfile { id: profile.id, args: profile.args, prompt_flag: profile.prompt_flag, executable }))
     }
 
     fn working_directory(&self, terminal: &str) -> Option<String> {

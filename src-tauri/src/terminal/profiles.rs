@@ -10,6 +10,10 @@ pub struct AgentProfile {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Flag that takes a sub-agent's task as its value (`--prompt`). Without it the task is the
+    /// last positional argument. Only sub-agent starts pass it; the profile's own start does not.
+    #[serde(default)]
+    pub prompt_flag: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -67,6 +71,7 @@ pub(crate) fn load_agent_profiles_from(
                 || profile.id.len() > 64
                 || profile.command.is_empty()
                 || profile.args.len() > 32
+                || profile.prompt_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64)
         })
     {
         return Err(

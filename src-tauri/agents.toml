@@ -9,3 +9,23 @@ id = "codex"
 name = "Codex CLI"
 command = "codex"
 args = []
+
+[[agents]]
+id = "antigravity"
+name = "Antigravity CLI"
+command = "agy"
+args = []
+prompt_flag = "--prompt-interactive"
+
+[[agents]]
+id = "kimi"
+name = "Kimi Code CLI"
+command = "kimi"
+args = []
+
+[[agents]]
+id = "opencode"
+name = "OpenCode"
+command = "opencode"
+args = []
+prompt_flag = "--prompt"
