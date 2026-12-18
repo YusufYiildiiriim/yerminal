@@ -90,6 +90,20 @@ Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşır
 
 ![Appearance bölümünde açık Ayarlar penceresi](docs/images/settings.webp)
 
+## Desteklenen ajanlar
+
+Her ajan `agents.toml` içinde bir profildir. Bir profil, terminalin ana ajanı olarak da, başka bir ajan tarafından başlatılan alt ajan olarak da çalışır (`@yerminal/agents-mcp` sunucusunun `agent_*` araçları üzerinden).
+
+| Ajan | Profil id | Komut | Ana ajan | Alt ajan |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | `claude` | evet | evet |
+| Codex CLI | `codex` | `codex` | evet | evet |
+| Antigravity CLI | `antigravity` | `agy` | evet | evet |
+| Kimi Code CLI | `kimi` | `kimi` | henüz doğrulanmadı | henüz doğrulanmadı |
+| OpenCode | `opencode` | `opencode` | evet | evet |
+
+GLM ve diğer modeller ayrı profil değildir: bunları OpenCode ya da Claude Code içinde model olarak kullanın.
+
 ## Kurulum
 
 1. Son sürümü [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest) sayfasından indirin. Windows'ta kurulum dosyasını (`.exe`) ya da MSI dosyasını (`.msi`), Linux'ta `.deb` ya da `.AppImage` dosyasını seçin.

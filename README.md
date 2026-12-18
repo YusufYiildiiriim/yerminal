@@ -99,10 +99,11 @@ Each agent is a profile in `agents.toml`. A profile runs as the main agent of a 
 | Claude Code | `claude` | `claude` | yes | yes |
 | Codex CLI | `codex` | `codex` | yes | yes |
 | Antigravity CLI | `antigravity` | `agy` | yes | yes |
-| Kimi Code CLI | `kimi` | `kimi` | yes | yes |
+| Kimi Code CLI | `kimi` | `kimi` | not verified yet | not verified yet |
 | OpenCode | `opencode` | `opencode` | yes | yes |
 
 GLM and other models are not separate profiles: use them through OpenCode or Claude Code.
+
 ## Install
 
 1. Download the latest build from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). On Windows, choose the setup executable (`.exe`) or the MSI installer (`.msi`). On Linux, choose the `.deb` or the `.AppImage`.
