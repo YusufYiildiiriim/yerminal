@@ -15,12 +15,12 @@ describe("Add with AI: design MCP setup (#180)", () => {
 
   it("shows the design MCP install command per agent and a prompt that opens design mode, both copyable", async () => {
     render(<AddWithAiDialog onClose={() => undefined} />);
-    expect(screen.getByText("claude mcp add yerminal-apps -- npx -y @yerminal/apps-mcp")).toBeInTheDocument();
-    expect(screen.getByText("claude mcp add yerminal-design -- npx -y @yerminal/design-mcp")).toBeInTheDocument();
+    expect(screen.getByText("claude mcp add -s user yerminal-apps -- npx -y @yerminal/apps-mcp")).toBeInTheDocument();
+    expect(screen.getByText("claude mcp add -s user yerminal-design -- npx -y @yerminal/design-mcp")).toBeInTheDocument();
     const prompt = screen.getByText(/^Use yerminal-design-mcp: open/);
 
     fireEvent.click(screen.getByRole("button", { name: "Copy design MCP install command" }));
-    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("claude mcp add yerminal-design -- npx -y @yerminal/design-mcp"));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("claude mcp add -s user yerminal-design -- npx -y @yerminal/design-mcp"));
     fireEvent.click(screen.getByRole("button", { name: "Copy design prompt" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(prompt.textContent));
 

@@ -14,7 +14,7 @@ export const AGENTS: { id: Agent; label: string }[] = [
 /** The command that registers an MCP server (run with npx) in an agent. */
 export function mcpAddCommand(agent: Agent, name: string, pkg: string): string {
   const cli = agent === "antigravity" ? "agy" : agent;
-  const scope = agent === "claude" && name === AGENTS_MCP_NAME ? "--scope user " : "";
+  const scope = agent === "claude" ? "-s user " : "";
   const flags = agent === "kimi" ? "--transport stdio " : agent === "opencode" ? "--global " : "";
   return `${cli} mcp add ${scope}${flags}${name} -- npx -y ${pkg}`;
 }

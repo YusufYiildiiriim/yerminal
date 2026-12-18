@@ -186,7 +186,7 @@ describe("event payloads and setup command", () => {
     expect(isAgentStatusEvent({ id: "a1", status: "busy" })).toBe(false);
   });
   it("builds the agents MCP install commands", () => {
-    expect(mcpAddCommand("claude", "yerminal-agents", "@yerminal/agents-mcp")).toBe("claude mcp add --scope user yerminal-agents -- npx -y @yerminal/agents-mcp");
+    expect(mcpAddCommand("claude", "yerminal-agents", "@yerminal/agents-mcp")).toBe("claude mcp add -s user yerminal-agents -- npx -y @yerminal/agents-mcp");
     expect(mcpAddCommand("codex", "yerminal-agents", "@yerminal/agents-mcp")).toBe("codex mcp add yerminal-agents -- npx -y @yerminal/agents-mcp");
   });
 });
