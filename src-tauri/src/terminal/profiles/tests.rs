@@ -112,3 +112,52 @@ fn a_user_profile_named_like_an_alias_wins_over_the_alias() {
     fs::write(dir.path().join("agents.toml"), user).unwrap();
     assert_eq!(find_agent_profile_in(dir.path(), "agy").unwrap().unwrap().command, "myagy");
 }
+
+#[test]
+fn invalid_entries_are_skipped_with_warnings_and_the_rest_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"good\"\nname = \"Good\"\ncommand = \"good\"\n\n\
+                [[agents]]\nid = \"bad\"\nname = \"Bad\"\n\n\
+                [[agents]]\nid = \"\"\nname = \"Empty\"\ncommand = \"x\"\n\n\
+                [[agents]]\nid = \"good2\"\nname = \"Good 2\"\ncommand = \"good2\"\n";
+    let (parsed, warnings) = parse_user_profiles(user);
+    assert_eq!(parsed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["good", "good2"]);
+    assert_eq!(warnings.len(), 2);
+    assert!(warnings[0].contains("#1") && warnings[0].contains("bad"), "{}", warnings[0]);
+    assert!(warnings[1].contains("#2"), "{}", warnings[1]);
+    std::fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let ids: Vec<String> =
+        load_agent_profiles_from(dir.path()).unwrap().into_iter().map(|p| p.id).collect();
+    assert!(ids.contains(&"good".to_owned()) && ids.contains(&"good2".to_owned()));
+    assert!(ids.contains(&"claude".to_owned()), "built-ins stay available");
+}
+
+#[test]
+fn name_with_parentheses_is_accepted() {
+    let user = "[[agents]]\nid = \"gem\"\nname = \"Gemini 4 Neon (High)\"\ncommand = \"agy\"\n";
+    let (parsed, warnings) = parse_user_profiles(user);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(parsed[0].name, "Gemini 4 Neon (High)");
+}
+
+#[test]
+fn syntax_error_keeps_built_ins_and_reports() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("agents.toml"), "[[agents]\nid = ").unwrap();
+    let (parsed, warnings) = parse_user_profiles("[[agents]\nid = ");
+    assert!(parsed.is_empty());
+    assert!(warnings[0].contains("could not be parsed"));
+    let ids: Vec<String> =
+        load_agent_profiles_from(dir.path()).unwrap().into_iter().map(|p| p.id).collect();
+    assert!(ids.contains(&"claude".to_owned()));
+}
+
+#[test]
+fn many_valid_profiles_beyond_twenty_all_load() {
+    let user: String = (0..30)
+        .map(|i| format!("[[agents]]\nid = \"p{i}\"\nname = \"P ({i})\"\ncommand = \"c\"\n\n"))
+        .collect();
+    let (parsed, warnings) = parse_user_profiles(&user);
+    assert_eq!(parsed.len(), 30);
+    assert!(warnings.is_empty());
+}

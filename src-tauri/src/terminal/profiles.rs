@@ -62,9 +62,10 @@ pub(crate) fn load_agent_profiles_from(
                 .map_err(|error| format!("Could not read agent profiles: {error}"))?
         }
     };
-    let mut profiles = toml::from_str::<AgentConfig>(&content)
-        .map_err(|error| format!("Could not parse agent profiles: {error}"))?
-        .agents;
+    let (mut profiles, warnings) = parse_user_profiles(&content);
+    for warning in &warnings {
+        eprintln!("[agent-profiles] {warning}");
+    }
     // Built-in profiles that the user's file lacks are added (in memory; the file is not changed).
     // A profile with the same id as the user's own is never replaced.
     let builtin = toml::from_str::<AgentConfig>(include_str!("../../agents.toml"))
@@ -75,20 +76,80 @@ pub(crate) fn load_agent_profiles_from(
             profiles.push(profile);
         }
     }
-    if profiles.len() > 20
-        || profiles.iter().any(|profile| {
-            profile.id.is_empty()
-                || profile.id.len() > 64
-                || profile.command.is_empty()
-                || profile.args.len() > 32
-                || profile.prompt_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64)
-        })
-    {
-        return Err(
-            "Agent profiles exceed the supported limits or contain an invalid profile".to_owned(),
-        );
-    }
     Ok(profiles)
+}
+
+/// Maximum number of profiles accepted from the user's file.
+const MAX_PROFILES: usize = 64;
+
+/// Why a profile is unusable, or `None`. Only the id and command matter for starting an agent: the
+/// display `name` may hold any text (parentheses included).
+fn profile_problem(profile: &AgentProfile) -> Option<String> {
+    if profile.id.is_empty() || profile.id.len() > 64 {
+        return Some("`id` must be 1 to 64 bytes long".to_owned());
+    }
+    if profile.command.is_empty() {
+        return Some("`command` must not be empty".to_owned());
+    }
+    if profile.args.len() > 32 {
+        return Some("`args` may hold at most 32 items".to_owned());
+    }
+    if profile.prompt_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64) {
+        return Some("`prompt_flag` must be 1 to 64 bytes long".to_owned());
+    }
+    None
+}
+
+/// Parses `[[agents]]` entries one by one. Invalid entries are skipped and described in the
+/// returned warnings; a syntax error in the whole file yields no profiles and one warning.
+pub(crate) fn parse_user_profiles(content: &str) -> (Vec<AgentProfile>, Vec<String>) {
+    let mut warnings = Vec::new();
+    let table = match content.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(error) => {
+            warnings.push(format!(
+                "agents.toml could not be parsed, using built-in profiles only: {error}"
+            ));
+            return (Vec::new(), warnings);
+        }
+    };
+    let entries = match table.get("agents") {
+        None => return (Vec::new(), warnings),
+        Some(toml::Value::Array(entries)) => entries,
+        Some(_) => {
+            warnings.push(
+                "`agents` must be an array of [[agents]] tables; using built-in profiles only"
+                    .to_owned(),
+            );
+            return (Vec::new(), warnings);
+        }
+    };
+    let mut profiles: Vec<AgentProfile> = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let label = entry
+            .get("id")
+            .and_then(toml::Value::as_str)
+            .map_or_else(|| format!("#{index}"), |id| format!("#{index} (id \"{id}\")"));
+        let profile = match entry.clone().try_into::<AgentProfile>() {
+            Ok(profile) => profile,
+            Err(error) => {
+                warnings.push(format!("skipped [[agents]] entry {label}: {}", error.message()));
+                continue;
+            }
+        };
+        if let Some(problem) = profile_problem(&profile) {
+            warnings.push(format!("skipped [[agents]] entry {label}: {problem}"));
+        } else if profiles.iter().any(|known| known.id == profile.id) {
+            warnings.push(format!("skipped [[agents]] entry {label}: duplicate id"));
+        } else if profiles.len() >= MAX_PROFILES {
+            warnings.push(format!(
+                "skipped [[agents]] entry {label}: more than {MAX_PROFILES} profiles"
+            ));
+        } else {
+            profiles.push(profile);
+        }
+    }
+    (profiles, warnings)
 }
 
 /// Other names a built-in profile answers to. `agy` is the Antigravity CLI command and the name the
