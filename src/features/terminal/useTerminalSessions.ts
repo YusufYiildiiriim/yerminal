@@ -50,7 +50,7 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
   // Terminals restored at startup that could not start at all are dropped (the others keep the exited state).
   const restoredTerminalIdsRef = useRef(new Set<string>());
   const showToastRef = useRef<(message: string) => void>(() => {});
-  useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState });
+  useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState, terminalWorkspaceState });
   const handleTerminalExit = useCallback((id: string, options?: TerminalExitOptions) => {
     if (options?.startFailed && restoredTerminalIdsRef.current.has(id)) {
       restoredTerminalIdsRef.current.delete(id);

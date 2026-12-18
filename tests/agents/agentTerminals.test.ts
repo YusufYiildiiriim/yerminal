@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
+import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
 import { buildTerminalLayout } from "../../src/features/terminal/terminalLayoutTree";
 import { moveTerminalBetweenGroups } from "../../src/features/terminal/terminalWorkspaceActions";
 import { mcpAddCommand } from "../../src/features/ai-setup/mcpSetup";
@@ -67,6 +67,40 @@ describe("moveAgentChildrenWithParent", () => {
     const state = groups();
     expect(moveAgentChildrenWithParent(state, "p1", rows)).toBe(state);
     expect(moveAgentChildrenWithParent(state, "missing", rows)).toBe(state);
+  });
+});
+
+describe("dissolveLegacyAgentGroups", () => {
+  const rows = [terminal("x"), terminal("p1"), terminal("a1", { parentId: "p1" }), terminal("a2", { parentId: "a1" }), terminal("o1", { parentId: "gone" })];
+  const legacy = (): TerminalWorkspace => {
+    const base = workspace("w1", ["x"]);
+    const groups = [
+      { id: "g1", name: "Terminal 1", terminalIds: ["x"], activeTerminalId: "x", layout: buildTerminalLayout(["x"]) },
+      { id: "agent", name: "agent", terminalIds: ["p1"], activeTerminalId: "p1", layout: buildTerminalLayout(["p1"]) },
+      { id: "agents-group-p1", name: "Agents · p1", terminalIds: ["a1"], activeTerminalId: "a1", layout: buildTerminalLayout(["a1"]) },
+      { id: "agents-group-a1", name: "Agents · a1", terminalIds: ["a2"], activeTerminalId: "a2", layout: buildTerminalLayout(["a2"]) },
+      { id: "agents-group-gone", name: "Agents · gone", terminalIds: ["o1"], activeTerminalId: "o1", layout: null },
+    ];
+    return { ...base, groups, activeGroupId: "agents-group-p1", terminalIds: groups.flatMap((group) => group.terminalIds) };
+  };
+  it("moves sub-agents under their live parent's group and drops the Agents groups", () => {
+    const before = legacy();
+    expect(hasLegacyAgentGroups([before])).toBe(true);
+    const result = dissolveLegacyAgentGroups(before, rows);
+    expect(hasLegacyAgentGroups([result])).toBe(false);
+    expect(result.groups.map((group) => [group.id, group.terminalIds])).toEqual([["g1", ["x", "o1"]], ["agent", ["p1", "a1", "a2"]]]);
+    expect(result.groups[1].layout).toBe(before.groups[1].layout);
+    expect(result.activeGroupId).toBe("agent");
+    expect(result.terminalIds).toEqual(["x", "o1", "p1", "a1", "a2"]);
+    const tree = agentSidebarTree(["p1", "a1", "a2"].map((id) => rows.find((item) => item.id === id) ?? terminal(id)), rows);
+    expect(tree).toHaveLength(1);
+    expect(tree[0]).toMatchObject({ kind: "terminal", terminal: { id: "p1" } });
+  });
+  it("uses the group id to find the parent of a row without a link, and leaves clean workspaces alone", () => {
+    const result = dissolveLegacyAgentGroups(legacy(), [terminal("x"), terminal("p1")]);
+    expect(result.groups.find((group) => group.id === "agent")?.terminalIds).toEqual(["p1", "a1"]);
+    const clean = workspace("w1", ["x"]);
+    expect(dissolveLegacyAgentGroups(clean, rows)).toBe(clean);
   });
 });
 

@@ -1,8 +1,8 @@
 import { displayPath } from "../terminal/displayPath";
 import { removeTerminal } from "../terminal/terminalLayoutTree";
 import type { LayoutNode, ShellKind, TerminalSession, TerminalWorkspace } from "../terminal/terminalTypes";
-import { syncTerminalGroups } from "../terminal/terminalWorkspaceState";
-import type { TerminalGroup } from "../terminal/terminalWorkspaceActions";
+import { LEGACY_AGENT_GROUP_PREFIX, syncTerminalGroups } from "../terminal/terminalWorkspaceState";
+import { createInitialTerminalGroups, type TerminalGroup } from "../terminal/terminalWorkspaceActions";
 
 export type AgentStatus = "running" | "waiting" | "reported" | "exited";
 export type AgentSpawned = { id: string; parentId: string; name: string; profileId: string; workingDirectory: string | null };
@@ -41,6 +41,51 @@ export function agentTerminalSession(spawn: AgentSpawned, now: number, parentNam
     ...(parentName ? { parentName } : {}),
     agentStatus: "running",
   };
+}
+
+const isLegacyAgentGroup = (group: TerminalGroup) => group.id.startsWith(LEGACY_AGENT_GROUP_PREFIX);
+
+/** True when a workspace still holds a separate "Agents · <parent>" group from an older build. */
+export function hasLegacyAgentGroups(workspaces: TerminalWorkspace[]): boolean {
+  return workspaces.some((workspace) => workspace.groups.some(isLegacyAgentGroup));
+}
+
+/**
+ * Dissolves the separate "Agents · <parent>" groups older builds created, wherever the state came from (disk, a running
+ * session, a hot reload). Each terminal in such a group joins the group of its nearest ancestor outside those groups
+ * (the group id names the parent when the row has no link), else the active group. Only the terminal lists change:
+ * layouts stay as they are. Returns the workspace unchanged when it has no such group.
+ */
+export function dissolveLegacyAgentGroups(workspace: TerminalWorkspace, terminals: TerminalSession[]): TerminalWorkspace {
+  if (!workspace.groups.some(isLegacyAgentGroup)) return workspace;
+  const legacy = workspace.groups.filter(isLegacyAgentGroup);
+  let groups = workspace.groups.filter((group) => !isLegacyAgentGroup(group));
+  if (groups.length === 0) groups = createInitialTerminalGroups().groups;
+  const parentOf = new Map(terminals.map((item) => [item.id, item.parentId]));
+  const fallback = groups.find((group) => group.id === workspace.activeGroupId) ?? groups[0];
+  const homeOf = (id: string, groupParent: string) => {
+    const seen = new Set<string>([id]);
+    for (let current: string | undefined = parentOf.get(id) ?? groupParent; current && !seen.has(current); current = parentOf.get(current)) {
+      const home = groups.find((group) => group.terminalIds.includes(current));
+      if (home) return home.id;
+      seen.add(current);
+    }
+    return fallback.id;
+  };
+  const moves = new Map<string, string[]>();
+  let activeGroupId = workspace.activeGroupId;
+  for (const group of legacy) {
+    const groupParent = group.id.slice(LEGACY_AGENT_GROUP_PREFIX.length);
+    for (const id of group.terminalIds) {
+      if (groups.some((item) => item.terminalIds.includes(id))) continue;
+      const home = homeOf(id, groupParent);
+      moves.set(home, [...(moves.get(home) ?? []), id]);
+      if (activeGroupId === group.id) activeGroupId = home;
+    }
+  }
+  groups = groups.map((group) => moves.has(group.id) ? { ...group, terminalIds: [...group.terminalIds, ...(moves.get(group.id) ?? [])] } : group);
+  if (!groups.some((group) => group.id === activeGroupId)) activeGroupId = fallback.id;
+  return syncTerminalGroups(workspace, groups, activeGroupId);
 }
 
 /**

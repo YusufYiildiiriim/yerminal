@@ -12,7 +12,7 @@ use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
 use super::spawn::{display_name, task_args, TaskError};
 use super::AgentError;
 
-/// Event: a sub-agent terminal was started; the page shows it in the Agents group.
+/// Event: a sub-agent terminal was started; the page lists it under its parent terminal.
 pub const SPAWNED_EVENT: &str = "agent-spawned";
 /// Event: a sub-agent's status changed.
 pub const STATUS_EVENT: &str = "agent-status";

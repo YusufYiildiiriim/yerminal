@@ -3,21 +3,32 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { TerminalSession } from "../terminal/terminalTypes";
 import type { TerminalWorkspaceState } from "../terminal/terminalWorkspaceState";
-import { addAgentTerminal, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
+import { addAgentTerminal, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
 
 type Args = {
   terminalsRef: MutableRefObject<TerminalSession[]>;
   setTerminals: Dispatch<SetStateAction<TerminalSession[]>>;
   setTerminalWorkspaceState: Dispatch<SetStateAction<TerminalWorkspaceState>>;
+  terminalWorkspaceState: TerminalWorkspaceState;
 };
 
 /**
  * Listens for the backend's sub-agent events: agent-spawned adds a terminal row under its parent in the parent's group
  * (the pane starts the agent with the same id and does not take focus), agent-status updates its status dot.
  */
-export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState }: Args) {
+export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState, terminalWorkspaceState }: Args) {
   const refs = useRef({ terminalsRef, setTerminals, setTerminalWorkspaceState });
   refs.current = { terminalsRef, setTerminals, setTerminalWorkspaceState };
+  // Older builds kept sub-agents in a separate "Agents · <parent>" group. Such a group can survive in memory (a running
+  // session or a hot reload), not only on disk, so dissolve it whenever it shows up and list its rows under the parent.
+  const hasLegacyGroups = hasLegacyAgentGroups(terminalWorkspaceState.workspaces);
+  useEffect(() => {
+    if (!hasLegacyGroups) return;
+    const live = refs.current.terminalsRef.current;
+    refs.current.setTerminalWorkspaceState((current) => hasLegacyAgentGroups(current.workspaces)
+      ? { ...current, workspaces: current.workspaces.map((workspace) => dissolveLegacyAgentGroups(workspace, live)) }
+      : current);
+  }, [hasLegacyGroups]);
   useEffect(() => {
     if (!isTauri()) return;
     let cancelled = false;
