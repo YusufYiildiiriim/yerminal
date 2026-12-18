@@ -14,6 +14,8 @@ use super::AgentError;
 
 /// Event: a sub-agent terminal was started; the page lists it under its parent terminal.
 pub const SPAWNED_EVENT: &str = "agent-spawned";
+/// Event: a sub-agent terminal was closed through `agent_close`; the page drops its row.
+pub const CLOSED_EVENT: &str = "agent-closed";
 /// Event: a sub-agent's status changed.
 pub const STATUS_EVENT: &str = "agent-status";
 /// Tool used when `agent_spawn` names none.
@@ -167,6 +169,17 @@ pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Resul
     host.write(id, text).map_err(AgentError::Internal)?;
     host.write(id, "\r").map_err(AgentError::Internal)?;
     Ok(json!({ "sent": true }))
+}
+
+/// `agent_close`: closes the sub-agent terminal `id` of `parent` (running or finished) like the
+/// user closing it, and forgets it; emits `agent-closed`. It is forgotten before the terminal
+/// closes, so the watcher never reports that exit to the parent.
+pub fn close<H: AgentHost>(host: &H, parent: &str, id: &str) -> Result<Value, AgentError> {
+    let record = host.registry().close(parent, id)?;
+    host.withdraw_line(parent, &record.id);
+    host.close(&record.id).map_err(|error| AgentError::Internal(format!("Could not close the sub-agent: {error}")))?;
+    host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
+    Ok(json!({ "closed": true }))
 }
 
 /// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes or

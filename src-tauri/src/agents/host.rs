@@ -47,6 +47,8 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     fn resolve_directory(&self, path: &str) -> Result<String, String>;
     fn start(&self, spec: &StartSpec) -> Result<(), String>;
     fn screen(&self, terminal: &str) -> Option<ScreenSource>;
+    /// Closes the terminal the way the user closing it does: its process tree is killed.
+    fn close(&self, terminal: &str) -> Result<(), String>;
     /// Writes `data` to the terminal as typed input.
     fn write(&self, terminal: &str, data: &str) -> Result<(), String>;
     /// Queues a line to type into the terminal once its program waits for input.
@@ -107,6 +109,11 @@ impl AgentHost for tauri::AppHandle {
 
     fn screen(&self, terminal: &str) -> Option<ScreenSource> {
         with_manager(self, |m| m.screen_source(terminal)).flatten()
+    }
+
+    fn close(&self, terminal: &str) -> Result<(), String> {
+        let manager = self.try_state::<Mutex<SessionManager>>().ok_or("Terminal manager is unavailable")?;
+        crate::terminal::close_session(&manager, terminal)
     }
 
     fn write(&self, terminal: &str, data: &str) -> Result<(), String> {

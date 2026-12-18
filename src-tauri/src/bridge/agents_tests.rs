@@ -8,7 +8,7 @@ use super::server::{handle_line_from, Shared};
 use super::{agents, MethodRegistry, PROTOCOL_VERSION};
 use crate::agents::fake::FakeHost;
 use crate::agents::host::AgentHost;
-use crate::agents::service::{SPAWNED_EVENT, STATUS_EVENT};
+use crate::agents::service::{CLOSED_EVENT, SPAWNED_EVENT, STATUS_EVENT};
 
 const PARENT_PID: u32 = 100;
 const PARENT: &str = "term-parent";
@@ -70,7 +70,7 @@ fn hello_lists_the_agent_methods() {
         let rig = Rig::new().await;
         let names = rig.shared.registry.names();
         for name in
-            ["agent_spawn", "agent_list", "agent_status", "agent_read", "agent_send", "agent_wait", "agent_report"]
+            ["agent_spawn", "agent_list", "agent_status", "agent_read", "agent_send", "agent_wait", "agent_close", "agent_report"]
         {
             assert!(names.contains(&name), "{name} missing in {names:?}");
         }
@@ -207,5 +207,31 @@ fn wait_is_woken_by_a_report() {
         assert_eq!(reply["result"]["done"][0]["report"]["summary"], "ok", "{reply}");
         assert_eq!(reply["result"]["running"], json!([]));
         assert!(rig.host.registry().owned(PARENT, &id).is_ok());
+    })
+}
+
+#[test]
+fn close_shuts_only_own_sub_agents_and_forgets_them() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let id = rig.spawn(300).await;
+        rig.host.place(200, "term-other", "/other");
+        let reply = rig.call_from(Some(200), "agent_close", json!({ "id": id })).await;
+        assert_eq!(code(&reply), "not_found");
+        let reply = rig.call_from(Some(300), "agent_close", json!({ "id": id })).await;
+        assert_eq!(code(&reply), "not_found", "a sub-agent cannot close itself");
+        let reply = rig.call("agent_close", json!({ "id": "agent-nope" })).await;
+        assert_eq!(code(&reply), "not_found");
+        let reply = rig.call("agent_close", json!({})).await;
+        assert_eq!(code(&reply), "bad_request");
+        assert!(rig.host.state().closed.is_empty());
+        let reply = rig.call("agent_close", json!({ "id": id })).await;
+        assert_eq!(reply["result"], json!({ "closed": true }));
+        assert_eq!(rig.host.state().closed, vec![id.clone()]);
+        assert_eq!(rig.host.events_named(CLOSED_EVENT), vec![json!({ "id": id, "parentId": PARENT })]);
+        let reply = rig.call("agent_list", json!({})).await;
+        assert_eq!(reply["result"]["agents"], json!([]));
+        let reply = rig.call("agent_close", json!({ "id": id })).await;
+        assert_eq!(code(&reply), "not_found");
     })
 }
