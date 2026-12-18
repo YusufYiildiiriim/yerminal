@@ -235,3 +235,31 @@ fn close_shuts_only_own_sub_agents_and_forgets_them() {
         assert_eq!(code(&reply), "not_found");
     })
 }
+
+#[test]
+fn spawn_echoes_the_permission_level_and_maps_its_errors() {
+    use crate::agents::permission::Level;
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let reply = rig.call("agent_spawn", json!({ "task": "t" })).await;
+        assert_eq!(reply["result"]["permission"], "ask", "{reply}");
+        rig.host.set_permissions("claude", &["--edits"], &["--full"], Level::Edits);
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "edits" })).await;
+        assert_eq!(reply["result"]["permission"], "edits", "{reply}");
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "root" })).await;
+        assert_eq!(code(&reply), "bad_request");
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "full", "cwd": "/w/.temp/x" })).await;
+        assert_eq!(code(&reply), "permission_not_allowed");
+        assert_eq!(reply["error"]["reason"], "ceiling");
+        rig.host.set_permissions("claude", &[], &["--full"], Level::Full);
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "edits" })).await;
+        assert_eq!(code(&reply), "permission_unsupported");
+        assert!(reply["error"].get("reason").is_none());
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "full" })).await;
+        assert_eq!(code(&reply), "permission_not_allowed");
+        assert_eq!(reply["error"]["reason"], "not_isolated");
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "full", "cwd": "/w/.temp/x" })).await;
+        assert_eq!(reply["result"]["permission"], "full", "{reply}");
+        assert_eq!(rig.host.state().starts.len(), 3);
+    })
+}
