@@ -10,8 +10,12 @@ The bridge is local only. It never listens on the network.
 
 | Platform | Endpoint | Notes |
 | --- | --- | --- |
-| Windows | Named pipe `\\.\pipe\yerminal-bridge-<user>` | `<user>` is `%USERNAME%` with every character outside `[A-Za-z0-9._-]` replaced by `_` (`user` when empty). Remote clients are rejected. One yerminal owns the pipe; a second instance runs without the bridge. |
-| Linux | Unix socket `$XDG_RUNTIME_DIR/yerminal/bridge.sock` | The `yerminal` folder is `0700`, the socket `0600`. Without `XDG_RUNTIME_DIR` there is no bridge. |
+| Windows | Named pipe `\\.\pipe\yerminal-bridge-<user>` (debug builds: `\\.\pipe\yerminal-bridge-<user>-dev`) | `<user>` is `%USERNAME%` with every character outside `[A-Za-z0-9._-]` replaced by `_` (`user` when empty). Remote clients are rejected. One yerminal owns the pipe; a second instance runs without the bridge and retries every 3 seconds in the background. |
+| Linux | Unix socket `$XDG_RUNTIME_DIR/yerminal/bridge.sock` (debug builds: `bridge-dev.sock`) | The `yerminal` folder is `0700`, the socket `0600`. Without `XDG_RUNTIME_DIR` there is no bridge. |
+
+### Choosing the endpoint
+
+Release builds serve the plain endpoint above; debug builds (`npm run dev`) serve the `-dev` one, so a development build never collides with an installed release. Every terminal Yerminal starts has the environment variable `YERMINAL_BRIDGE` set to the exact endpoint of that instance (a value the user supplies for the same name wins). A client must use `YERMINAL_BRIDGE` verbatim when it is set and non-empty, and fall back to the platform default of the release build otherwise. The protocol version check is unchanged.
 
 `add_app` is available on Windows only for now. On Linux it answers `unsupported_platform`.
 
