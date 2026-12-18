@@ -162,7 +162,7 @@ agent profile id, `started_at` Unix time in milliseconds, `status` one of `runni
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task) | `{"id", "name", "cwd"}` |
+| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `permission` (`ask`, `edits` or `full`; default `ask`) | `{"id", "name", "cwd", "permission"}` |
 | `agent_list` | none | `{"agents": [agent]}`, oldest first |
 | `agent_status` | `id` | agent |
 | `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
@@ -176,6 +176,16 @@ agent profile id, `started_at` Unix time in milliseconds, `status` one of `runni
   line too long (8000 characters for a `.cmd`/`.bat` shim, 30000 otherwise) fails with
   `task_too_long`; an unknown profile with `unknown_profile`; a terminal that already runs 8
   sub-agents with `limit_reached` (exited ones do not count).
+- `permission` sets how much the sub-agent may do without asking: `ask` is the program's default
+  (no flags added), `edits` accepts file edits, `full` accepts everything. The level becomes the
+  profile's `permission_args` flags (in `agents.toml`), placed after the profile's own arguments
+  and before the task. A level the profile has no flags for fails with `permission_unsupported`.
+  A level above the profile's `max_permission` (default `edits`) fails with
+  `permission_not_allowed` and `reason` `ceiling`; `full` in a folder that is neither under a
+  `.temp` folder nor a linked Git worktree fails with `reason` `not_isolated`. The level is never
+  lowered silently; the result echoes the level the sub-agent got. A user profile without
+  `permission_args` uses those of the bundled profile with the same id; `max_permission` is
+  never taken from the bundled profile.
 - `agent_wait` returns as soon as a watched sub-agent that had not finished reports or exits, at
   once when none of them is unfinished, and otherwise after `timeout_ms`. `done` holds the
   watched sub-agents that reported or exited, `running` the rest.
@@ -203,7 +213,7 @@ The app page gets three events: `agent-spawned` `{"id", "parentId", "name", "pro
 ```
 
 ```json
-{"id": 5, "result": {"id": "agent-19a2b3c4d5e-1", "name": "Run the tests and fix failures", "cwd": "C:\\work\\app"}}
+{"id": 5, "result": {"id": "agent-19a2b3c4d5e-1", "name": "Run the tests and fix failures", "cwd": "C:\\work\\app", "permission": "ask"}}
 ```
 
 ## Approval flow
@@ -238,6 +248,8 @@ approval, and a late click after the timeout cannot approve the request.
 | `not_a_sub_agent` | `agent_report` from a terminal that is not a sub-agent. | |
 | `nested_not_allowed` | `agent_spawn` from a sub-agent. | |
 | `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
+| `permission_unsupported` | The `agent_spawn` profile has no flags for the asked `permission`. | |
+| `permission_not_allowed` | The asked `permission` is above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `ceiling` or `not_isolated` |
 
 Clients should treat an unknown `code` as a generic failure.
 

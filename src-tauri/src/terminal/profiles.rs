@@ -3,6 +3,8 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::agents::permission::{Level, PermissionArgs};
+
 #[derive(Clone, Deserialize)]
 pub struct AgentProfile {
     pub id: String,
@@ -14,6 +16,14 @@ pub struct AgentProfile {
     /// last positional argument. Only sub-agent starts pass it; the profile's own start does not.
     #[serde(default)]
     pub prompt_flag: Option<String>,
+    /// Flags a sub-agent start adds per permission level (`edits`, `full`). A user profile without
+    /// them inherits the bundled profile's flags of the same id.
+    #[serde(default)]
+    pub permission_args: Option<PermissionArgs>,
+    /// Highest permission level a sub-agent of this profile may get (default `edits`). Never
+    /// inherited from a bundled profile.
+    #[serde(default)]
+    pub max_permission: Option<Level>,
 }
 
 #[derive(Deserialize)]
@@ -71,12 +81,31 @@ pub(crate) fn load_agent_profiles_from(
     let builtin = toml::from_str::<AgentConfig>(include_str!("../../agents.toml"))
         .map_err(|error| format!("Could not parse bundled agent profiles: {error}"))?
         .agents;
+    inherit_permission_args(&mut profiles, &builtin);
     for profile in builtin {
         if !profiles.iter().any(|known| known.id == profile.id) {
             profiles.push(profile);
         }
     }
     Ok(profiles)
+}
+
+/// A user profile without `permission_args` takes them from the bundled profile with the same id
+/// (an alias such as `agy` is followed). `max_permission` is never taken over.
+fn inherit_permission_args(profiles: &mut [AgentProfile], builtin: &[AgentProfile]) {
+    for profile in profiles.iter_mut().filter(|profile| profile.permission_args.is_none()) {
+        let id = if builtin.iter().any(|known| known.id == profile.id) {
+            profile.id.as_str()
+        } else {
+            PROFILE_ALIASES
+                .iter()
+                .find(|(alias, _)| *alias == profile.id)
+                .map_or(profile.id.as_str(), |(_, id)| *id)
+        };
+        if let Some(bundled) = builtin.iter().find(|known| known.id == id) {
+            profile.permission_args = bundled.permission_args.clone();
+        }
+    }
 }
 
 /// Maximum number of profiles accepted from the user's file.
@@ -96,6 +125,12 @@ fn profile_problem(profile: &AgentProfile) -> Option<String> {
     }
     if profile.prompt_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64) {
         return Some("`prompt_flag` must be 1 to 64 bytes long".to_owned());
+    }
+    if let Some(permission) = &profile.permission_args {
+        let lists = [&permission.edits, &permission.full];
+        if lists.iter().any(|list| list.as_ref().is_some_and(|list| list.len() > 32)) {
+            return Some("`permission_args` lists may hold at most 32 items".to_owned());
+        }
     }
     None
 }

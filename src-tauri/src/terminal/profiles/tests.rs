@@ -161,3 +161,67 @@ fn many_valid_profiles_beyond_twenty_all_load() {
     assert_eq!(parsed.len(), 30);
     assert!(warnings.is_empty());
 }
+
+fn bundled() -> Vec<AgentProfile> {
+    toml::from_str::<AgentConfig>(include_str!("../../../agents.toml")).expect("bundled agents.toml").agents
+}
+
+#[test]
+fn bundled_profiles_map_each_permission_level_to_their_flags() {
+    use crate::agents::permission::{args_for, Level, PermissionError};
+    let strings = |flags: &[&str]| -> Result<Vec<String>, PermissionError> {
+        Ok(flags.iter().map(|flag| (*flag).to_owned()).collect())
+    };
+    let unsupported = Err(PermissionError::Unsupported);
+    let expected = [
+        ("claude", strings(&["--permission-mode", "acceptEdits"]), strings(&["--permission-mode", "bypassPermissions"])),
+        ("antigravity", strings(&["--mode", "accept-edits"]), strings(&["--dangerously-skip-permissions"])),
+        ("codex", unsupported.clone(), strings(&["--dangerously-bypass-approvals-and-sandbox"])),
+        ("opencode", unsupported.clone(), strings(&["--auto"])),
+        ("kimi", unsupported.clone(), unsupported.clone()),
+    ];
+    let profiles = bundled();
+    for (id, edits, full) in expected {
+        let profile = profiles.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("missing {id}"));
+        let args = profile.permission_args.clone().unwrap_or_default();
+        assert_eq!(args_for(Level::Ask, &args, Level::Full, || true), Ok(vec![]), "{id} ask");
+        assert_eq!(args_for(Level::Edits, &args, Level::Full, || true), edits, "{id} edits");
+        assert_eq!(args_for(Level::Full, &args, Level::Full, || true), full, "{id} full");
+        assert_eq!(profile.max_permission, None, "{id}: bundled profiles keep the default ceiling");
+    }
+}
+
+#[test]
+fn a_user_profile_without_permission_args_inherits_them_but_not_the_ceiling() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"claude\"\nname = \"Claude\"\ncommand = \"claude\"\nmax_permission = \"full\"\n\n\
+                [[agents]]\nid = \"agy\"\nname = \"My agy\"\ncommand = \"agy\"\n\n\
+                [[agents]]\nid = \"codex\"\nname = \"Codex\"\ncommand = \"codex\"\n\
+                permission_args = { edits = [\"--mine\"] }\n\n\
+                [[agents]]\nid = \"mine\"\nname = \"Mine\"\ncommand = \"mine\"\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let profiles = load_agent_profiles_from(dir.path()).unwrap();
+    let find = |id: &str| profiles.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("missing {id}"));
+    let bundled = bundled();
+    let bundled_of = |id: &str| bundled.iter().find(|p| p.id == id).unwrap().permission_args.clone();
+    assert_eq!(find("claude").permission_args, bundled_of("claude"));
+    assert_eq!(find("claude").max_permission, Some(crate::agents::permission::Level::Full));
+    // The alias `agy` inherits from the bundled `antigravity` profile.
+    assert_eq!(find("agy").permission_args, bundled_of("antigravity"));
+    assert_eq!(find("agy").max_permission, None);
+    // Own `permission_args` are kept as they are.
+    let codex = find("codex").permission_args.clone().unwrap();
+    assert_eq!(codex.edits, Some(vec!["--mine".to_owned()]));
+    assert_eq!(codex.full, None);
+    assert_eq!(find("mine").permission_args, None);
+}
+
+#[test]
+fn a_user_profile_with_a_bad_max_permission_is_skipped_with_a_warning() {
+    let user = "[[agents]]\nid = \"bad\"\nname = \"Bad\"\ncommand = \"x\"\nmax_permission = \"root\"\n\n\
+                [[agents]]\nid = \"good\"\nname = \"Good\"\ncommand = \"x\"\nmax_permission = \"ask\"\n";
+    let (parsed, warnings) = parse_user_profiles(user);
+    assert_eq!(parsed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["good"]);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("bad"), "{}", warnings[0]);
+}

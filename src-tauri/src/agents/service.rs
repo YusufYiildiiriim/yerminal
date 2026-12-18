@@ -6,7 +6,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use super::host::{AgentHost, StartSpec};
+use super::host::{AgentHost, ResolvedProfile, StartSpec};
+use super::permission::{self, Level, NotAllowed, PermissionError};
 use super::registry::{AgentRecord, AgentStatus, RegistryError, Report};
 use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
 use super::spawn::{display_name, task_args, TaskError};
@@ -42,6 +43,8 @@ pub struct SpawnRequest {
     pub tool: Option<String>,
     pub cwd: Option<String>,
     pub name: Option<String>,
+    /// How much the sub-agent may do without asking (default `ask`).
+    pub permission: Level,
 }
 
 fn now_ms() -> u64 {
@@ -63,6 +66,37 @@ pub fn status_payload(record: &AgentRecord) -> Value {
     payload
 }
 
+/// The flags that give a sub-agent of `profile` in `cwd` the level `level`; refused, never
+/// lowered, when the profile cannot or may not.
+fn permission_args<H: AgentHost>(
+    host: &H,
+    profile: &ResolvedProfile,
+    level: Level,
+    cwd: &str,
+) -> Result<Vec<String>, AgentError> {
+    let name = level.as_str();
+    permission::args_for(level, &profile.permission_args, profile.max_permission, || host.is_isolated_dir(cwd)).map_err(
+        |error| match error {
+            PermissionError::Unsupported => AgentError::PermissionUnsupported(format!(
+                "The agent profile `{}` has no flags for the permission level `{name}`",
+                profile.id
+            )),
+            PermissionError::NotAllowed(NotAllowed::Ceiling) => AgentError::PermissionNotAllowed(
+                NotAllowed::Ceiling,
+                format!(
+                    "The agent profile `{}` allows at most the permission level `{}`; set `max_permission` to raise it",
+                    profile.id,
+                    profile.max_permission.as_str()
+                ),
+            ),
+            PermissionError::NotAllowed(NotAllowed::NotIsolated) => AgentError::PermissionNotAllowed(
+                NotAllowed::NotIsolated,
+                format!("The permission level `{name}` needs a folder under `.temp` or a linked Git worktree; `{cwd}` is neither"),
+            ),
+        },
+    )
+}
+
 /// Starts a sub-agent of `parent` running `request.task`; emits `agent-spawned`.
 pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Result<AgentRecord, AgentError> {
     let registry = host.registry();
@@ -74,8 +108,17 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         .resolve_profile(&tool)
         .map_err(AgentError::Internal)?
         .ok_or_else(|| AgentError::UnknownProfile(tool.clone()))?;
-    // The prompt flag (when the profile has one) precedes the task; both count toward the length.
-    let flag: Vec<String> = profile.prompt_flag.iter().cloned().collect();
+    let base = host.working_directory(parent).unwrap_or_default();
+    let wanted = match request.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
+        Some(cwd) if std::path::Path::new(cwd).is_absolute() || base.is_empty() => cwd.to_owned(),
+        Some(cwd) => std::path::Path::new(&base).join(cwd).to_string_lossy().into_owned(),
+        None => base,
+    };
+    let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
+    let permission_args = permission_args(host, &profile, request.permission, &cwd)?;
+    // Permission flags, then the prompt flag (when the profile has one), then the task; all of
+    // them count toward the length.
+    let flag: Vec<String> = permission_args.into_iter().chain(profile.prompt_flag.iter().cloned()).collect();
     let checked: Vec<String> = profile.args.iter().chain(&flag).cloned().collect();
     let task_arg = task_args(&profile.executable, &checked, &request.task).map_err(|error| match error {
         TaskError::Empty => AgentError::BadRequest("The task is empty".to_owned()),
@@ -84,13 +127,6 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         }
     })?;
     let args: Vec<String> = flag.into_iter().chain(task_arg).collect();
-    let base = host.working_directory(parent).unwrap_or_default();
-    let wanted = match request.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
-        Some(cwd) if std::path::Path::new(cwd).is_absolute() || base.is_empty() => cwd.to_owned(),
-        Some(cwd) => std::path::Path::new(&base).join(cwd).to_string_lossy().into_owned(),
-        None => base,
-    };
-    let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
     let record = AgentRecord {
         id: new_id(),
         parent: parent.to_owned(),

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde_json::Value;
 
 use super::host::{AgentHost, ResolvedProfile, StartSpec};
+use super::permission::{is_isolated, PermissionArgs, DEFAULT_MAX};
 use super::registry::AgentRegistry;
 use crate::terminal::ScreenSource;
 
@@ -25,6 +26,8 @@ pub struct State {
     pub running: HashMap<String, bool>,
     pub waiting: HashSet<String>,
     pub events: Vec<(String, Value)>,
+    /// Folders that count as isolated besides those the real rule accepts (a `.temp` component).
+    pub isolated: HashSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -51,9 +54,20 @@ impl FakeHost {
             id: id.into(),
             args: vec!["--flag".into()],
             prompt_flag: None,
+            permission_args: PermissionArgs::default(),
+            max_permission: DEFAULT_MAX,
             executable: executable.into(),
         };
         self.state().profiles.push(profile);
+    }
+
+    /// Gives the profile `id` the flags `edits` and `full` (empty: unsupported) and the ceiling `max`.
+    pub fn set_permissions(&self, id: &str, edits: &[&str], full: &[&str], max: super::permission::Level) {
+        let list = |flags: &[&str]| (!flags.is_empty()).then(|| flags.iter().map(|f| (*f).to_owned()).collect());
+        let mut state = self.state();
+        let profile = state.profiles.iter_mut().find(|p| p.id == id).expect("known profile");
+        profile.permission_args = PermissionArgs { edits: list(edits), full: list(full) };
+        profile.max_permission = max;
     }
 
     /// The terminal `terminal`, open in `cwd`, runs the client process `pid`.
@@ -116,6 +130,10 @@ impl AgentHost for FakeHost {
             return Err(format!("Folder not found: {path}"));
         }
         Ok(path.replace('\\', "/"))
+    }
+
+    fn is_isolated_dir(&self, dir: &str) -> bool {
+        self.state().isolated.contains(dir) || is_isolated(std::path::Path::new(dir))
     }
 
     fn start(&self, spec: &StartSpec) -> Result<(), String> {

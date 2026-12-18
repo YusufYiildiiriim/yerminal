@@ -3,11 +3,14 @@
 //! `not_in_terminal`. A terminal sees and controls only the sub-agents it started (others:
 //! `not_found`). The work is in [`crate::agents`].
 //!
-//! - `agent_spawn {task, tool?: "claude", cwd?, name?}` -> `{id, name, cwd}`; starts the agent
-//!   profile `tool` in a new terminal with `task` as its first prompt (`agent-spawned`). `cwd` is
-//!   absolute or relative to the caller's folder (default: the caller's folder). Errors:
+//! - `agent_spawn {task, tool?: "claude", cwd?, name?, permission?: "ask"}` ->
+//!   `{id, name, cwd, permission}`; starts the agent profile `tool` in a new terminal with `task` as
+//!   its first prompt (`agent-spawned`). `cwd` is absolute or relative to the caller's folder
+//!   (default: the caller's folder). `permission` is `ask`, `edits` or `full`. Errors:
 //!   `unknown_profile`, `task_too_long`, `limit_reached` (8 running per terminal),
-//!   `nested_not_allowed` (the caller is itself a sub-agent).
+//!   `nested_not_allowed` (the caller is itself a sub-agent), `permission_unsupported` (the
+//!   profile has no flags for the level), `permission_not_allowed` with `reason` `ceiling` (above
+//!   the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked worktree).
 //! - `agent_list {}` -> `{agents: [{id, name, tool, status, started_at, report?}]}`; `status` is
 //!   `running`, `waiting`, `reported` or `exited`.
 //! - `agent_status {id}` -> `{id, name, tool, status, started_at, report?}`.
@@ -31,6 +34,7 @@ use serde_json::Value;
 use super::protocol::{codes, BridgeError};
 use super::{MethodRegistry, MethodResult};
 use crate::agents::host::AgentHost;
+use crate::agents::permission::Level;
 use crate::agents::registry::{Report, ReportStatus};
 use crate::agents::service::{self, SpawnRequest};
 use crate::agents::AgentError;
@@ -81,6 +85,10 @@ impl From<AgentError> for BridgeError {
             AgentError::UnknownProfile(tool) => {
                 BridgeError::new(codes::UNKNOWN_PROFILE, format!("No agent profile named `{tool}`"))
             }
+            AgentError::PermissionUnsupported(m) => BridgeError::new(codes::PERMISSION_UNSUPPORTED, m),
+            AgentError::PermissionNotAllowed(reason, m) => {
+                BridgeError::new(codes::PERMISSION_NOT_ALLOWED, m).with("reason", reason.as_str())
+            }
             AgentError::BadRequest(m) => BridgeError::bad_request(m),
             AgentError::Internal(m) => BridgeError::internal(m),
         }
@@ -119,13 +127,21 @@ struct SpawnParams {
     cwd: Option<String>,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default)]
+    permission: Level,
 }
 
 async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let p: SpawnParams = parse(AGENT_SPAWN, params)?;
-    let request = SpawnRequest { task: p.task, tool: p.tool, cwd: p.cwd, name: p.name };
+    let permission = p.permission;
+    let request = SpawnRequest { task: p.task, tool: p.tool, cwd: p.cwd, name: p.name, permission };
     let record = for_caller(ctx, move |host, parent| service::spawn(host, parent, request)).await?;
-    Ok(serde_json::json!({ "id": record.id, "name": record.name, "cwd": record.cwd }))
+    Ok(serde_json::json!({
+        "id": record.id,
+        "name": record.name,
+        "cwd": record.cwd,
+        "permission": permission.as_str(),
+    }))
 }
 
 #[derive(Deserialize)]

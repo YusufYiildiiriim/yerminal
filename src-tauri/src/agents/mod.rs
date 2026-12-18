@@ -3,6 +3,7 @@
 //! a sub-agent cannot start its own sub-agents.
 
 pub mod host;
+pub mod permission;
 pub mod registry;
 pub mod screen;
 pub mod service;
@@ -30,6 +31,10 @@ pub enum AgentError {
     NotASubAgent,
     NestedNotAllowed,
     UnknownProfile(String),
+    /// The profile has no flags for the asked permission level (message).
+    PermissionUnsupported(String),
+    /// The asked permission level is not allowed here (why, message).
+    PermissionNotAllowed(permission::NotAllowed, String),
     BadRequest(String),
     Internal(String),
 }
