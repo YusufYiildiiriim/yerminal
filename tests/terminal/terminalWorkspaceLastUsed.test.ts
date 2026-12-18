@@ -34,4 +34,14 @@ describe("terminal workspace lastUsedAt", () => {
     });
     expect(readTerminalWorkspaceState().workspaces[0].lastUsedAt).toBeUndefined();
   });
+
+  it("drops a saved legacy Agents group so sub-agents live under their parent", () => {
+    save({
+      workspaces: [{ id: "w1", name: "Workspace 1", rootPath: "", folderPaths: [], groups: [{ id: "g1", name: "Terminal 1" }, { id: "agents-group-p1", name: "Agents · Main" }], activeGroupId: "agents-group-p1" }],
+      activeId: "w1",
+    });
+    const [restored] = readTerminalWorkspaceState().workspaces;
+    expect(restored.groups.map((group) => group.id)).toEqual(["g1"]);
+    expect(restored.activeGroupId).toBe("g1");
+  });
 });

@@ -12,7 +12,7 @@ type Args = {
 };
 
 /**
- * Listens for the backend's sub-agent events: agent-spawned adds a terminal row under its parent's "Agents" group
+ * Listens for the backend's sub-agent events: agent-spawned adds a terminal row under its parent in the parent's group
  * (the pane starts the agent with the same id and does not take focus), agent-status updates its status dot.
  */
 export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState }: Args) {
@@ -28,11 +28,11 @@ export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorks
       const spawn = { ...payload, workingDirectory: payload.workingDirectory ?? null };
       const { terminalsRef: live, setTerminals: setRows, setTerminalWorkspaceState: setState } = refs.current;
       if (live.current.some((terminal) => terminal.id === spawn.id)) return;
-      const parentName = live.current.find((terminal) => terminal.id === spawn.parentId)?.name ?? "terminal";
+      const parentName = live.current.find((terminal) => terminal.id === spawn.parentId)?.name;
       // Keep the ref in step now so a quick agent-status for this id finds the row before React re-renders.
-      live.current = addAgentTerminal(live.current, spawn, Date.now());
-      setRows((current) => addAgentTerminal(current, spawn, Date.now()));
-      setState((current) => ({ ...current, workspaces: placeAgentTerminal(current.workspaces, current.activeId, spawn, parentName) }));
+      live.current = addAgentTerminal(live.current, spawn, Date.now(), parentName);
+      setRows((current) => addAgentTerminal(current, spawn, Date.now(), parentName));
+      setState((current) => ({ ...current, workspaces: placeAgentTerminal(current.workspaces, current.activeId, spawn) }));
     }).then(keep).catch((error: unknown) => console.warn("Could not listen for sub-agents:", error));
     void listen<unknown>("agent-status", ({ payload }) => {
       if (!isAgentStatusEvent(payload)) return;

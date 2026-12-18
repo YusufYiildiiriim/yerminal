@@ -61,8 +61,42 @@
 .app-shell[data-theme] .ts-usage { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme] .ts-usage::before { content: "·"; margin-right: 4px; }
 
-/* Sub-agents sit under their parent, indented, with a status dot in the existing dot language. */
-.app-shell[data-theme] .ts-card-agent { margin-left: 14px; width: calc(100% - 14px); }
+/* A parent with sub-agents: the card holds a separate fold arrow (its own wide target) and the select area. */
+.app-shell[data-theme] .ts-tree { display: flex; flex-direction: column; min-width: 0; }
+.app-shell[data-theme] .ts-node { flex-direction: row; align-items: flex-start; gap: 0; padding: 0; cursor: default; }
+.app-shell[data-theme] .ts-node-select {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 8px 0; text-align: left; cursor: pointer;
+  border: 0; border-radius: 0 var(--shell-radius) var(--shell-radius) 0; background: transparent; color: inherit; font: inherit;
+}
+.app-shell[data-theme] .ts-node-select .ts-card-head { gap: 6px; }
+.app-shell[data-theme] .ts-node-toggle {
+  flex: none; display: grid; place-items: center; width: 24px; height: 28px; margin: 3px 2px 0 4px; padding: 0; cursor: pointer;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-muted);
+}
+.app-shell[data-theme] .ts-node-toggle:hover { background: color-mix(in srgb, var(--theme-text) 10%, transparent); color: var(--theme-text); }
+.app-shell[data-theme] .ts-node-toggle:focus-visible, .app-shell[data-theme] .ts-node-select:focus-visible, .app-shell[data-theme] .ts-sub:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: -2px; }
+.app-shell[data-theme] .ts-node-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .12s; }
+.app-shell[data-theme] .ts-node-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.app-shell[data-theme] .ts-agent-count { flex: none; padding: 0 6px; border: 1px solid var(--theme-border); border-radius: 4px; color: var(--text-muted); font: var(--mono-sm); font-size: var(--fs-xs); line-height: 16px; }
+/* A closed parent stays as a dimmed, dashed row while its sub-agents still run. */
+.app-shell[data-theme] .ts-node[data-closed], .app-shell[data-theme] .ts-node[data-away] { background: transparent; border-style: dashed; }
+.app-shell[data-theme] .ts-node[data-closed] .ts-node-select, .app-shell[data-theme] .ts-node[data-away] .ts-node-select { opacity: .55; cursor: default; }
+.app-shell[data-theme] .ts-node[data-closed] .ts-dot { opacity: .4; }
+.app-shell[data-theme] .ts-closed-tag { flex: none; color: var(--text-muted); font: var(--mono-sm); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
+.app-shell[data-theme] .ts-node .workspace-terminal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-md)/18px var(--font-text); }
+/* Sub-agent rows: indented under the parent on their own guide line, compact, no card frame. */
+.app-shell[data-theme] .ts-subs { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 18px; padding-left: 10px; border-left: 1px solid var(--theme-border); }
+.app-shell[data-theme] .ts-sub {
+  display: flex; flex-direction: column; gap: 0; width: 100%; min-width: 0; padding: 4px 8px; text-align: left; cursor: pointer;
+  border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit;
+}
+.app-shell[data-theme] .ts-sub:hover { background: var(--theme-hover); }
+.app-shell[data-theme] .ts-sub.selected { background: var(--theme-selected); }
+.app-shell[data-theme] .ts-sub .ts-dot { width: 6px; height: 6px; }
+.app-shell[data-theme] .ts-sub .workspace-terminal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-sm)/16px var(--font-text); }
+.app-shell[data-theme] .ts-sub .workspace-terminal-name-editor { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme] .ts-sub .terminal-resource-stat { flex: none; }
+.app-shell[data-theme] .ts-sub .ts-card-line { padding-left: 14px; }
 .app-shell[data-theme] .ts-dot[data-status="waiting"] { background: transparent; border: 2px solid var(--theme-text); opacity: .75; }
 .app-shell[data-theme] .ts-dot[data-status="reported"] { background: var(--theme-accent); opacity: 1; }
 .app-shell[data-theme] .ts-agent-status { flex: none; color: var(--text-muted); font: var(--mono-sm); font-size: var(--fs-xs); }

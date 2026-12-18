@@ -5,7 +5,7 @@ import type { TerminalGroup } from "./terminalWorkspaceActions";
 import type { TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSidebarName";
 import { TerminalResourceStat } from "./TerminalResourceStat";
-import { agentDotStatus, orderWithChildren } from "../agents/agentTerminals";
+import { agentCountLabel, agentDotStatus, agentSidebarTree, type AgentSidebarEntry } from "../agents/agentTerminals";
 import { TerminalAttentionBadge } from "./TerminalAttentionBadge";
 import { TerminalResourceSummary } from "./TerminalResourceSummary";
 import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
@@ -32,6 +32,9 @@ function workingDirectoryLine(terminal: TerminalSession): string {
   return directory ? `${directory} · exited` : "exited";
 }
 
+/** Parents whose sub-agent rows are folded. Kept for the app session (the sidebar may unmount); rows start unfolded. */
+const foldedAgentParents = new Set<string>();
+
 /** The terminals-mode sidebar body: group selector, the selected group's terminal cards and the folder + add buttons. */
 export function TerminalsSidebar(props: Props) {
   const { terminalGroups, activeTerminalGroupId, activeTerminalId, terminals, activeWorkspaceId } = props;
@@ -42,6 +45,11 @@ export function TerminalsSidebar(props: Props) {
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
   const [groupDraft, setGroupDraft] = useState("");
   const groupInputRef = useRef<HTMLInputElement>(null);
+  const [, setFoldVersion] = useState(0);
+  const toggleFolded = (parentId: string) => {
+    if (!foldedAgentParents.delete(parentId)) foldedAgentParents.add(parentId);
+    setFoldVersion((version) => version + 1);
+  };
   useEffect(() => {
     if (!renamingGroupId) return;
     groupInputRef.current?.focus();
@@ -80,7 +88,8 @@ export function TerminalsSidebar(props: Props) {
     </button>
   </div>;
 
-  const renderCard = (item: TerminalGroup, terminal: TerminalSession) => {
+  // A row's "variant": a plain card, a parent card that carries its fold arrow, or a compact sub-agent row under a parent.
+  const renderCard = (item: TerminalGroup, terminal: TerminalSession, variant: "card" | "node" | "sub" = "card", childCount = 0) => {
     const renaming = renamingTerminalId === terminal.id;
     const selected = terminal.id === activeTerminalId;
     const agentStatus = agentDotStatus(terminal);
@@ -95,15 +104,61 @@ export function TerminalsSidebar(props: Props) {
           ? <TerminalSidebarNameEditor name={terminal.name} onRename={(name) => props.onRenameTerminalName(terminal.id, name)} onDone={() => setRenamingTerminalId(null)} />
           : <TerminalSidebarName name={terminal.name} onEdit={() => setRenamingTerminalId(terminal.id)} />}
         {agentStatus !== null && <span className="ts-agent-status">{agentStatus}</span>}
+        {variant === "node" && <span className="ts-agent-count">{agentCountLabel(childCount)}</span>}
         <TerminalAttentionBadge sessionId={terminal.id} />
         {!renaming && <TerminalResourceStat sessionId={terminal.id} />}
       </span>
       {!renaming && <span className="ts-card-line" title={displayPath(terminal.workingDirectory) ?? undefined}><bdo dir="ltr">{workingDirectoryLine(terminal)}</bdo></span>}
     </>;
-    const className = "ts-card" + (selected ? " selected" : "") + (terminal.parentId !== undefined ? " ts-card-agent" : "");
-    // While a name is being edited the card is a plain div: a button must not contain the input.
-    if (renaming) return <div className={className} key={terminal.id} onClick={() => props.onSelectTerminal(item.id, terminal.id)} onContextMenu={openMenu}>{contents}</div>;
-    return <button className={className} type="button" key={terminal.id} aria-label={"Select terminal " + terminal.name} data-agent-status={agentStatus ?? undefined} aria-pressed={selected} title={terminal.name} onClick={() => props.onSelectTerminal(item.id, terminal.id)} onContextMenu={openMenu}>{contents}</button>;
+    const select = () => props.onSelectTerminal(item.id, terminal.id);
+    const ownClass = variant === "sub" ? "ts-sub" : variant === "node" ? "ts-node-select" : "ts-card";
+    const className = ownClass + (selected && variant !== "node" ? " selected" : "");
+    // While a name is being edited the row is a plain div: a button must not contain the input.
+    const row = renaming
+      ? <div className={className} key={terminal.id} onClick={select} onContextMenu={openMenu}>{contents}</div>
+      : <button className={className} type="button" key={terminal.id} aria-label={"Select terminal " + terminal.name} data-agent-status={agentStatus ?? undefined} aria-pressed={selected} title={terminal.name} onClick={select} onContextMenu={openMenu}>{contents}</button>;
+    if (variant !== "node") return row;
+    // The fold arrow is its own button: it only folds or unfolds; the rest of the card only selects the terminal.
+    const open = !foldedAgentParents.has(terminal.id);
+    return <div className={"ts-card ts-node" + (selected ? " selected" : "")} key={terminal.id}>
+      {foldToggle(terminal.id, terminal.name, open)}
+      {row}
+    </div>;
+  };
+
+  const foldToggle = (parentId: string, name: string, open: boolean) => <button
+    className="ts-node-toggle" type="button" aria-expanded={open} aria-controls={open ? `ts-subs-${parentId}` : undefined}
+    aria-label={`${open ? "Hide" : "Show"} sub-agents of ${name}`} title={open ? "Hide sub-agents" : "Show sub-agents"}
+    onClick={() => toggleFolded(parentId)}
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
+  </button>;
+
+  // A parent with sub-agents: its card (with the fold arrow and the "N agents" counter), then the indented sub-agent rows.
+  // A parent that is no longer in the group (closed) stays as a dimmed, unselectable row while its sub-agents remain.
+  const renderEntry = (item: TerminalGroup, entry: AgentSidebarEntry) => {
+    if (entry.kind === "terminal" && entry.children.length === 0) return renderCard(item, entry.terminal);
+    const parentId = entry.kind === "terminal" ? entry.terminal.id : entry.parentId;
+    const name = entry.kind === "terminal" ? entry.terminal.name : entry.name;
+    const open = !foldedAgentParents.has(parentId);
+    const head = entry.kind === "terminal"
+      ? renderCard(item, entry.terminal, "node", entry.children.length)
+      : <div className="ts-card ts-node" data-closed={entry.closed ? "true" : undefined} data-away={entry.closed ? undefined : "true"}>
+        {foldToggle(parentId, name, open)}
+        <div className="ts-node-select" title={entry.closed ? `${name} is closed; its sub-agents keep running` : name}>
+          <span className="ts-card-head">
+            <span className="ts-dot" data-status="idle" aria-hidden="true" />
+            <span className="workspace-terminal-name">{name}</span>
+            {entry.closed && <span className="ts-closed-tag">closed</span>}
+            <span className="ts-agent-count">{agentCountLabel(entry.children.length)}</span>
+          </span>
+          {entry.children[0]?.workingDirectory && <span className="ts-card-line"><bdo dir="ltr">{displayPath(entry.children[0].workingDirectory)}</bdo></span>}
+        </div>
+      </div>;
+    return <div className="ts-tree" key={`tree-${parentId}`}>
+      {head}
+      {open && <div className="ts-subs" id={`ts-subs-${parentId}`} role="group" aria-label={`Sub-agents of ${name}`}>{entry.children.map((child) => renderCard(item, child, "sub"))}</div>}
+    </div>;
   };
 
   return <div className="ts-body">
@@ -118,7 +173,8 @@ export function TerminalsSidebar(props: Props) {
     <div className="ts-groups">
       {terminalGroups.map((item) => {
         const active = item.id === group?.id;
-        const members = orderWithChildren(terminalsOf(item));
+        const members = terminalsOf(item);
+        const entries = agentSidebarTree(members, terminals);
         return <section className="ts-group" key={item.id} aria-label={`Terminal group ${item.name}`} data-active={active ? "true" : undefined}>
           <div className="ts-group-row">
             {renamingGroupId === item.id
@@ -134,7 +190,7 @@ export function TerminalsSidebar(props: Props) {
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
             </ActionMenu>
           </div>
-          <div className="ts-cards">{members.map((terminal) => renderCard(item, terminal))}</div>
+          <div className="ts-cards">{entries.map((entry) => renderEntry(item, entry))}</div>
         </section>;
       })}
       {terminalGroups.length === 0 && <div className="ts-empty">No terminal groups</div>}

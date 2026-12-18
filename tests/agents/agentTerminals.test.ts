@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addAgentTerminal, agentChildrenCloseNote, agentDotStatus, agentGroupId, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, orderWithChildren, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
+import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
+import { buildTerminalLayout } from "../../src/features/terminal/terminalLayoutTree";
 import { mcpAddCommand } from "../../src/features/ai-setup/mcpSetup";
 import type { TerminalSession, TerminalWorkspace } from "../../src/features/terminal/terminalTypes";
 
@@ -11,34 +12,76 @@ const workspace = (id: string, terminalIds: string[], activeGroupId = "g1"): Ter
 const spawn = (id: string, parentId = "p1"): AgentSpawned => ({ id, parentId, name: `Agent ${id}`, profileId: "claude", workingDirectory: "D:/work" });
 
 describe("placeAgentTerminal", () => {
-  it("creates the Agents group in the parent's workspace without changing focus", () => {
-    const result = placeAgentTerminal([workspace("w1", []), workspace("w2", ["p1"])], "w1", spawn("a1"), "Main");
+  it("adds the sub-agent to the parent's group without touching layout or focus", () => {
+    const parent = workspace("w2", ["p1"]);
+    const layout = parent.groups[0].layout;
+    const result = placeAgentTerminal([workspace("w1", []), parent], "w1", spawn("a1"));
     const target = result[1];
-    const group = target.groups.find((item) => item.id === agentGroupId("p1"));
-    expect(group).toMatchObject({ name: "Agents · Main", terminalIds: ["a1"] });
+    expect(target.groups).toHaveLength(1);
+    expect(target.groups[0].terminalIds).toEqual(["p1", "a1"]);
+    expect(target.groups[0].layout).toBe(layout);
+    expect(target.groups[0].activeTerminalId).toBe("p1");
     expect(target.activeGroupId).toBe("g1");
-    expect(target.activeTerminalId).toBe("p1");
     expect(target.terminalIds).toEqual(["p1", "a1"]);
-    expect(result[0].groups).toHaveLength(1);
+    expect(result[0].groups[0].terminalIds).toEqual([]);
   });
-  it("reuses the group for a second sub-agent and ignores a repeated id", () => {
-    const first = placeAgentTerminal([workspace("w1", ["p1"])], "w1", spawn("a1"), "Main");
-    const second = placeAgentTerminal(first, "w1", spawn("a2"), "Main");
-    expect(second[0].groups.find((item) => item.id === agentGroupId("p1"))?.terminalIds).toEqual(["a1", "a2"]);
-    expect(placeAgentTerminal(second, "w1", spawn("a2"), "Main")).toBe(second);
+  it("uses the parent's group even when another group is active", () => {
+    const base = workspace("w1", ["p1"]);
+    base.groups.push({ id: "g2", name: "Terminal 2", terminalIds: ["x"], activeTerminalId: "x", layout: null });
+    base.activeGroupId = "g2";
+    const result = placeAgentTerminal([base], "w1", spawn("a1"));
+    expect(result[0].groups.map((group) => group.terminalIds)).toEqual([["p1", "a1"], ["x"]]);
+    expect(result[0].activeGroupId).toBe("g2");
   });
-  it("falls back to the active workspace when the parent is unknown and keeps group names unique", () => {
-    const base = workspace("w1", []);
-    base.groups.push({ id: "other", name: "Agents · Main", terminalIds: [], activeTerminalId: null, layout: null });
-    const result = placeAgentTerminal([base], "w1", spawn("a1", "ghost"), "Main");
-    expect(result[0].groups.find((item) => item.id === agentGroupId("ghost"))?.name).toBe("Agents · Main (2)");
+  it("falls back to the active workspace and group when the parent is unknown, and ignores a repeated id", () => {
+    const first = placeAgentTerminal([workspace("w1", ["x"])], "w1", spawn("a1", "ghost"));
+    expect(first[0].groups[0].terminalIds).toEqual(["x", "a1"]);
+    expect(placeAgentTerminal(first, "w1", spawn("a1", "ghost"))).toBe(first);
+  });
+});
+
+describe("agentSidebarTree", () => {
+  it("nests sub-agents, including nested ones, under the top-most parent", () => {
+    const rows = [terminal("p1"), terminal("x"), terminal("a1", { parentId: "p1" }), terminal("a2", { parentId: "a1" })];
+    const tree = agentSidebarTree(rows, rows);
+    expect(tree.map((entry) => entry.kind === "terminal" ? [entry.terminal.id, entry.children.map((child) => child.id)] : null))
+      .toEqual([["p1", ["a1", "a2"]], ["x", []]]);
+  });
+  it("keeps sub-agents of a closed parent under a closed parent row with the saved name", () => {
+    const rows = [terminal("a1", { parentId: "p1", parentName: "Main" }), terminal("a2", { parentId: "p1" })];
+    expect(agentSidebarTree(rows, rows)).toEqual([{ kind: "parent", parentId: "p1", name: "Main", closed: true, children: rows }]);
+  });
+  it("marks a parent that lives in another group as away, not closed", () => {
+    const child = terminal("a1", { parentId: "p1" });
+    const [entry] = agentSidebarTree([child], [terminal("p1", { name: "Elsewhere" }), child]);
+    expect(entry).toMatchObject({ kind: "parent", name: "Elsewhere", closed: false });
+  });
+  it("labels the sub-agent count", () => {
+    expect(agentCountLabel(1)).toBe("1 agent");
+    expect(agentCountLabel(3)).toBe("3 agents");
+  });
+});
+
+describe("agentPaneView", () => {
+  const rows = [terminal("p1"), terminal("q"), terminal("a1", { parentId: "p1" })];
+  const layout = buildTerminalLayout(["p1", "q", "a1"]);
+  it("keeps sub-agents out of the split panes and falls back to the parent as active", () => {
+    const view = agentPaneView({ layout, visibleIds: ["p1", "q", "a1"], focusedId: null, activeId: "a1", terminals: rows });
+    expect(view.visibleIds).toEqual(["p1", "q"]);
+    expect(view.activeId).toBe("p1");
+    expect(JSON.stringify(view.layout)).not.toContain("a1");
+  });
+  it("shows a sub-agent when it is opened from the sidebar", () => {
+    const view = agentPaneView({ layout, visibleIds: ["p1", "q", "a1"], focusedId: "a1", activeId: "a1", terminals: rows });
+    expect(view.visibleIds).toContain("a1");
+    expect(view.activeId).toBe("a1");
   });
 });
 
 describe("agent terminal rows", () => {
   it("adds the row once, without focus on start and with the parent link", () => {
-    const rows = addAgentTerminal([terminal("p1")], spawn("a1"), 5);
-    expect(rows[1]).toMatchObject({ id: "a1", parentId: "p1", profileId: "claude", focusOnStart: false, agentStatus: "running", exited: false });
+    const rows = addAgentTerminal([terminal("p1")], spawn("a1"), 5, "Main");
+    expect(rows[1]).toMatchObject({ id: "a1", parentId: "p1", parentName: "Main", profileId: "claude", focusOnStart: false, agentStatus: "running", exited: false });
     expect(addAgentTerminal(rows, spawn("a1"), 6)).toBe(rows);
   });
   it("follows agent-status and marks exited", () => {
@@ -59,14 +102,7 @@ describe("agent terminal rows", () => {
   });
 });
 
-describe("sidebar order and close note", () => {
-  it("lists sub-agents right after their parent", () => {
-    const rows = [terminal("p1"), terminal("x"), terminal("a1", { parentId: "p1" }), terminal("a2", { parentId: "p1" })];
-    expect(orderWithChildren(rows).map((item) => item.id)).toEqual(["p1", "a1", "a2", "x"]);
-  });
-  it("keeps a sub-agent whose parent is in another group", () => {
-    expect(orderWithChildren([terminal("a1", { parentId: "p1" })]).map((item) => item.id)).toEqual(["a1"]);
-  });
+describe("close note and snapshot", () => {
   it("counts only live sub-agents in the close note", () => {
     const rows = [terminal("p1"), terminal("a1", { parentId: "p1" }), terminal("a2", { parentId: "p1", exited: true }), terminal("a3", { parentId: "p1", agentStatus: "exited" })];
     expect(agentChildrenCloseNote(rows, "p1")).toBe(" Its 1 sub-agent will keep running.");
