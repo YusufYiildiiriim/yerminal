@@ -3,22 +3,24 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { TerminalSession } from "../terminal/terminalTypes";
 import type { TerminalWorkspaceState } from "../terminal/terminalWorkspaceState";
-import { addAgentTerminal, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
+import { addAgentTerminal, applyAgentStatus, isAgentClosed, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
 
 type Args = {
   terminalsRef: MutableRefObject<TerminalSession[]>;
   setTerminals: Dispatch<SetStateAction<TerminalSession[]>>;
   setTerminalWorkspaceState: Dispatch<SetStateAction<TerminalWorkspaceState>>;
   terminalWorkspaceState: TerminalWorkspaceState;
+  /** Drops a closed terminal's row the way the user's close does. */
+  forgetTerminal: (id: string) => void;
 };
 
 /**
  * Listens for the backend's sub-agent events: agent-spawned adds a terminal row under its parent in the parent's group
- * (the pane starts the agent with the same id and does not take focus), agent-status updates its status dot.
+ * (the pane starts the agent with the same id and does not take focus), agent-status updates its status dot, agent-closed (agent_close; the backend already closed the session) drops its row.
  */
-export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState, terminalWorkspaceState }: Args) {
-  const refs = useRef({ terminalsRef, setTerminals, setTerminalWorkspaceState });
-  refs.current = { terminalsRef, setTerminals, setTerminalWorkspaceState };
+export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState, terminalWorkspaceState, forgetTerminal }: Args) {
+  const refs = useRef({ terminalsRef, setTerminals, setTerminalWorkspaceState, forgetTerminal });
+  refs.current = { terminalsRef, setTerminals, setTerminalWorkspaceState, forgetTerminal };
   // Older builds kept sub-agents in a separate "Agents · <parent>" group. Such a group can survive in memory (a running
   // session or a hot reload), not only on disk, so dissolve it whenever it shows up and list its rows under the parent.
   const hasLegacyGroups = hasLegacyAgentGroups(terminalWorkspaceState.workspaces);
@@ -50,6 +52,10 @@ export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorks
       refs.current.terminalsRef.current = applyAgentStatus(refs.current.terminalsRef.current, payload);
       refs.current.setTerminals((current) => applyAgentStatus(current, payload));
     }).then(keep).catch((error: unknown) => console.warn("Could not listen for sub-agent status:", error));
+    void listen<unknown>("agent-closed", ({ payload }) => {
+      if (!isAgentClosed(payload)) return;
+      refs.current.forgetTerminal(payload.id);
+    }).then(keep).catch((error: unknown) => console.warn("Could not listen for closed sub-agents:", error));
     return () => {
       cancelled = true;
       stops.forEach((stop) => stop());

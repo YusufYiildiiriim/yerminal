@@ -24,6 +24,11 @@ export function isAgentStatusEvent(value: unknown): value is AgentStatusEvent {
   return typeof record.id === "string" && AGENT_STATUSES.includes(record.status as AgentStatus) && (record.report === undefined || typeof record.report === "string");
 }
 
+/** The agent-closed payload: the sub-agent whose terminal the backend closed through agent_close. */
+export function isAgentClosed(value: unknown): value is { id: string } {
+  return !!value && typeof value === "object" && typeof (value as Record<string, unknown>).id === "string";
+}
+
 /** The terminal row a spawned sub-agent gets. It never takes focus when it opens. */
 export function agentTerminalSession(spawn: AgentSpawned, now: number, parentName?: string): TerminalSession {
   const shell: ShellKind = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows") ? "powershell" : "bash";

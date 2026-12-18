@@ -7,7 +7,7 @@ use serde_json::json;
 use super::fake::FakeHost;
 use super::host::{AgentHost, ResolvedProfile};
 use super::registry::{AgentStatus, Report, ReportStatus, MAX_PER_PARENT};
-use super::service::{self, SpawnRequest, PARENT_ENV, SPAWNED_EVENT, STATUS_EVENT};
+use super::service::{self, SpawnRequest, CLOSED_EVENT, PARENT_ENV, SPAWNED_EVENT, STATUS_EVENT};
 use super::spawn::REPORT_NOTE;
 use super::{watcher, AgentError};
 
@@ -286,4 +286,51 @@ fn an_exit_after_a_report_queues_no_exit_notice() {
     let record = host.registry().owned(PARENT, &id).unwrap();
     assert_eq!(record.status, AgentStatus::Exited);
     assert!(record.report.is_some());
+}
+
+#[test]
+fn close_shuts_a_reported_sub_agent_and_drops_its_notice() {
+    let host = host();
+    let id = spawn(&host, "t");
+    service::report(&host, &id, done("ok")).unwrap();
+    assert_eq!(host.queued_for(PARENT).len(), 1);
+    host.place(200, "term-other", "/other");
+    assert_eq!(service::close(&host, "term-other", &id), Err(AgentError::NotFound));
+    assert_eq!(service::close(&host, PARENT, "agent-unknown"), Err(AgentError::NotFound));
+    assert_eq!(service::close(&host, PARENT, &id), Ok(json!({ "closed": true })));
+    assert_eq!(host.state().closed, vec![id.clone()]);
+    assert!(host.queued_for(PARENT).is_empty());
+    assert!(host.registry().children(PARENT).is_empty());
+    assert!(!host.registry().is_sub_agent(&id));
+    assert_eq!(host.events_named(CLOSED_EVENT), vec![json!({ "id": id, "parentId": PARENT })]);
+    // The closed terminal is no longer watched, so its exit queues no notice.
+    watcher::tick(&host);
+    assert!(host.queued_for(PARENT).is_empty());
+    assert!(host.events_named(STATUS_EVENT).iter().all(|event| event["status"] != "exited"));
+}
+
+#[test]
+fn close_wakes_a_wait_on_the_closed_sub_agent() {
+    let host = host();
+    let id = spawn(&host, "t");
+    let closer = host.clone();
+    let child = id.clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        service::close(&closer, PARENT, &child).unwrap();
+    });
+    let started = Instant::now();
+    let reply = block_on(service::wait(&host, PARENT, None, Duration::from_secs(30))).unwrap();
+    thread.join().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(reply, json!({ "done": [], "running": [] }));
+}
+
+#[test]
+fn a_failed_close_reports_an_internal_error() {
+    let host = host();
+    let id = spawn(&host, "t");
+    host.state().close_error = Some("manager gone".into());
+    assert!(matches!(service::close(&host, PARENT, &id), Err(AgentError::Internal(_))));
+    assert!(host.events_named(CLOSED_EVENT).is_empty());
 }

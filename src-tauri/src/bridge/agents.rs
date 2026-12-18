@@ -14,6 +14,8 @@
 //! - `agent_read {id, lines?: 40}` -> `{text}`: the last `lines` (at most 200) lines of the screen,
 //!   as plain text.
 //! - `agent_send {id, text}` -> `{sent: true}`: types `text`, then Enter.
+//! - `agent_close {id}` -> `{closed: true}`: closes the sub-agent's terminal (running or finished)
+//!   and removes its row (`agent-closed`); afterwards the id is `not_found`.
 //! - `agent_wait {ids?, timeout_ms?: 55000}` -> `{done: [agent], running: [agent]}`: returns when a
 //!   watched sub-agent that had not finished reports or exits, at once when none is unfinished,
 //!   or after `timeout_ms` (at most 55000).
@@ -39,12 +41,13 @@ pub const AGENT_STATUS: &str = "agent_status";
 pub const AGENT_READ: &str = "agent_read";
 pub const AGENT_SEND: &str = "agent_send";
 pub const AGENT_WAIT: &str = "agent_wait";
+pub const AGENT_CLOSE: &str = "agent_close";
 pub const AGENT_REPORT: &str = "agent_report";
 
 /// Longest `agent_wait`, below the clients' request timeout.
 pub const MAX_WAIT_MS: u64 = 55_000;
 
-/// Registers the seven sub-agent methods.
+/// Registers the eight sub-agent methods.
 pub fn register<C: AgentHost>(registry: &mut MethodRegistry<C>) {
     registry.register(AGENT_SPAWN, agent_spawn::<C>);
     registry.register(AGENT_LIST, agent_list::<C>);
@@ -52,6 +55,7 @@ pub fn register<C: AgentHost>(registry: &mut MethodRegistry<C>) {
     registry.register(AGENT_READ, agent_read::<C>);
     registry.register(AGENT_SEND, agent_send::<C>);
     registry.register(AGENT_WAIT, agent_wait::<C>);
+    registry.register(AGENT_CLOSE, agent_close::<C>);
     registry.register(AGENT_REPORT, agent_report::<C>);
 }
 
@@ -168,6 +172,11 @@ struct SendParams {
 async fn agent_send<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let SendParams { id, text } = parse(AGENT_SEND, params)?;
     for_caller(ctx, move |host, parent| service::send(host, parent, &id, &text)).await
+}
+
+async fn agent_close<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
+    let IdParams { id } = parse(AGENT_CLOSE, params)?;
+    for_caller(ctx, move |host, parent| service::close(host, parent, &id)).await
 }
 
 #[derive(Deserialize)]

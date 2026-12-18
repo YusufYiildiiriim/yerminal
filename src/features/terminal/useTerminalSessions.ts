@@ -50,7 +50,22 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
   // Terminals restored at startup that could not start at all are dropped (the others keep the exited state).
   const restoredTerminalIdsRef = useRef(new Set<string>());
   const showToastRef = useRef<(message: string) => void>(() => {});
-  useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState, terminalWorkspaceState });
+  // Drops a closed terminal from the rows, its group and the views; shared by the user's close and agent_close.
+  const forgetTerminal = useCallback((id: string) => {
+    terminalsRef.current = terminalsRef.current.filter((item) => item.id !== id);
+    setTerminals((current) => current.filter((item) => item.id !== id));
+    setEditingTerminalId((current) => current === id ? null : current);
+    setTerminalWorkspaceState((current) => ({
+      ...current,
+      workspaces: current.workspaces.map((workspace) => {
+        if (!workspace.terminalIds.includes(id)) return workspace;
+        const next = removeTerminalFromGroups({ groups: workspace.groups, activeGroupId: workspace.activeGroupId }, id);
+        return syncTerminalGroups(workspace, next.groups, next.activeGroupId);
+      }),
+    }));
+    setTerminalViews((current) => Object.fromEntries(Object.entries(current).map(([workspaceId, selectedId]) => [workspaceId, selectedId === id ? null : selectedId])));
+  }, []);
+  useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorkspaceState, terminalWorkspaceState, forgetTerminal });
   const handleTerminalExit = useCallback((id: string, options?: TerminalExitOptions) => {
     if (options?.startFailed && restoredTerminalIdsRef.current.has(id)) {
       restoredTerminalIdsRef.current.delete(id);
@@ -299,22 +314,11 @@ export function useTerminalSessions({ terminals, setTerminals, terminalsRef, ter
         try { await invoke("close_terminal", { sessionId: id }); }
         catch (reason) { showToast(String(reason)); return; }
       }
-      terminalsRef.current = terminalsRef.current.filter((item) => item.id !== id);
-      setTerminals((current) => current.filter((item) => item.id !== id));
-      setEditingTerminalId((current) => current === id ? null : current);
-      setTerminalWorkspaceState((current) => ({
-        ...current,
-        workspaces: current.workspaces.map((workspace) => {
-          if (!workspace.terminalIds.includes(id)) return workspace;
-          const next = removeTerminalFromGroups({ groups: workspace.groups, activeGroupId: workspace.activeGroupId }, id);
-          return syncTerminalGroups(workspace, next.groups, next.activeGroupId);
-        }),
-      }));
-      setTerminalViews((current) => Object.fromEntries(Object.entries(current).map(([workspaceId, selectedId]) => [workspaceId, selectedId === id ? null : selectedId])));
+      forgetTerminal(id);
     } finally {
       pendingTerminalCloseIdsRef.current.delete(id);
     }
-  }, [showToast]);
+  }, [forgetTerminal, showToast]);
 
   // Deleting a group closes every terminal inside it (after one confirmation) and then removes the group.
   const deleteTerminalGroup = useCallback(async (groupId: string) => {

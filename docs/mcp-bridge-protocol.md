@@ -167,6 +167,7 @@ agent profile id, `started_at` Unix time in milliseconds, `status` one of `runni
 | `agent_status` | `id` | agent |
 | `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
 | `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter |
+| `agent_close` | `id` | `{"closed": true}`; closes the sub-agent's terminal and forgets it |
 | `agent_wait` | `ids` (default all own sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
 | `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters) | `{"accepted": true}` |
 
@@ -180,15 +181,20 @@ agent profile id, `started_at` Unix time in milliseconds, `status` one of `runni
   watched sub-agents that reported or exited, `running` the rest.
 - `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
 - `agent_send` to a sub-agent whose program has ended fails with `not_found`.
+- `agent_close` closes the terminal of an own sub-agent, running or finished, the way the user
+  closing it does (its process tree is killed and its row leaves the sidebar), withdraws its
+  queued line and forgets it: afterwards its id answers `not_found`, and an `agent_wait` on it
+  returns. Read the report before closing. A sub-agent cannot close itself or another terminal.
 - `agent_report` is called by the sub-agent itself; any other caller gets `not_a_sub_agent`. A
   newer report replaces the older one. While the parent's program waits for input, one line is
   typed into the parent terminal (`Sub-agent "<name>" (<id>) reported <status>. ...`); while it is
   busy the line waits. Reading the report with `agent_status`, `agent_list` or `agent_wait` first
   withdraws the line. A sub-agent that exits without a report queues a similar line.
 
-The app page gets two events: `agent-spawned` `{"id", "parentId", "name", "profileId",
-"workingDirectory"}` when a sub-agent terminal starts, and `agent-status` `{"id", "status",
-"report"?}` when its status changes. Every terminal gets its session id in the
+The app page gets three events: `agent-spawned` `{"id", "parentId", "name", "profileId",
+"workingDirectory"}` when a sub-agent terminal starts, `agent-status` `{"id", "status",
+"report"?}` when its status changes, and `agent-closed` `{"id", "parentId"}` when
+`agent_close` closed it. Every terminal gets its session id in the
 `YERMINAL_SESSION_ID` environment variable, and a sub-agent the id of its parent in
 `YERMINAL_PARENT_SESSION_ID` (for diagnostics only; the bridge does not trust them).
 

@@ -18,6 +18,8 @@ pub struct State {
     pub start_error: Option<String>,
     pub screens: HashMap<String, ScreenSource>,
     pub writes: Vec<(String, String)>,
+    pub closed: Vec<String>,
+    pub close_error: Option<String>,
     /// `(terminal, key, line)`.
     pub queued: Vec<(String, String, String)>,
     pub running: HashMap<String, bool>,
@@ -131,6 +133,17 @@ impl AgentHost for FakeHost {
         let state = self.state();
         let source = state.screens.get(terminal)?;
         Some(ScreenSource { data: source.data.clone(), cols: source.cols, rows: source.rows })
+    }
+
+    fn close(&self, terminal: &str) -> Result<(), String> {
+        let mut state = self.state();
+        if let Some(error) = state.close_error.clone() {
+            return Err(error);
+        }
+        state.closed.push(terminal.into());
+        state.running.remove(terminal);
+        state.screens.remove(terminal);
+        Ok(())
     }
 
     fn write(&self, terminal: &str, data: &str) -> Result<(), String> {

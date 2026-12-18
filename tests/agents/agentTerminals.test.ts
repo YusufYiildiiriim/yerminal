@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
+import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentClosed, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
 import { buildTerminalLayout } from "../../src/features/terminal/terminalLayoutTree";
 import { moveTerminalBetweenGroups } from "../../src/features/terminal/terminalWorkspaceActions";
 import { mcpAddCommand } from "../../src/features/ai-setup/mcpSetup";
@@ -184,6 +184,9 @@ describe("event payloads and setup command", () => {
     expect(isAgentSpawned({ id: "a1" })).toBe(false);
     expect(isAgentStatusEvent({ id: "a1", status: "waiting" })).toBe(true);
     expect(isAgentStatusEvent({ id: "a1", status: "busy" })).toBe(false);
+    expect(isAgentClosed({ id: "a1", parentId: "p" })).toBe(true);
+    expect(isAgentClosed({ parentId: "p" })).toBe(false);
+    expect(isAgentClosed(null)).toBe(false);
   });
   it("builds the agents MCP install commands", () => {
     expect(mcpAddCommand("claude", "yerminal-agents", "@yerminal/agents-mcp")).toBe("claude mcp add -s user yerminal-agents -- npx -y @yerminal/agents-mcp");

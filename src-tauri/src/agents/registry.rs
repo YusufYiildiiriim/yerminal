@@ -142,6 +142,17 @@ impl AgentRegistry {
         self.lock().retain(|a| a.id != id);
     }
 
+    /// Forgets the sub-agent `id` of `parent` (it is being closed) and wakes the waiters.
+    pub fn close(&self, parent: &str, id: &str) -> Result<AgentRecord, RegistryError> {
+        let record = {
+            let mut agents = self.lock();
+            let at = agents.iter().position(|a| a.id == id && a.parent == parent).ok_or(RegistryError::NotFound)?;
+            agents.remove(at)
+        };
+        self.changed.notify_waiters();
+        Ok(record)
+    }
+
     /// The sub-agents of `parent`, oldest first.
     pub fn children(&self, parent: &str) -> Vec<AgentRecord> {
         self.lock().iter().filter(|a| a.parent == parent).cloned().collect()
@@ -201,7 +212,7 @@ impl AgentRegistry {
     }
 
     /// Waits until one of the watched sub-agents of `parent` that was not finished at the start
-    /// finishes, or `timeout` passes; returns at once when none was unfinished. `ids` `None`
+    /// finishes or is closed, or `timeout` passes; returns at once when none was unfinished. `ids` `None`
     /// watches all of them. Result: `(finished, unfinished)`.
     pub async fn wait(
         &self,
@@ -224,8 +235,9 @@ impl AgentRegistry {
             // Registered before the check, so a change between the check and the await still wakes.
             let mut notified = std::pin::pin!(self.changed.notified());
             notified.as_mut().enable();
-            let (done, _) = self.split(parent, &watched);
-            if done.iter().any(|a| pending.contains(&a.id)) {
+            // A pending agent that is no longer unfinished either finished or was closed.
+            let (_, unfinished) = self.split(parent, &watched);
+            if pending.iter().any(|id| !unfinished.iter().any(|a| &a.id == id)) {
                 break;
             }
             if tokio::time::timeout_at(deadline, notified).await.is_err() {
