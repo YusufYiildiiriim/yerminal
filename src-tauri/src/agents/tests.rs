@@ -327,10 +327,24 @@ fn close_wakes_a_wait_on_the_closed_sub_agent() {
 }
 
 #[test]
-fn a_failed_close_reports_an_internal_error() {
+fn a_failed_close_keeps_the_record_and_its_notice() {
     let host = host();
+    let first = spawn(&host, "first");
     let id = spawn(&host, "t");
+    let last = spawn(&host, "last");
+    service::report(&host, &id, done("ok")).unwrap();
+    assert_eq!(host.queued_for(PARENT).len(), 1);
     host.state().close_error = Some("manager gone".into());
     assert!(matches!(service::close(&host, PARENT, &id), Err(AgentError::Internal(_))));
     assert!(host.events_named(CLOSED_EVENT).is_empty());
+    assert!(host.registry().is_sub_agent(&id));
+    assert!(host.registry().owned(PARENT, &id).unwrap().report.is_some());
+    let order: Vec<String> = host.registry().children(PARENT).into_iter().map(|a| a.id).collect();
+    assert_eq!(order, vec![first, id.clone(), last]);
+    let list = service::list(&host, PARENT);
+    assert!(list["agents"].as_array().unwrap().iter().any(|a| a["id"] == json!(id)));
+    // Still the parent's to manage: once the terminal can close, closing works.
+    host.state().close_error = None;
+    assert_eq!(service::close(&host, PARENT, &id), Ok(json!({ "closed": true })));
+    assert!(!host.registry().is_sub_agent(&id));
 }

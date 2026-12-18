@@ -142,15 +142,24 @@ impl AgentRegistry {
         self.lock().retain(|a| a.id != id);
     }
 
-    /// Forgets the sub-agent `id` of `parent` (it is being closed) and wakes the waiters.
-    pub fn close(&self, parent: &str, id: &str) -> Result<AgentRecord, RegistryError> {
-        let record = {
-            let mut agents = self.lock();
-            let at = agents.iter().position(|a| a.id == id && a.parent == parent).ok_or(RegistryError::NotFound)?;
-            agents.remove(at)
-        };
+    /// Takes the sub-agent `id` of `parent` out while its terminal closes; returns its place for
+    /// [`Self::restore`]. Waiters are not woken: call [`Self::closed`] once the close succeeded.
+    pub fn take(&self, parent: &str, id: &str) -> Result<(usize, AgentRecord), RegistryError> {
+        let mut agents = self.lock();
+        let at = agents.iter().position(|a| a.id == id && a.parent == parent).ok_or(RegistryError::NotFound)?;
+        Ok((at, agents.remove(at)))
+    }
+
+    /// Puts back a record [`Self::take`] took (its terminal did not close), at its old place.
+    pub fn restore(&self, at: usize, record: AgentRecord) {
+        let mut agents = self.lock();
+        let at = at.min(agents.len());
+        agents.insert(at, record);
+    }
+
+    /// Wakes the waiters after a taken sub-agent's terminal closed.
+    pub fn closed(&self) {
         self.changed.notify_waiters();
-        Ok(record)
     }
 
     /// The sub-agents of `parent`, oldest first.

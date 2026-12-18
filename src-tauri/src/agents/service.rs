@@ -172,12 +172,18 @@ pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Resul
 }
 
 /// `agent_close`: closes the sub-agent terminal `id` of `parent` (running or finished) like the
-/// user closing it, and forgets it; emits `agent-closed`. It is forgotten before the terminal
-/// closes, so the watcher never reports that exit to the parent.
+/// user closing it, and forgets it; emits `agent-closed`. It is taken out of the registry before
+/// the terminal closes, so the watcher never reports that exit to the parent. When the terminal
+/// does not close, the record goes back and any queued notice stays.
 pub fn close<H: AgentHost>(host: &H, parent: &str, id: &str) -> Result<Value, AgentError> {
-    let record = host.registry().close(parent, id)?;
+    let registry = host.registry();
+    let (at, record) = registry.take(parent, id)?;
+    if let Err(error) = host.close(&record.id) {
+        registry.restore(at, record);
+        return Err(AgentError::Internal(format!("Could not close the sub-agent: {error}")));
+    }
+    registry.closed();
     host.withdraw_line(parent, &record.id);
-    host.close(&record.id).map_err(|error| AgentError::Internal(format!("Could not close the sub-agent: {error}")))?;
     host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
     Ok(json!({ "closed": true }))
 }
