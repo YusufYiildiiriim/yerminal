@@ -80,7 +80,7 @@ impl AgentHost for tauri::AppHandle {
     }
 
     fn resolve_profile(&self, tool: &str) -> Result<Option<ResolvedProfile>, String> {
-        let Some(profile) = crate::terminal::load_agent_profiles(self)?.into_iter().find(|p| p.id == tool) else {
+        let Some(profile) = crate::terminal::find_agent_profile(self, tool)? else {
             return Ok(None);
         };
         let executable = crate::terminal::resolve_agent_program(&profile.command)?;

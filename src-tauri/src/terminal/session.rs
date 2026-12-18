@@ -13,7 +13,7 @@ use super::job::ProcessJob;
 use super::input::InputQueue;
 use super::launch::{resolve_program, resolve_shell, resolve_working_directory};
 use super::output::{OutputSink, SessionOutput};
-use super::profiles::load_agent_profiles;
+use super::profiles::find_agent_profile;
 use super::reader::{spawn_output_reader, OutputGate};
 use super::resources::{read_process_start_time, TerminalProcessRoot};
 use super::{ShellKind, TerminalInfo};
@@ -198,9 +198,7 @@ impl SessionManager {
         if crate::agents::is_sub_agent(&app, &id) && options.args.is_empty() {
             return Err("This sub-agent has ended; start a new one".to_owned());
         }
-        let profile = load_agent_profiles(&app)?
-            .into_iter()
-            .find(|profile| profile.id == profile_id)
+        let profile = find_agent_profile(&app, profile_id)?
             .ok_or_else(|| format!("Unknown agent profile: {profile_id}"))?;
         if let Some(info) = self.existing_info(&id) {
             return Ok(info);

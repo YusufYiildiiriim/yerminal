@@ -85,3 +85,30 @@ fn deleted_profiles_file_uses_last_good() {
     assert_eq!(load_agent_profiles_from(dir.path()).unwrap().len(), good.len());
     assert!(!dir.path().join("agents.toml").exists());
 }
+
+#[test]
+fn spawn_lookup_finds_builtins_missing_from_a_claude_and_codex_only_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"claude\"\nname = \"Claude\"\ncommand = \"claude\"\nargs = []\n\n\
+                [[agents]]\nid = \"codex\"\nname = \"Codex\"\ncommand = \"codex\"\nargs = []\n\n\
+                [[agents]]\nid = \"codex-fast\"\nname = \"Codex fast\"\ncommand = \"codex\"\nargs = [\"-m\", \"x\"]\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let find = |tool: &str| find_agent_profile_in(dir.path(), tool).unwrap();
+    // `agy` (the name the MCP server offers) resolves to the bundled Antigravity profile.
+    let agy = find("agy").expect("agy resolves");
+    assert_eq!((agy.id.as_str(), agy.command.as_str()), ("antigravity", "agy"));
+    assert_eq!(find("antigravity").unwrap().command, "agy");
+    assert_eq!(find("kimi").unwrap().command, "kimi");
+    assert_eq!(find("opencode").unwrap().prompt_flag.as_deref(), Some("--prompt"));
+    assert_eq!(find("codex-fast").unwrap().args, vec!["-m".to_owned(), "x".to_owned()]);
+    assert!(find("nope").is_none());
+    assert_eq!(fs::read_to_string(dir.path().join("agents.toml")).unwrap(), user);
+}
+
+#[test]
+fn a_user_profile_named_like_an_alias_wins_over_the_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"agy\"\nname = \"My agy\"\ncommand = \"myagy\"\nargs = []\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    assert_eq!(find_agent_profile_in(dir.path(), "agy").unwrap().unwrap().command, "myagy");
+}

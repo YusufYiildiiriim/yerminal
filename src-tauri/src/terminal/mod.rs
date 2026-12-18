@@ -18,7 +18,7 @@ pub use attention::{
 pub use history::{TerminalOutput, TerminalOutputSnapshot};
 pub use output::TerminalOutputBatch;
 pub use launch::validate_terminal_directory;
-pub use profiles::{agent_profile_list, load_agent_profiles, AgentProfile, AgentProfileInfo};
+pub use profiles::{agent_profile_list, find_agent_profile, load_agent_profiles, AgentProfile, AgentProfileInfo};
 pub use resources::{TerminalResourceMonitor, TerminalResourceReport};
 pub use session::{
     close_session, reap_all_on_exit, resolve_agent_directory, resolve_agent_program, write_to_session,

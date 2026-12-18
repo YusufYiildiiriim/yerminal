@@ -91,6 +91,36 @@ pub(crate) fn load_agent_profiles_from(
     Ok(profiles)
 }
 
+/// Other names a built-in profile answers to. `agy` is the Antigravity CLI command and the name the
+/// agents MCP server offers; the bundled profile id is `antigravity`.
+const PROFILE_ALIASES: &[(&str, &str)] = &[("agy", "antigravity")];
+
+/// The profile named `tool` (built-ins merged), used by every start path. An exact id wins (so a
+/// user profile whose id is an alias is used as is); otherwise a known alias is followed.
+pub fn find_agent_profile(app: &AppHandle, tool: &str) -> Result<Option<AgentProfile>, String> {
+    let config_directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate app configuration folder: {error}"))?;
+    find_agent_profile_in(&config_directory, tool)
+}
+
+pub(crate) fn find_agent_profile_in(
+    config_directory: &std::path::Path,
+    tool: &str,
+) -> Result<Option<AgentProfile>, String> {
+    let profiles = load_agent_profiles_from(config_directory)?;
+    let target = if profiles.iter().any(|profile| profile.id == tool) {
+        tool
+    } else {
+        PROFILE_ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == tool)
+            .map_or(tool, |(_, id)| *id)
+    };
+    Ok(profiles.into_iter().find(|profile| profile.id == target))
+}
+
 pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, String> {
     load_agent_profiles(app).map(|profiles| {
         profiles
