@@ -463,3 +463,18 @@ fn close_session_kills_the_job_tree_started_from_the_terminal() {
 // lifecycle paths that need a Tauri AppHandle are out of scope anyway; real
 // PTY behavior is covered by the app's manual testing.
 
+
+#[test]
+fn session_env_carries_the_bridge_endpoint_and_the_session_id() {
+    let env = session_env("abc-1", r"\\.\pipe\yerminal-bridge-alice-dev");
+    assert!(env.contains(&(BRIDGE_ENV.to_owned(), r"\\.\pipe\yerminal-bridge-alice-dev".to_owned())));
+    assert!(env.contains(&(SESSION_ID_ENV.to_owned(), "abc-1".to_owned())));
+    assert!(env.contains(&("TERM".to_owned(), "xterm-256color".to_owned())));
+}
+
+#[test]
+fn session_env_leaves_the_bridge_out_when_the_platform_has_no_endpoint() {
+    let env = session_env("abc-1", "");
+    assert!(env.iter().all(|(key, _)| key != BRIDGE_ENV));
+    assert!(env.iter().any(|(key, _)| key == SESSION_ID_ENV));
+}

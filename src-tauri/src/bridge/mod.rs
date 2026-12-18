@@ -1,8 +1,10 @@
 //! Local IPC bridge: lets local helpers (the yerminal MCP servers) talk to the running app.
 //!
 //! Transport: a named pipe on Windows (`\\.\pipe\yerminal-bridge-<user>`, local clients only, one
-//! owner: a second yerminal that cannot create it runs without the bridge) and a Unix socket on
-//! Linux (`$XDG_RUNTIME_DIR/yerminal/bridge.sock`, folder `0700`; no `XDG_RUNTIME_DIR`: no bridge).
+//! owner: a second yerminal that cannot create it runs without the bridge and retries in the
+//! background) and a Unix socket on Linux (`$XDG_RUNTIME_DIR/yerminal/bridge.sock`, folder `0700`;
+//! no `XDG_RUNTIME_DIR`: no bridge). Dev builds use the `-dev` endpoint (`yerminal-bridge-<user>-dev`,
+//! `bridge-dev.sock`), so they never collide with an installed release.
 //! Every connection is served by its own task. Wire format and error codes: [`protocol`].
 //!
 //! # Adding a method
@@ -170,19 +172,34 @@ pub struct BridgeStatus {
 
 static STATUS: Mutex<BridgeStatus> = Mutex::new(BridgeStatus { listening: false, endpoint: String::new() });
 
+fn set_status(status: BridgeStatus) {
+    *STATUS.lock().unwrap_or_else(|p| p.into_inner()) = status;
+}
+
 /// Whether the bridge is up, for the "Add with AI" dialog.
 #[tauri::command]
 pub fn bridge_status() -> BridgeStatus {
     STATUS.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
 
-/// Starts the bridge for the running app. Never fails the app: when the endpoint cannot be opened
-/// (another yerminal owns it, no runtime folder) it logs and yerminal runs without the bridge.
+/// The endpoint this build serves; the one every terminal gets in `YERMINAL_BRIDGE`. Empty when
+/// the platform has none. Dev builds (`npm run dev`) use a separate endpoint from release builds.
+pub fn endpoint() -> String {
+    server::default_endpoint()
+}
+
+/// Starts the bridge for the running app. Never fails the app: while the endpoint is taken (another
+/// yerminal owns it) or cannot be opened, yerminal runs without the bridge and retries in the
+/// background; the status turns to listening when a try succeeds.
 pub fn start(app: tauri::AppHandle) {
     let app_version = app.package_info().version.to_string();
     let shared = Arc::new(server::Shared { registry: app_methods(), ctx: app, app_version });
+    let endpoint = endpoint();
+    set_status(BridgeStatus { listening: false, endpoint: endpoint.clone() });
+    let listening_endpoint = endpoint.clone();
     tauri::async_runtime::spawn(async move {
-        let (listening, endpoint) = server::listen_default(shared);
-        *STATUS.lock().unwrap_or_else(|p| p.into_inner()) = BridgeStatus { listening, endpoint };
+        server::listen_default(endpoint, shared, move || {
+            set_status(BridgeStatus { listening: true, endpoint: listening_endpoint });
+        });
     });
 }

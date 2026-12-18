@@ -1,6 +1,7 @@
 //! Endpoints (named pipe, Unix socket) and the per-connection request loop.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
@@ -25,51 +26,87 @@ pub(crate) struct Shared<C> {
     pub app_version: String,
 }
 
-/// Opens the platform endpoint and serves it in the background. Must run inside the Tokio
-/// runtime. Logs and returns when the endpoint cannot be opened: the app goes on without the bridge.
-/// Returns whether it listens and the endpoint it listens on (or tried to; empty when none).
-pub(crate) fn listen_default<C: Clone + Send + Sync + 'static>(shared: Arc<Shared<C>>) -> (bool, String) {
+/// Pause between two tries to open a taken or not yet free endpoint.
+pub(crate) const RETRY_INTERVAL: Duration = Duration::from_secs(3);
+
+/// The endpoint this build serves and advertises to terminals (`YERMINAL_BRIDGE`); empty when the
+/// platform has none. Debug builds (`npm run dev`) use their own channel, so an installed release
+/// and a dev build never fight over one endpoint.
+pub(crate) fn default_endpoint() -> String {
+    let dev = cfg!(debug_assertions);
     #[cfg(windows)]
     {
-        let name = pipe_name(&std::env::var("USERNAME").unwrap_or_default());
-        match listen_pipe(&name, shared) {
-            Ok(()) => {
-                eprintln!("[bridge] listening on {name}");
-                (true, name)
-            }
-            Err(e) => {
-                eprintln!(
-                    "[bridge] cannot open {name} ({e}); running without the bridge (another yerminal may own it)"
-                );
-                (false, name)
-            }
-        }
+        pipe_name(&std::env::var("USERNAME").unwrap_or_default(), dev)
     }
     #[cfg(unix)]
     {
-        let Some(path) = socket_path(std::env::var_os("XDG_RUNTIME_DIR")) else {
-            eprintln!("[bridge] XDG_RUNTIME_DIR is not set; running without the bridge");
-            return (false, String::new());
-        };
-        let shown = path.display().to_string();
-        match listen_socket(&path, shared) {
-            Ok(()) => {
-                eprintln!("[bridge] listening on {shown}");
-                (true, shown)
-            }
-            Err(e) => {
-                eprintln!(
-                    "[bridge] cannot open {shown} ({e}); running without the bridge (another yerminal may own it)"
-                );
-                (false, shown)
-            }
-        }
+        socket_path(std::env::var_os("XDG_RUNTIME_DIR"), dev).map(|p| p.display().to_string()).unwrap_or_default()
     }
     #[cfg(not(any(windows, unix)))]
     {
-        let _ = shared;
-        eprintln!("[bridge] not supported on this platform; running without the bridge");
-        (false, String::new())
+        let _ = dev;
+        String::new()
+    }
+}
+
+/// Serves `endpoint` in the background and returns at once. Must run inside the Tokio runtime.
+/// When the endpoint is taken or cannot be opened yet, it retries every [`RETRY_INTERVAL`]; the
+/// app runs without the bridge meanwhile. `on_listen` runs once, when a try succeeds.
+pub(crate) fn listen_default<C, F>(endpoint: String, shared: Arc<Shared<C>>, on_listen: F)
+where
+    C: Clone + Send + Sync + 'static,
+    F: FnOnce() + Send + 'static,
+{
+    if endpoint.is_empty() {
+        eprintln!("[bridge] no endpoint on this platform (XDG_RUNTIME_DIR unset?); running without the bridge");
+        return;
+    }
+    tokio::spawn(async move {
+        retry_bind(&endpoint, RETRY_INTERVAL, || listen_at(&endpoint, shared.clone())).await;
+        on_listen();
+    });
+}
+
+/// Runs `attempt` until it succeeds, sleeping `interval` between tries. Logs the first failure and
+/// the success only, never one line per retry.
+pub(crate) async fn retry_bind<A>(name: &str, interval: Duration, mut attempt: A)
+where
+    A: FnMut() -> std::io::Result<()>,
+{
+    let mut logged_failure = false;
+    loop {
+        match attempt() {
+            Ok(()) => {
+                eprintln!("[bridge] listening on {name}");
+                return;
+            }
+            Err(e) => {
+                if !logged_failure {
+                    logged_failure = true;
+                    eprintln!(
+                        "[bridge] cannot open {name} ({e}); retrying in the background (another yerminal may own it)"
+                    );
+                }
+                tokio::time::sleep(interval).await;
+            }
+        }
+    }
+}
+
+/// Opens `endpoint` on this platform and starts serving it.
+fn listen_at<C: Clone + Send + Sync + 'static>(endpoint: &str, shared: Arc<Shared<C>>) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        listen_pipe(endpoint, shared)
+    }
+    #[cfg(unix)]
+    {
+        listen_socket(std::path::Path::new(endpoint), shared)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (endpoint, shared);
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no bridge endpoint on this platform"))
     }
 }
 
@@ -77,9 +114,10 @@ pub(crate) fn listen_default<C: Clone + Send + Sync + 'static>(shared: Arc<Share
 // Windows: named pipe
 // ---------------------------------------------------------------------------
 
-/// `\\.\pipe\yerminal-bridge-<user>`; characters outside `[A-Za-z0-9._-]` become `_`.
+/// `\\.\pipe\yerminal-bridge-<user>`; characters outside `[A-Za-z0-9._-]` become `_`. The dev
+/// channel adds a `-dev` suffix: `\\.\pipe\yerminal-bridge-<user>-dev`.
 #[cfg(any(windows, test))]
-pub(crate) fn pipe_name(user: &str) -> String {
+pub(crate) fn pipe_name(user: &str, dev: bool) -> String {
     let mut safe: String = user
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' })
@@ -87,7 +125,8 @@ pub(crate) fn pipe_name(user: &str) -> String {
     if safe.is_empty() {
         safe.push_str("user");
     }
-    format!(r"\\.\pipe\yerminal-bridge-{safe}")
+    let channel = if dev { "-dev" } else { "" };
+    format!(r"\\.\pipe\yerminal-bridge-{safe}{channel}")
 }
 
 /// Creates the first instance of `name` (fails if any process already has one) and serves it.
@@ -161,11 +200,13 @@ fn pipe_client_pid(pipe: &tokio::net::windows::named_pipe::NamedPipeServer) -> O
 // Unix: socket in $XDG_RUNTIME_DIR
 // ---------------------------------------------------------------------------
 
-/// `$XDG_RUNTIME_DIR/yerminal/bridge.sock`, or `None` when the variable is unset or empty.
-#[cfg(unix)]
-pub(crate) fn socket_path(runtime_dir: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+/// `$XDG_RUNTIME_DIR/yerminal/bridge.sock` (dev channel: `bridge-dev.sock`), or `None` when the
+/// variable is unset or empty.
+#[cfg(any(unix, test))]
+pub(crate) fn socket_path(runtime_dir: Option<std::ffi::OsString>, dev: bool) -> Option<std::path::PathBuf> {
     let dir = runtime_dir.filter(|d| !d.is_empty())?;
-    Some(std::path::PathBuf::from(dir).join("yerminal").join("bridge.sock"))
+    let file = if dev { "bridge-dev.sock" } else { "bridge.sock" };
+    Some(std::path::PathBuf::from(dir).join("yerminal").join(file))
 }
 
 /// Prepares the folder (`0700`), removes a stale socket file and serves `path`.

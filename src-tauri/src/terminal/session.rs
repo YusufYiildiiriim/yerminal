@@ -56,6 +56,24 @@ pub const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
 /// finds a caller's terminal through the process tree, never through this value).
 pub const SESSION_ID_ENV: &str = "YERMINAL_SESSION_ID";
 
+/// Environment variable with the bridge endpoint this Yerminal serves, so an agent or MCP helper
+/// started in a terminal connects to this instance. Left out when the platform has no endpoint.
+pub const BRIDGE_ENV: &str = "YERMINAL_BRIDGE";
+
+/// Variables every terminal process starts with, before the caller's own (which come after and
+/// win on a clash).
+pub(super) fn session_env(id: &str, bridge_endpoint: &str) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("TERM".to_owned(), "xterm-256color".to_owned()),
+        ("COLORTERM".to_owned(), "truecolor".to_owned()),
+        (SESSION_ID_ENV.to_owned(), id.to_owned()),
+    ];
+    if !bridge_endpoint.is_empty() {
+        env.push((BRIDGE_ENV.to_owned(), bridge_endpoint.to_owned()));
+    }
+    env
+}
+
 /// What a start adds to a program: environment variables and arguments after its own.
 #[derive(Debug, Clone, Default)]
 pub struct SpawnOptions {
@@ -290,9 +308,9 @@ impl SessionManager {
         let mut command = CommandBuilder::new(&executable);
         command.args(options.args);
         command.cwd(&cwd);
-        command.env("TERM", "xterm-256color");
-        command.env("COLORTERM", "truecolor");
-        command.env(SESSION_ID_ENV, &id);
+        for (key, value) in session_env(&id, &crate::bridge::endpoint()) {
+            command.env(key, value);
+        }
         for (key, value) in options.env {
             command.env(key, value);
         }
