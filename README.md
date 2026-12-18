@@ -75,7 +75,7 @@ By default, an app window is **locked to the dock** and fills it. Use the **Free
 
 Design mode turns the right side of the window into a design area for an app that is hosted in the Apps panel. Host an app in the design area, then mark elements on the stage, the window title bar, or a browser tab, and describe the change you want. Use **Redesign whole screen** to ask the agent for a full-interface redesign instead of a single fix. You can attach a UI design skill to each project, so redesigns follow the same guidelines every time. Marks are grouped into rounds, and the **Current** and **History** views show the rounds you sent and the changes that were applied.
 
-Agents reach the design area through the `yerminal-design-mcp` package (0.2.0). The design area lists the install commands for the supported agent CLIs.
+Agents reach the design area through the `yerminal-design-mcp` package (0.2.0). The design area lists the install commands for the supported agent CLIs. All install commands register the server at user scope (`claude mcp add -s user`), so it is available in every folder, not just one project.
 
 ### Settings
 
