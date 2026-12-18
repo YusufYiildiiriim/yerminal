@@ -2,6 +2,7 @@ import { displayPath } from "../terminal/displayPath";
 import { removeTerminal } from "../terminal/terminalLayoutTree";
 import type { LayoutNode, ShellKind, TerminalSession, TerminalWorkspace } from "../terminal/terminalTypes";
 import { syncTerminalGroups } from "../terminal/terminalWorkspaceState";
+import type { TerminalGroup } from "../terminal/terminalWorkspaceActions";
 
 export type AgentStatus = "running" | "waiting" | "reported" | "exited";
 export type AgentSpawned = { id: string; parentId: string; name: string; profileId: string; workingDirectory: string | null };
@@ -40,6 +41,38 @@ export function agentTerminalSession(spawn: AgentSpawned, now: number, parentNam
     ...(parentName ? { parentName } : {}),
     agentStatus: "running",
   };
+}
+
+/**
+ * After a terminal moves to another group, its sub-agents (and theirs) follow it, so they stay listed under it.
+ * They only join the target group's terminal list: its layout and focus are untouched. Returns the state unchanged when
+ * nothing has to move.
+ */
+export function moveAgentChildrenWithParent<T extends { groups: TerminalGroup[] }>(state: T, parentId: string, terminals: TerminalSession[]): T {
+  const target = state.groups.find((group) => group.terminalIds.includes(parentId));
+  if (!target) return state;
+  const parentOf = new Map(terminals.map((item) => [item.id, item.parentId]));
+  const descends = (id: string) => {
+    const seen = new Set<string>();
+    for (let current = parentOf.get(id); current && !seen.has(current); current = parentOf.get(current)) {
+      if (current === parentId) return true;
+      seen.add(current);
+    }
+    return false;
+  };
+  const moving = terminals.map((item) => item.id).filter((id) => descends(id) && !target.terminalIds.includes(id)
+    && state.groups.some((group) => group.terminalIds.includes(id)));
+  if (moving.length === 0) return state;
+  const groups = state.groups.map((group) => {
+    if (group.id === target.id) return { ...group, terminalIds: [...group.terminalIds, ...moving] };
+    if (!moving.some((id) => group.terminalIds.includes(id))) return group;
+    const terminalIds = group.terminalIds.filter((id) => !moving.includes(id));
+    let layout = group.layout;
+    for (const id of moving) if (layout) layout = removeTerminal(layout, id);
+    const activeTerminalId = group.activeTerminalId && moving.includes(group.activeTerminalId) ? terminalIds[0] ?? null : group.activeTerminalId;
+    return { ...group, terminalIds, layout, activeTerminalId };
+  });
+  return { ...state, groups };
 }
 
 /**

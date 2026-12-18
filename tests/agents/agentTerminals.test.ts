@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
+import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
 import { buildTerminalLayout } from "../../src/features/terminal/terminalLayoutTree";
+import { moveTerminalBetweenGroups } from "../../src/features/terminal/terminalWorkspaceActions";
 import { mcpAddCommand } from "../../src/features/ai-setup/mcpSetup";
 import type { TerminalSession, TerminalWorkspace } from "../../src/features/terminal/terminalTypes";
 
@@ -37,6 +38,35 @@ describe("placeAgentTerminal", () => {
     const first = placeAgentTerminal([workspace("w1", ["x"])], "w1", spawn("a1", "ghost"));
     expect(first[0].groups[0].terminalIds).toEqual(["x", "a1"]);
     expect(placeAgentTerminal(first, "w1", spawn("a1", "ghost"))).toBe(first);
+  });
+});
+
+describe("moveAgentChildrenWithParent", () => {
+  const rows = [terminal("p1"), terminal("x"), terminal("a1", { parentId: "p1" }), terminal("a2", { parentId: "a1" }), terminal("b1", { parentId: "x" })];
+  const groups = () => ({
+    activeGroupId: "g1",
+    groups: [
+      { id: "g1", name: "Terminal 1", terminalIds: ["p1", "x", "a1", "a2", "b1"], activeTerminalId: "a1", layout: buildTerminalLayout(["p1", "x"]) },
+      { id: "g2", name: "Terminal 2", terminalIds: ["y"], activeTerminalId: "y", layout: buildTerminalLayout(["y"]) },
+    ],
+  });
+  it("moves the parent's sub-agents and theirs into the parent's new group, leaving others", () => {
+    const moved = moveTerminalBetweenGroups(groups(), "p1", "g2");
+    const result = moveAgentChildrenWithParent(moved, "p1", rows);
+    expect(result.groups[0].terminalIds).toEqual(["x", "b1"]);
+    expect(result.groups[0].activeTerminalId).toBe("x");
+    expect(result.groups[1].terminalIds).toEqual(["y", "p1", "a1", "a2"]);
+    expect(result.groups[1].layout).toBe(moved.groups[1].layout);
+    expect(result.groups[1].activeTerminalId).toBe(moved.groups[1].activeTerminalId);
+    expect(result.activeGroupId).toBe("g2");
+    const tree = agentSidebarTree(result.groups[1].terminalIds.map((id) => rows.find((item) => item.id === id) ?? terminal(id)), rows);
+    expect(tree.map((entry) => entry.kind === "terminal" ? [entry.terminal.id, entry.children.map((child) => child.id)] : entry.kind))
+      .toEqual([["y", []], ["p1", ["a1", "a2"]]]);
+  });
+  it("returns the same state when nothing has to move", () => {
+    const state = groups();
+    expect(moveAgentChildrenWithParent(state, "p1", rows)).toBe(state);
+    expect(moveAgentChildrenWithParent(state, "missing", rows)).toBe(state);
   });
 });
 

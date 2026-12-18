@@ -12,6 +12,7 @@ import { isPristineWorkspace, resolveOpenFolder } from "../workspace/workspaceMa
 import { editorOperationKey, isEditorTabUnsaved, withoutEditorTabs, type EditorWorkspaceState } from "../editor/editorWorkspaceState";
 import { releaseEditorTabModel } from "../editor/editorModelStore";
 import { askTerminalConfirm } from "./terminalConfirm";
+import { moveAgentChildrenWithParent } from "../agents/agentTerminals";
 
 type TerminalWorkspacesArgs = {
   terminalWorkspaceState: TerminalWorkspaceState;
@@ -62,11 +63,12 @@ export function useTerminalWorkspaces({ terminalWorkspaceState, setTerminalWorks
     const workspace = activeTerminalWorkspace;
     if (!workspace) return;
     updateTerminalWorkspace(workspace.id, (current) => {
-      const next = moveTerminalBetweenGroups({ groups: current.groups, activeGroupId: current.activeGroupId }, sessionId, groupId);
+      // Sub-agents follow their parent, so they stay listed under it in the new group (issue #187).
+      const next = moveAgentChildrenWithParent(moveTerminalBetweenGroups({ groups: current.groups, activeGroupId: current.activeGroupId }, sessionId, groupId), sessionId, terminals);
       return syncTerminalGroups(current, next.groups, next.activeGroupId);
     });
     setTerminalViews((current) => ({ ...current, [terminalViewKey(workspace.id, workspace.activeGroupId)]: null }));
-  }, [activeTerminalWorkspace, updateTerminalWorkspace]);
+  }, [activeTerminalWorkspace, terminals, updateTerminalWorkspace]);
 
   const closeTerminalGroup = useCallback((groupId: string) => {
     const workspace = activeTerminalWorkspace;
