@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use tauri::{ipc::Channel, Manager, State};
 use crate::terminal::{
-    AgentProfileInfo, SessionManager, ShellKind, TerminalInfo, TerminalOutputBatch,
+    AgentProfileDetail, AgentProfileInfo, SessionManager, ShellKind, TerminalInfo, TerminalOutputBatch,
     TerminalOutputSnapshot, TerminalResourceMonitor, TerminalResourceReport,
 };
 
@@ -140,6 +140,13 @@ pub(crate) fn close_terminal(
     session_id: String,
 ) -> Result<(), String> {
     crate::terminal::close_session(&manager, &session_id)
+}
+
+#[tauri::command(async)]
+pub(crate) fn list_agent_profile_details(
+    app: tauri::AppHandle,
+) -> Result<Vec<AgentProfileDetail>, String> {
+    crate::terminal::agent_profile_details(&app)
 }
 
 #[tauri::command(async)]

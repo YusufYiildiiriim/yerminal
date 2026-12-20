@@ -42,6 +42,7 @@ pub fn run() {
             create_terminal,
             create_agent_terminal,
             list_agent_profiles,
+            list_agent_profile_details,
             write_terminal,
             resize_terminal,
             close_terminal,

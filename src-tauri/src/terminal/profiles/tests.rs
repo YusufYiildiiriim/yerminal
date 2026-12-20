@@ -1,4 +1,5 @@
 use super::*;
+use crate::agents::permission::Level;
 
 #[test]
 fn bundled_agent_config_parses_with_valid_profiles() {
@@ -224,4 +225,49 @@ fn a_user_profile_with_a_bad_max_permission_is_skipped_with_a_warning() {
     assert_eq!(parsed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["good"]);
     assert_eq!(warnings.len(), 1);
     assert!(warnings[0].contains("bad"), "{}", warnings[0]);
+}
+
+fn detail<'a>(details: &'a [AgentProfileDetail], id: &str) -> &'a AgentProfileDetail {
+    details.iter().find(|d| d.id == id).unwrap_or_else(|| panic!("missing {id}"))
+}
+
+#[test]
+fn details_of_bundled_profiles_report_flags_and_capabilities() {
+    let details = details_from(&bundled(), "cfg/agents.toml");
+    let claude = detail(&details, "claude");
+    assert_eq!(claude.permission_args.edits, ["--permission-mode", "acceptEdits"]);
+    assert_eq!(claude.permission_args.full, ["--permission-mode", "bypassPermissions"]);
+    assert_eq!(claude.supported, [Level::Ask, Level::Edits, Level::Full]);
+    assert!(claude.can_main && claude.can_sub);
+    assert_eq!(claude.max_permission, Level::Edits);
+    assert_eq!(claude.config_path, "cfg/agents.toml");
+    let codex = detail(&details, "codex");
+    assert!(codex.permission_args.edits.is_empty());
+    assert_eq!(codex.permission_args.full, ["--dangerously-bypass-approvals-and-sandbox"]);
+    assert_eq!(codex.supported, [Level::Ask, Level::Full]);
+    assert!(codex.can_sub);
+    let kimi = detail(&details, "kimi");
+    assert_eq!(kimi.supported, [Level::Ask]);
+    assert!(kimi.can_main && !kimi.can_sub);
+    assert!(details.iter().all(|d| d.max_permission == Level::Edits));
+}
+
+#[test]
+fn details_reflect_a_user_max_permission_and_skip_broken_profiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"claude\"\nname = \"Claude\"\ncommand = \"claude\"\nmax_permission = \"full\"\n\n\
+                [[agents]]\nid = \"broken\"\nname = \"Broken\"\ncommand = \"\"\n\n\
+                [[agents]]\nid = \"agy\"\nname = \"My agy\"\ncommand = \"agy\"\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let profiles = load_agent_profiles_from(dir.path()).unwrap();
+    let details = details_from(&profiles, "p");
+    assert_eq!(detail(&details, "claude").max_permission, Level::Full);
+    assert!(details.iter().all(|d| d.id != "broken"));
+    assert!(details.iter().any(|d| d.id == "mine" || d.id == "codex"));
+    // The alias profile inherits the Antigravity flags.
+    let agy = detail(&details, "agy");
+    assert_eq!(agy.permission_args.edits, ["--mode", "accept-edits"]);
+    assert_eq!(agy.permission_args.full, ["--dangerously-skip-permissions"]);
+    assert!(agy.can_sub);
+    assert_eq!(agy.max_permission, Level::Edits);
 }

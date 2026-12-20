@@ -3,7 +3,7 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::agents::permission::{Level, PermissionArgs};
+use crate::agents::permission::{Level, PermissionArgs, DEFAULT_MAX};
 
 #[derive(Clone, Deserialize)]
 pub struct AgentProfile {
@@ -36,6 +36,75 @@ struct AgentConfig {
 pub struct AgentProfileInfo {
     pub id: String,
     pub name: String,
+}
+
+/// Flags per permission level as shown to the UI (empty list = no flags).
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct PermissionFlags {
+    pub ask: Vec<String>,
+    pub edits: Vec<String>,
+    pub full: Vec<String>,
+}
+
+/// Full description of a profile for the help panel.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProfileDetail {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub prompt_flag: Option<String>,
+    pub max_permission: Level,
+    pub permission_args: PermissionFlags,
+    pub supported: Vec<Level>,
+    pub can_main: bool,
+    pub can_sub: bool,
+    pub config_path: String,
+}
+
+/// Pure mapping of profiles to their details. `ask` needs no flags, so it is always supported;
+/// `edits` and `full` are supported only with non-empty flags.
+pub fn details_from(profiles: &[AgentProfile], config_path: &str) -> Vec<AgentProfileDetail> {
+    profiles
+        .iter()
+        .map(|profile| {
+            let flags = |list: Option<&Vec<String>>| list.cloned().unwrap_or_default();
+            let permission = profile.permission_args.as_ref();
+            let edits = flags(permission.and_then(|p| p.edits.as_ref()));
+            let full = flags(permission.and_then(|p| p.full.as_ref()));
+            let mut supported = vec![Level::Ask];
+            if !edits.is_empty() {
+                supported.push(Level::Edits);
+            }
+            if !full.is_empty() {
+                supported.push(Level::Full);
+            }
+            AgentProfileDetail {
+                id: profile.id.clone(),
+                name: profile.name.clone(),
+                command: profile.command.clone(),
+                args: profile.args.clone(),
+                prompt_flag: profile.prompt_flag.clone(),
+                max_permission: profile.max_permission.unwrap_or(DEFAULT_MAX),
+                can_sub: supported.len() > 1,
+                permission_args: PermissionFlags { ask: Vec::new(), edits, full },
+                supported,
+                can_main: true,
+                config_path: config_path.to_owned(),
+            }
+        })
+        .collect()
+}
+
+pub fn agent_profile_details(app: &AppHandle) -> Result<Vec<AgentProfileDetail>, String> {
+    let config_directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate app configuration folder: {error}"))?;
+    let profiles = load_agent_profiles_from(&config_directory)?;
+    let path = config_directory.join("agents.toml");
+    Ok(details_from(&profiles, &path.to_string_lossy()))
 }
 
 pub fn load_agent_profiles(app: &AppHandle) -> Result<Vec<AgentProfile>, String> {
