@@ -1,6 +1,11 @@
 # `permission_args` are the flags a sub-agent start adds for a permission level (`edits`, `full`);
 # a level without flags is unsupported for that tool. `max_permission` (default "edits") is the
 # highest level a sub-agent of the profile may get; "full" also needs an isolated folder.
+#
+# `models` lists the model names the tool accepts (max 32, each 1 to 64 bytes, no whitespace).
+# `model_flag` is the flag that selects one (max 64 bytes), e.g. "--model". Empty `models` or a
+# missing `model_flag` in a user profile is filled from the bundled profile with the same id.
+# `level_notes` (optional) has `ask`, `edits` and `full` text that describes each permission level.
 
 [[agents]]
 id = "claude"
@@ -8,6 +13,10 @@ name = "Claude Code"
 command = "claude"
 args = []
 permission_args = { edits = ["--permission-mode", "acceptEdits"], full = ["--permission-mode", "bypassPermissions"] }
+model_flag = "--model"
+# Unverified: fable
+models = ["opus", "sonnet", "haiku"]
+level_notes = { edits = "file edits auto-approved, shell commands still ask", full = "all prompts skipped" }
 
 [[agents]]
 id = "codex"
@@ -15,6 +24,9 @@ name = "Codex CLI"
 command = "codex"
 args = []
 permission_args = { full = ["--dangerously-bypass-approvals-and-sandbox"] }
+# Unverified: model list; add models in your agents.toml
+models = []
+level_notes = { full = "approvals and sandbox bypassed" }
 
 [[agents]]
 id = "antigravity"
@@ -23,12 +35,17 @@ command = "agy"
 args = []
 prompt_flag = "--prompt-interactive"
 permission_args = { edits = ["--mode", "accept-edits"], full = ["--dangerously-skip-permissions"] }
+# Unverified: model list; add models in your agents.toml
+models = []
+level_notes = { edits = "file edits auto-approved", full = "all prompts skipped" }
 
 [[agents]]
 id = "kimi"
 name = "Kimi Code CLI"
 command = "kimi"
 args = []
+# Unverified: model list; add models in your agents.toml
+models = []
 
 [[agents]]
 id = "opencode"
@@ -37,3 +54,5 @@ command = "opencode"
 args = []
 prompt_flag = "--prompt"
 permission_args = { full = ["--auto"] }
+# Unverified: model list; add models in your agents.toml
+models = []

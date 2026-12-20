@@ -24,6 +24,24 @@ pub struct AgentProfile {
     /// inherited from a bundled profile.
     #[serde(default)]
     pub max_permission: Option<Level>,
+    /// Model names the tool accepts. Inherited from the bundled profile when empty.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// Flag that selects a model (`--model`). Inherited from the bundled profile when absent.
+    #[serde(default)]
+    pub model_flag: Option<String>,
+    /// Short notes describing what each permission level does. Inherited when absent.
+    #[serde(default)]
+    pub level_notes: Option<LevelNotes>,
+}
+
+/// Human-readable notes per permission level, shown in the help panel.
+#[derive(Clone, Default, Deserialize, Serialize, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct LevelNotes {
+    pub ask: Option<String>,
+    pub edits: Option<String>,
+    pub full: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -61,6 +79,9 @@ pub struct AgentProfileDetail {
     pub can_main: bool,
     pub can_sub: bool,
     pub config_path: String,
+    pub models: Vec<String>,
+    pub model_flag: Option<String>,
+    pub level_notes: Option<LevelNotes>,
 }
 
 /// Pure mapping of profiles to their details. `ask` needs no flags, so it is always supported;
@@ -92,6 +113,9 @@ pub fn details_from(profiles: &[AgentProfile], config_path: &str) -> Vec<AgentPr
                 supported,
                 can_main: true,
                 config_path: config_path.to_owned(),
+                models: profile.models.clone(),
+                model_flag: profile.model_flag.clone(),
+                level_notes: profile.level_notes.clone(),
             }
         })
         .collect()
@@ -159,10 +183,11 @@ pub(crate) fn load_agent_profiles_from(
     Ok(profiles)
 }
 
-/// A user profile without `permission_args` takes them from the bundled profile with the same id
-/// (an alias such as `agy` is followed). `max_permission` is never taken over.
+/// A user profile takes `permission_args`, `models`, `model_flag` and `level_notes` from the bundled
+/// profile with the same id (an alias such as `agy` is followed), but only where its own value is
+/// missing (empty list or `None`). `max_permission` is never taken over.
 fn inherit_permission_args(profiles: &mut [AgentProfile], builtin: &[AgentProfile]) {
-    for profile in profiles.iter_mut().filter(|profile| profile.permission_args.is_none()) {
+    for profile in profiles.iter_mut() {
         let id = if builtin.iter().any(|known| known.id == profile.id) {
             profile.id.as_str()
         } else {
@@ -172,7 +197,18 @@ fn inherit_permission_args(profiles: &mut [AgentProfile], builtin: &[AgentProfil
                 .map_or(profile.id.as_str(), |(_, id)| *id)
         };
         if let Some(bundled) = builtin.iter().find(|known| known.id == id) {
-            profile.permission_args = bundled.permission_args.clone();
+            if profile.permission_args.is_none() {
+                profile.permission_args = bundled.permission_args.clone();
+            }
+            if profile.models.is_empty() {
+                profile.models = bundled.models.clone();
+            }
+            if profile.model_flag.is_none() {
+                profile.model_flag = bundled.model_flag.clone();
+            }
+            if profile.level_notes.is_none() {
+                profile.level_notes = bundled.level_notes.clone();
+            }
         }
     }
 }
@@ -200,6 +236,17 @@ fn profile_problem(profile: &AgentProfile) -> Option<String> {
         if lists.iter().any(|list| list.as_ref().is_some_and(|list| list.len() > 32)) {
             return Some("`permission_args` lists may hold at most 32 items".to_owned());
         }
+    }
+    if profile.models.len() > 32 {
+        return Some("`models` may hold at most 32 items".to_owned());
+    }
+    if profile.models.iter().any(|model| {
+        model.is_empty() || model.len() > 64 || model.chars().any(char::is_whitespace)
+    }) {
+        return Some("each `models` entry must be 1 to 64 bytes long without whitespace".to_owned());
+    }
+    if profile.model_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64) {
+        return Some("`model_flag` must be 1 to 64 bytes long".to_owned());
     }
     None
 }

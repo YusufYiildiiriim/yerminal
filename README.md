@@ -104,6 +104,8 @@ Each agent is a profile in `agents.toml`. A profile runs as the main agent of a 
 
 GLM and other models are not separate profiles: use them through OpenCode or Claude Code.
 
+A profile can also list its models (`models`, up to 32 names without whitespace) and the flag that selects one (`model_flag`, for example `--model`). `level_notes` (`ask`, `edits`, `full`) describes what each permission level does. Models are not verified for every tool: the bundled `models` lists are empty except Claude Code, so add the names your tool accepts in your own `agents.toml`. A user profile without `models`, `model_flag` or `level_notes` takes them from the bundled profile with the same id.
+
 ## Install
 
 1. Download the latest build from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). On Windows, choose the setup executable (`.exe`) or the MSI installer (`.msi`). On Linux, choose the `.deb` or the `.AppImage`.
