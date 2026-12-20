@@ -100,3 +100,7 @@
 .app-shell[data-theme] .ts-dot[data-status="waiting"] { background: transparent; border: 2px solid var(--theme-text); opacity: .75; }
 .app-shell[data-theme] .ts-dot[data-status="reported"] { background: var(--theme-accent); opacity: 1; }
 .app-shell[data-theme] .ts-agent-status { flex: none; color: var(--text-muted); font: var(--mono-sm); font-size: var(--fs-xs); }
+.app-shell[data-theme] .ts-help { flex: none; width: 20px; height: 20px; display: grid; place-items: center; margin-right: auto; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.app-shell[data-theme] .ts-help svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .ts-help:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--theme-text); }
+.app-shell[data-theme] .ts-help:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }

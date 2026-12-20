@@ -11,6 +11,7 @@ import { TerminalResourceSummary } from "./TerminalResourceSummary";
 import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
 import { ActionMenu, type ActionMenuItem } from "../workspace/ActionMenu";
 import { PointerMenu, type PointerMenuTarget } from "../workspace/PointerMenu";
+import { AgentsHelpDialog } from "../agents/AgentsHelpDialog";
 import "./terminals-sidebar.css";
 
 type Props = {
@@ -45,6 +46,8 @@ export function TerminalsSidebar(props: Props) {
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null);
   const [groupDraft, setGroupDraft] = useState("");
   const groupInputRef = useRef<HTMLInputElement>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   const [, setFoldVersion] = useState(0);
   const toggleFolded = (parentId: string) => {
     if (!foldedAgentParents.delete(parentId)) foldedAgentParents.add(parentId);
@@ -164,11 +167,15 @@ export function TerminalsSidebar(props: Props) {
   return <div className="ts-body">
     <div className="ts-group-head">
       <span className="ts-label">Group</span>
+      <button className="ts-help" type="button" aria-label="Agents help" title="Agents help" onClick={() => setHelpOpen(true)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+      </button>
       <span className="ts-counts">
         <span>{`${terminalGroups.length} groups · ${totalTerminals} terminals`}</span>
         <TerminalResourceSummary groups={terminalGroups} activeGroupId={group?.id} />
       </span>
     </div>
+    {helpOpen && <AgentsHelpDialog onClose={closeHelp} />}
     <PointerMenu target={terminalMenu} onClose={closeTerminalMenu} />
     <div className="ts-groups">
       {terminalGroups.map((item) => {
