@@ -5,6 +5,7 @@ mod index;
 mod path;
 mod scan;
 mod search;
+mod sketch;
 mod tree;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ mod tests;
 pub use file_io::{create_directory, read_text_file, write_text_file};
 pub use index::{begin_search, record_changed_paths, SearchTicket};
 pub use search::{search_files, search_with_ticket};
+pub use sketch::save_sketch;
 pub use tree::list_directory;
 
 use index::*;
