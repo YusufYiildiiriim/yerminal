@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { CopyCode } from "../ai-setup/mcpSetup";
 import "../app-panel/add-with-ai.css";
@@ -13,6 +13,9 @@ export type AgentProfileDetail = {
   command: string;
   args: string[];
   promptFlag?: string | null;
+  models?: string[];
+  modelFlag?: string | null;
+  levelNotes?: Partial<Record<Level, string>>;
   maxPermission: Level;
   permissionArgs: Record<Level, string[]>;
   supported: Level[];
@@ -23,40 +26,68 @@ export type AgentProfileDetail = {
 
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
 
-function launchLine(profile: AgentProfileDetail): string {
-  return [profile.command, ...profile.args].join(" ");
+function commandLine(profile: AgentProfileDetail, model: string | null, level: Level): string {
+  const parts = [profile.command, ...profile.args];
+  if (model !== null && profile.modelFlag) parts.push(profile.modelFlag, model);
+  parts.push(...(profile.permissionArgs[level] ?? []));
+  return parts.join(" ");
 }
 
-function flagsText(profile: AgentProfileDetail, level: Level): string {
-  if (!profile.supported.includes(level)) return "unsupported";
-  const flags = profile.permissionArgs[level] ?? [];
-  return flags.length > 0 ? flags.join(" ") : "no flag";
-}
-
-function ProfileCard({ profile }: { profile: AgentProfileDetail }) {
+function ProviderDetail({ profile }: { profile: AgentProfileDetail }) {
+  const models = profile.models ?? [];
+  const rows: (string | null)[] = models.length > 0 ? models : [null];
+  const notes = profile.levelNotes ?? {};
   return (
-    <div className="add-ai-card agents-help-card">
+    <div className="agents-help-detail" role="tabpanel" id="agents-help-panel" aria-labelledby={`agents-help-tab-${profile.id}`}>
       <div className="agents-help-card-head">
         <h3>{profile.name}</h3>
         <code className="agents-help-id">{profile.id}</code>
         <span className="agents-help-badges">
           {profile.canMain && <span className="add-ai-chip">Main agent</span>}
-          {profile.canSub && <span className="add-ai-chip">Sub-agent</span>}
-          {!profile.canSub && <span className="add-ai-chip">Sub-agent: ask only</span>}
+          {profile.canSub ? <span className="add-ai-chip">Sub-agent</span> : <span className="add-ai-chip">Sub-agent: ask only</span>}
           <span className="add-ai-chip">{`Max: ${profile.maxPermission}`}</span>
         </span>
       </div>
-      <CopyCode text={launchLine(profile)} label={`Copy launch command for ${profile.name}`} />
-      <table className="agents-help-levels" aria-label={`Permission flags for ${profile.name}`}>
-        <tbody>
+      <div className="add-ai-card">
+        <h3>Permission levels</h3>
+        <dl className="agents-help-levels" aria-label={`Permission levels for ${profile.name}`}>
           {LEVELS.map((level) => (
-            <tr key={level} data-supported={profile.supported.includes(level) ? "true" : "false"}>
-              <th scope="row">{level}</th>
-              <td><code>{flagsText(profile, level)}</code></td>
-            </tr>
+            <div key={level} data-supported={profile.supported.includes(level) ? "true" : "false"}>
+              <dt>{level}</dt>
+              <dd>{profile.supported.includes(level) ? (notes[level] ?? "No description.") : "unsupported"}</dd>
+            </div>
           ))}
-        </tbody>
-      </table>
+        </dl>
+        <p>{`Ceiling: ${profile.maxPermission}. Raise it with max_permission in agents.toml.`}</p>
+      </div>
+      <div className="add-ai-card">
+        <h3>Models</h3>
+        <p>{`Permissions are per provider: every model of ${profile.name} uses the same flags.`}</p>
+        <div className="agents-help-table-wrap">
+          <table className="agents-help-matrix" aria-label={`Launch commands for ${profile.name}`}>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                {LEVELS.map((level) => <th key={level} scope="col">{level}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((model) => (
+                <tr key={model ?? "default"}>
+                  <th scope="row">{model ?? "default model"}</th>
+                  {LEVELS.map((level) => (
+                    <td key={level}>
+                      {profile.supported.includes(level)
+                        ? <CopyCode text={commandLine(profile, model, level)} label={`Copy ${level} command for ${model ?? "default model"}`} />
+                        : <span className="agents-help-unsupported">unsupported</span>}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
@@ -85,11 +116,25 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = profiles?.find((p) => p.id === selectedId) ?? profiles?.[0] ?? null;
+
+  const onListKey = (event: ReactKeyboardEvent) => {
+    if (!profiles || profiles.length === 0) return;
+    const delta = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+    if (delta === 0) return;
+    event.preventDefault();
+    const index = Math.max(0, profiles.findIndex((p) => p.id === selected?.id));
+    const next = profiles[(index + delta + profiles.length) % profiles.length];
+    setSelectedId(next.id);
+    document.getElementById(`agents-help-tab-${next.id}`)?.focus();
+  };
+
   const configPath = profiles?.[0]?.configPath;
 
   return (
     <div className="add-ai-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="add-ai-dialog" role="dialog" aria-modal="true" aria-labelledby="agents-help-title">
+      <div className="add-ai-dialog agents-help-dialog" role="dialog" aria-modal="true" aria-labelledby="agents-help-title">
         <div className="add-ai-head">
           <div className="add-ai-heading">
             <div className="add-ai-title-row">
@@ -102,11 +147,32 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
             <svg {...iconProps}><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
-        <div className="add-ai-body">
+        <div className="add-ai-body agents-help-body">
           {profiles === null && error === null && <p className="agents-help-note" role="status">Loading agent profiles...</p>}
           {error !== null && <p className="agents-help-note" role="alert">{`Could not load agent profiles: ${error}`}</p>}
           {profiles !== null && profiles.length === 0 && <p className="agents-help-note">No agent profiles are configured.</p>}
-          {profiles?.map((profile) => <ProfileCard key={profile.id} profile={profile} />)}
+          {profiles !== null && profiles.length > 0 && (
+            <div className="agents-help-columns">
+              <div className="agents-help-list" role="tablist" aria-orientation="vertical" aria-label="Agent providers" onKeyDown={onListKey}>
+                {profiles.map((profile) => (
+                  <button
+                    key={profile.id}
+                    id={`agents-help-tab-${profile.id}`}
+                    className="agents-help-item"
+                    type="button"
+                    role="tab"
+                    aria-selected={profile.id === selected?.id}
+                    aria-controls="agents-help-panel"
+                    tabIndex={profile.id === selected?.id ? 0 : -1}
+                    onClick={() => setSelectedId(profile.id)}
+                  >
+                    {profile.name}
+                  </button>
+                ))}
+              </div>
+              {selected && <ProviderDetail profile={selected} />}
+            </div>
+          )}
         </div>
         <div className="add-ai-footer agents-help-footer">
           <ul className="agents-help-notes">
