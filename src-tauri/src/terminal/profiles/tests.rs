@@ -271,3 +271,80 @@ fn details_reflect_a_user_max_permission_and_skip_broken_profiles() {
     assert!(agy.can_sub);
     assert_eq!(agy.max_permission, Level::Edits);
 }
+
+#[test]
+fn details_include_models_and_flag() {
+    let details = details_from(&bundled(), "cfg/agents.toml");
+    let claude = detail(&details, "claude");
+    assert_eq!(claude.models, ["opus", "sonnet", "haiku"]);
+    assert_eq!(claude.model_flag.as_deref(), Some("--model"));
+    let notes = claude.level_notes.clone().expect("claude has level notes");
+    assert_eq!(notes.edits.as_deref(), Some("file edits auto-approved, shell commands still ask"));
+    assert_eq!(notes.full.as_deref(), Some("all prompts skipped"));
+    assert_eq!(notes.ask, None);
+    let kimi = detail(&details, "kimi");
+    assert!(kimi.models.is_empty());
+    assert_eq!(kimi.model_flag, None);
+    assert_eq!(kimi.level_notes, None);
+    // The help panel receives camelCase keys.
+    let json = serde_json::to_value(claude).expect("detail serializes");
+    assert_eq!(json["modelFlag"], "--model");
+    assert_eq!(json["models"], serde_json::json!(["opus", "sonnet", "haiku"]));
+    assert_eq!(json["levelNotes"]["full"], "all prompts skipped");
+}
+
+#[test]
+fn invalid_models_skip_profile() {
+    let too_many: Vec<String> = (0..33).map(|i| format!("\"m{i}\"")).collect();
+    let user = format!(
+        "[[agents]]\nid = \"many\"\nname = \"Many\"\ncommand = \"x\"\nmodels = [{}]\n\n\
+         [[agents]]\nid = \"empty\"\nname = \"Empty\"\ncommand = \"x\"\nmodels = [\"\"]\n\n\
+         [[agents]]\nid = \"spaced\"\nname = \"Spaced\"\ncommand = \"x\"\nmodels = [\"gpt 4\"]\n\n\
+         [[agents]]\nid = \"long\"\nname = \"Long\"\ncommand = \"x\"\nmodels = [\"{}\"]\n\n\
+         [[agents]]\nid = \"flag\"\nname = \"Flag\"\ncommand = \"x\"\nmodel_flag = \"\"\n\n\
+         [[agents]]\nid = \"good\"\nname = \"Good\"\ncommand = \"x\"\nmodels = [\"a-1\"]\nmodel_flag = \"--model\"\n",
+        too_many.join(", "),
+        "m".repeat(65),
+    );
+    let (parsed, warnings) = parse_user_profiles(&user);
+    assert_eq!(parsed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["good"]);
+    assert_eq!(warnings.len(), 5, "{warnings:?}");
+    assert!(warnings[0].contains("many") && warnings[0].contains("models"), "{}", warnings[0]);
+    assert!(warnings[1].contains("empty"), "{}", warnings[1]);
+    assert!(warnings[2].contains("spaced"), "{}", warnings[2]);
+    assert!(warnings[3].contains("long"), "{}", warnings[3]);
+    assert!(warnings[4].contains("flag") && warnings[4].contains("model_flag"), "{}", warnings[4]);
+}
+
+#[test]
+fn user_models_override_builtin() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"claude\"\nname = \"Claude\"\ncommand = \"claude\"\nmodels = [\"mine\"]\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let profiles = load_agent_profiles_from(dir.path()).unwrap();
+    let claude = profiles.iter().find(|p| p.id == "claude").unwrap();
+    // The user's own list wins; the missing flag and notes still come from the bundled profile.
+    assert_eq!(claude.models, ["mine"]);
+    assert_eq!(claude.model_flag.as_deref(), Some("--model"));
+    assert_eq!(claude.level_notes, bundled().into_iter().find(|p| p.id == "claude").unwrap().level_notes);
+}
+
+#[test]
+fn inherits_models_when_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let user = "[[agents]]\nid = \"claude\"\nname = \"Claude\"\ncommand = \"claude\"\n\n\
+                [[agents]]\nid = \"agy\"\nname = \"My agy\"\ncommand = \"agy\"\nmodels = []\n";
+    fs::write(dir.path().join("agents.toml"), user).unwrap();
+    let profiles = load_agent_profiles_from(dir.path()).unwrap();
+    let find = |id: &str| profiles.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("missing {id}"));
+    let bundled = bundled();
+    let bundled_of = |id: &str| bundled.iter().find(|p| p.id == id).unwrap().clone();
+    // A user profile without `models` takes the bundled list, flag and notes.
+    assert_eq!(find("claude").models, bundled_of("claude").models);
+    assert_eq!(find("claude").model_flag, bundled_of("claude").model_flag);
+    assert_eq!(find("claude").level_notes, bundled_of("claude").level_notes);
+    // The alias `agy` follows `antigravity` for notes; its empty list stays empty.
+    assert!(find("agy").models.is_empty());
+    assert_eq!(find("agy").level_notes, bundled_of("antigravity").level_notes);
+    assert_eq!(find("agy").model_flag, None);
+}
