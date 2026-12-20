@@ -45,3 +45,8 @@ pub(crate) fn watch_workspace_roots(
 ) -> Result<(), String> {
     crate::workspace_watch::sync_roots(&app, state.inner(), roots)
 }
+
+#[tauri::command(async)]
+pub(crate) fn save_sketch(root: String, png_base64: String) -> Result<String, String> {
+    crate::workspace_fs::save_sketch(&root, &png_base64)
+}
