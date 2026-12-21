@@ -151,25 +151,28 @@ An agent running in a yerminal terminal can start other agents ("sub-agents") in
 follow them and read their reports. The caller is the terminal the client process runs in,
 found from the process id of the connection; a client outside every terminal gets
 `not_in_terminal`. A terminal sees and controls only the sub-agents it started; any other id
-answers `not_found`. Sub-agents are one level deep: a sub-agent cannot start sub-agents
-(`nested_not_allowed`). No approval window is shown. Sub-agents live in memory and are
-forgotten when the app restarts.
+answers `not_found`. A sub-agent can start sub-agents of its own, up to the depth set by
+`max_depth` in the `[limits]` table of `agents.toml` (default 4); a sub-agent at that depth gets
+`depth_limit`. Each agent's permission level is set on its own, not inherited from its parent.
+An ancestor can address any of its descendants. No approval window is shown. Sub-agents live in
+memory and are forgotten when the app restarts.
 
-An agent object is `{"id", "name", "tool", "status", "started_at", "report"?}`: `tool` is the
-agent profile id, `started_at` Unix time in milliseconds, `status` one of `running`, `waiting`
-(the program waits for input), `reported` and `exited`, and `report` is
-`{"status": "done" | "blocked" | "failed", "summary"}` once the sub-agent reported.
+An agent object is `{"id", "name", "tool", "status", "started_at", "depth", "parent", "report"?}`:
+`tool` is the agent profile id, `started_at` Unix time in milliseconds, `status` one of `running`,
+`waiting` (the program waits for input), `reported` and `exited`, `depth` is 1 for a sub-agent of a
+terminal and grows by one per level, `parent` is the id of the terminal that started it, and
+`report` is `{"status": "done" | "blocked" | "failed", "summary"}` once the sub-agent reported.
 
 | Method | Params | Result |
 | --- | --- | --- |
 | `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `permission` (`ask`, `edits` or `full`; default `ask`) | `{"id", "name", "cwd", "permission"}` |
-| `agent_list` | none | `{"agents": [agent]}`, oldest first |
+| `agent_list` | `recursive` (boolean, default `false`: every descendant when `true`) | `{"agents": [agent]}`, oldest first |
 | `agent_status` | `id` | agent |
 | `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
 | `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter |
-| `agent_close` | `id` | `{"closed": true}`; closes the sub-agent's terminal and forgets it |
+| `agent_close` | `id` | `{"closed": true}`; closes the sub-agent's terminal and forgets it; with a subtree, `agents` lists the closed descendants |
 | `agent_wait` | `ids` (default all own sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
-| `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters) | `{"accepted": true}` |
+| `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters), `to` (an ancestor agent id; default the parent) | `{"accepted": true}` |
 
 - `agent_spawn` starts the agent profile in a new terminal with the task as its first prompt, as
   one line, followed by a note to call `agent_report` when done. A task that would make the command
@@ -191,12 +194,15 @@ agent profile id, `started_at` Unix time in milliseconds, `status` one of `runni
   watched sub-agents that reported or exited, `running` the rest.
 - `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
 - `agent_send` to a sub-agent whose program has ended fails with `not_found`.
-- `agent_close` closes the terminal of an own sub-agent, running or finished, the way the user
+- `agent_close` closes the terminal of an own sub-agent and, by default, its whole subtree
+  (children before parents; `agents` in the reply lists the closed descendants with their
+  `final_text`). Running or finished, it closes the way the user
   closing it does (its process tree is killed and its row leaves the sidebar), withdraws its
   queued line and forgets it: afterwards its id answers `not_found`, and an `agent_wait` on it
   returns. Read the report before closing. A sub-agent cannot close itself or another terminal.
 - `agent_report` is called by the sub-agent itself; any other caller gets `not_a_sub_agent`. A
-  newer report replaces the older one. While the parent's program waits for input, one line is
+  newer report replaces the older one. The notice goes to the parent unless `to` names an ancestor
+  of the sub-agent; any other `to` fails with `bad_request`. While the parent's program waits for input, one line is
   typed into the parent terminal (`Sub-agent "<name>" (<id>) reported <status>. ...`); while it is
   busy the line waits. Reading the report with `agent_status`, `agent_list` or `agent_wait` first
   withdraws the line. A sub-agent that exits without a report queues a similar line.
@@ -246,7 +252,7 @@ approval, and a late click after the timeout cannot approve the request.
 | `limit_reached` | `agent_spawn` from a terminal that already runs 8 sub-agents. | |
 | `task_too_long` | The `agent_spawn` task does not fit on the command line. | |
 | `not_a_sub_agent` | `agent_report` from a terminal that is not a sub-agent. | |
-| `nested_not_allowed` | `agent_spawn` from a sub-agent. | |
+| `depth_limit` | `agent_spawn` from a sub-agent already at `max_depth` (`[limits]` of `agents.toml`). | |
 | `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
 | `permission_unsupported` | The `agent_spawn` profile has no flags for the asked `permission`. | |
 | `permission_not_allowed` | The asked `permission` is above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `ceiling` or `not_isolated` |

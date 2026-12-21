@@ -62,8 +62,9 @@ pub mod codes {
     pub const TASK_TOO_LONG: &str = "task_too_long";
     /// `agent_report` came from a terminal that is not a sub-agent.
     pub const NOT_A_SUB_AGENT: &str = "not_a_sub_agent";
-    /// A sub-agent tried to start a sub-agent of its own (only one level is allowed).
-    pub const NESTED_NOT_ALLOWED: &str = "nested_not_allowed";
+    /// `agent_spawn` from a sub-agent at the deepest level the `[limits]` of `agents.toml` allow
+    /// (`max_depth`); the message names the limit.
+    pub const DEPTH_LIMIT: &str = "depth_limit";
     /// `agent_spawn` named a tool that has no agent profile.
     pub const UNKNOWN_PROFILE: &str = "unknown_profile";
     /// The `agent_spawn` profile has no flags for the asked `permission` level.

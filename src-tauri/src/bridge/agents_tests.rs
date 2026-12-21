@@ -261,3 +261,96 @@ fn spawn_echoes_the_permission_level_and_maps_its_errors() {
         assert_eq!(rig.host.state().starts.len(), 3);
     })
 }
+
+/// Spawns a sub-agent from the terminal of the client process `caller` and gives it `pid`.
+async fn spawn_from(rig: &mut Rig, caller: u32, pid: u32) -> String {
+    let reply = rig.call_from(Some(caller), "agent_spawn", json!({ "task": "nested" })).await;
+    let id = reply["result"]["id"].as_str().unwrap_or_else(|| panic!("{reply}")).to_owned();
+    rig.host.place(pid, &id, "/work/repo");
+    id
+}
+
+#[test]
+fn list_recursive_round_trips_and_status_has_depth_and_parent() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let a = rig.spawn(300).await;
+        let b = spawn_from(&mut rig, 300, 301).await;
+        let reply = rig.call("agent_list", json!({})).await;
+        let direct = reply["result"]["agents"].as_array().unwrap();
+        assert_eq!(direct.len(), 1, "{reply}");
+        assert_eq!(direct[0]["id"], a);
+        assert_eq!(direct[0]["depth"], 1);
+        assert_eq!(direct[0]["parent"], PARENT);
+        let reply = rig.call("agent_list", json!({ "recursive": true })).await;
+        let all = reply["result"]["agents"].as_array().unwrap();
+        assert_eq!(all.len(), 2, "{reply}");
+        assert_eq!(all[1]["id"], b);
+        assert_eq!(all[1]["depth"], 2);
+        assert_eq!(all[1]["parent"], a);
+        let reply = rig.call("agent_list", json!({ "recursive": false })).await;
+        assert_eq!(reply["result"]["agents"].as_array().unwrap().len(), 1);
+        let reply = rig.call("agent_list", json!({ "recursive": "yes" })).await;
+        assert_eq!(code(&reply), "bad_request");
+        let reply = rig.call_from(Some(300), "agent_status", json!({ "id": b })).await;
+        assert_eq!(reply["result"]["depth"], 2, "{reply}");
+        assert_eq!(reply["result"]["parent"], a);
+        let reply = rig.call_from(Some(300), "agent_list", json!({ "recursive": true })).await;
+        assert_eq!(reply["result"]["agents"][0]["id"], b, "{reply}");
+    })
+}
+
+#[test]
+fn report_to_an_ancestor_goes_there_and_a_non_ancestor_is_refused() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let a = rig.spawn(300).await;
+        let b = spawn_from(&mut rig, 300, 301).await;
+        let c = rig.spawn(302).await;
+        let reply = rig.call_from(Some(301), "agent_report", json!({ "status": "done", "summary": "x", "to": c })).await;
+        assert_eq!(code(&reply), "bad_request", "{reply}");
+        assert!(rig.host.queued_for(&c).is_empty());
+        assert!(rig.host.queued_for(&a).is_empty());
+        let reply = rig.call_from(Some(301), "agent_report", json!({ "status": "done", "summary": "x", "to": a })).await;
+        assert_eq!(reply["result"], json!({ "accepted": true }), "{reply}");
+        assert_eq!(rig.host.queued_for(&a).len(), 1);
+        assert!(rig.host.queued_for(PARENT).is_empty());
+        let reply = rig.call_from(Some(300), "agent_status", json!({ "id": b })).await;
+        assert_eq!(reply["result"]["report"]["status"], "done", "{reply}");
+        let reply = rig.call_from(Some(301), "agent_report", json!({ "status": "done", "summary": "x", "to": 7 })).await;
+        assert_eq!(code(&reply), "bad_request");
+    })
+}
+
+#[test]
+fn depth_limit_has_its_own_code() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        rig.spawn(300).await;
+        spawn_from(&mut rig, 300, 301).await;
+        spawn_from(&mut rig, 301, 302).await;
+        spawn_from(&mut rig, 302, 303).await;
+        let reply = rig.call_from(Some(303), "agent_spawn", json!({ "task": "too deep" })).await;
+        assert_eq!(code(&reply), "depth_limit", "{reply}");
+        assert!(reply["error"]["message"].as_str().unwrap().contains("4 levels"), "{reply}");
+    })
+}
+
+#[test]
+fn close_passes_the_cascade_agents_through() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let a = rig.spawn(300).await;
+        let b = spawn_from(&mut rig, 300, 301).await;
+        rig.host.set_screen(&b, "last words", 20, 4);
+        let reply = rig.call("agent_close", json!({ "id": a })).await;
+        assert_eq!(reply["result"]["closed"], true, "{reply}");
+        let agents = reply["result"]["agents"].as_array().unwrap_or_else(|| panic!("no cascade in {reply}"));
+        assert_eq!(agents.len(), 1, "{reply}");
+        assert_eq!(agents[0]["id"], b);
+        assert!(agents[0]["final_text"].as_str().unwrap().contains("last words"), "{reply}");
+        assert_eq!(rig.host.state().closed.len(), 2);
+        let reply = rig.call("agent_close", json!({ "id": a })).await;
+        assert_eq!(code(&reply), "not_found");
+    })
+}
