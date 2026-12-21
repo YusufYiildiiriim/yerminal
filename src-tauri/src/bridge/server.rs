@@ -304,6 +304,7 @@ async fn socket_loop<C: Clone + Send + Sync + 'static>(listener: tokio::net::Uni
 
 /// Serves one connection until the client closes it, a write fails, or the protocol closes it
 /// (version mismatch, line too long). Requests are answered in order.
+#[cfg(test)]
 pub(crate) async fn serve_connection<C, S>(stream: S, shared: Arc<Shared<C>>)
 where
     C: Clone + Send + Sync + 'static,
@@ -365,6 +366,7 @@ async fn send<W: AsyncWrite + Unpin>(write: &mut W, reply: &Response) -> std::io
 }
 
 /// Answers one request line. The flag tells whether the connection must be closed afterwards.
+#[cfg(test)]
 pub(crate) async fn handle_line<C: Clone + Send + Sync + 'static>(
     line: &[u8],
     client: &mut Option<String>,
