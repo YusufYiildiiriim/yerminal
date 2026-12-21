@@ -8,22 +8,30 @@
 //!   its first prompt (`agent-spawned`). `cwd` is absolute or relative to the caller's folder
 //!   (default: the caller's folder). `permission` is `ask`, `edits` or `full`. Errors:
 //!   `unknown_profile`, `task_too_long`, `limit_reached` (8 running per terminal),
-//!   `nested_not_allowed` (the caller is itself a sub-agent), `permission_unsupported` (the
-//!   profile has no flags for the level), `permission_not_allowed` with `reason` `ceiling` (above
-//!   the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked worktree).
-//! - `agent_list {}` -> `{agents: [{id, name, tool, status, started_at, report?}]}`; `status` is
-//!   `running`, `waiting`, `reported` or `exited`.
-//! - `agent_status {id}` -> `{id, name, tool, status, started_at, report?}`.
+//!   `depth_limit` (the caller's agent tree is already `max_depth` deep), `permission_unsupported`
+//!   (the profile has no flags for the level), `permission_not_allowed` with `reason` `ceiling`
+//!   (above the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked
+//!   worktree).
+//! - `agent_list {recursive?: false}` -> `{agents: [agent]}`: the direct sub-agents, or every
+//!   descendant when `recursive`.
+//! - `agent_status {id}` -> agent.
+//!   An agent is `{id, name, tool, status, started_at, depth, parent, report?}`; `status` is
+//!   `running`, `waiting`, `reported` or `exited`; `depth` is 1 for a sub-agent of a terminal;
+//!   `parent` is the id of the terminal that started it.
 //! - `agent_read {id, lines?: 40}` -> `{text}`: the last `lines` (at most 200) lines of the screen,
 //!   as plain text.
 //! - `agent_send {id, text}` -> `{sent: true}`: types `text`, then Enter.
 //! - `agent_close {id}` -> `{closed: true}`: closes the sub-agent's terminal (running or finished)
-//!   and removes its row (`agent-closed`); afterwards the id is `not_found`.
+//!   and removes its row (`agent-closed`); afterwards the id is `not_found`. Its subtree closes
+//!   too by default; the reply then lists the closed descendants under `agents` (each with its
+//!   `final_text` when it had one).
 //! - `agent_wait {ids?, timeout_ms?: 55000}` -> `{done: [agent], running: [agent]}`: returns when a
 //!   watched sub-agent that had not finished reports or exits, at once when none is unfinished,
 //!   or after `timeout_ms` (at most 55000).
-//! - `agent_report {status: done|blocked|failed, summary}` -> `{accepted: true}`; called by the
-//!   sub-agent itself (others: `not_a_sub_agent`). `summary` holds at most 8000 characters.
+//! - `agent_report {status: done|blocked|failed, summary, to?}` -> `{accepted: true}`; called by the
+//!   sub-agent itself (others: `not_a_sub_agent`). `summary` holds at most 8000 characters. The
+//!   report goes to the parent unless `to` names an ancestor agent; a `to` that is not an ancestor
+//!   fails with `bad_request`.
 
 use std::time::Duration;
 
@@ -76,7 +84,7 @@ impl From<AgentError> for BridgeError {
             AgentError::NotASubAgent => {
                 BridgeError::new(codes::NOT_A_SUB_AGENT, "Only a sub-agent terminal can report")
             }
-            AgentError::DepthLimit(m) => BridgeError::new(codes::NESTED_NOT_ALLOWED, m),
+            AgentError::DepthLimit(m) => BridgeError::new(codes::DEPTH_LIMIT, m),
             AgentError::UnknownProfile(tool) => {
                 BridgeError::new(codes::UNKNOWN_PROFILE, format!("No agent profile named `{tool}`"))
             }
@@ -141,12 +149,15 @@ async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct NoParams {}
+struct ListParams {
+    #[serde(default)]
+    recursive: bool,
+}
 
 async fn agent_list<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let params = if params.is_null() { Value::Object(Default::default()) } else { params };
-    let NoParams {} = parse(AGENT_LIST, params)?;
-    for_caller(ctx, |host, parent| Ok(service::list(host, parent))).await
+    let ListParams { recursive } = parse(AGENT_LIST, params)?;
+    for_caller(ctx, move |host, parent| Ok(service::list_with(host, parent, recursive))).await
 }
 
 #[derive(Deserialize)]
@@ -212,9 +223,14 @@ async fn agent_wait<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
 struct ReportParams {
     status: ReportStatus,
     summary: String,
+    #[serde(default)]
+    to: Option<String>,
 }
 
 async fn agent_report<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
-    let ReportParams { status, summary } = parse(AGENT_REPORT, params)?;
-    for_caller(ctx, move |host, child| service::report(host, child, Report { status, summary })).await
+    let ReportParams { status, summary, to } = parse(AGENT_REPORT, params)?;
+    for_caller(ctx, move |host, child| {
+        service::report_to(host, child, Report { status, summary }, to.as_deref())
+    })
+    .await
 }
