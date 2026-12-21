@@ -124,7 +124,6 @@ pub fn run() {
             read_workspace_text_file,
             write_workspace_text_file,
             create_workspace_directory,
-            save_sketch,
             watch_workspace_roots,
             settings_guard::watch::settings_guard_pending,
             settings_guard::watch::settings_guard_resolve
