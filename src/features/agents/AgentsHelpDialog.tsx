@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { CopyCode } from "../ai-setup/mcpSetup";
 import "../app-panel/add-with-ai.css";
@@ -33,62 +33,34 @@ function commandLine(profile: AgentProfileDetail, model: string | null, level: L
   return parts.join(" ");
 }
 
-function ProviderDetail({ profile }: { profile: AgentProfileDetail }) {
+function ProviderRows({ profile }: { profile: AgentProfileDetail }) {
   const models = profile.models ?? [];
   const rows: (string | null)[] = models.length > 0 ? models : [null];
   const notes = profile.levelNotes ?? {};
   return (
-    <div className="agents-help-detail" role="tabpanel" id="agents-help-panel" aria-labelledby={`agents-help-tab-${profile.id}`}>
-      <div className="agents-help-card-head">
-        <h3>{profile.name}</h3>
-        <code className="agents-help-id">{profile.id}</code>
-        <span className="agents-help-badges">
-          {profile.canMain && <span className="add-ai-chip">Main agent</span>}
-          {profile.canSub ? <span className="add-ai-chip">Sub-agent</span> : <span className="add-ai-chip">Sub-agent: ask only</span>}
-          <span className="add-ai-chip">{`Max: ${profile.maxPermission}`}</span>
-        </span>
-      </div>
-      <div className="add-ai-card">
-        <h3>Permission levels</h3>
-        <dl className="agents-help-levels" aria-label={`Permission levels for ${profile.name}`}>
-          {LEVELS.map((level) => (
-            <div key={level} data-supported={profile.supported.includes(level) ? "true" : "false"}>
-              <dt>{level}</dt>
-              <dd>{profile.supported.includes(level) ? (notes[level] ?? "No description.") : "unsupported"}</dd>
-            </div>
-          ))}
-        </dl>
-        <p>{`Ceiling: ${profile.maxPermission}. Raise it with max_permission in agents.toml.`}</p>
-      </div>
-      <div className="add-ai-card">
-        <h3>Models</h3>
-        <p>{`Permissions are per provider: every model of ${profile.name} uses the same flags.`}</p>
-        <div className="agents-help-table-wrap">
-          <table className="agents-help-matrix" aria-label={`Launch commands for ${profile.name}`}>
-            <thead>
-              <tr>
-                <th scope="col">Model</th>
-                {LEVELS.map((level) => <th key={level} scope="col">{level}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((model) => (
-                <tr key={model ?? "default"}>
-                  <th scope="row">{model ?? "default model"}</th>
-                  {LEVELS.map((level) => (
-                    <td key={level}>
-                      {profile.supported.includes(level)
-                        ? <CopyCode text={commandLine(profile, model, level)} label={`Copy ${level} command for ${model ?? "default model"}`} />
-                        : <span className="agents-help-unsupported">unsupported</span>}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+    <>
+      {rows.map((model, index) => (
+        <tr key={model ?? "default"} className="agents-help-row" data-first={index === 0 ? "true" : "false"}>
+          {index === 0 && (
+            <th scope="rowgroup" rowSpan={rows.length} className="agents-help-provider">
+              <span className="agents-help-provider-name">{profile.name}</span>
+              <span className="agents-help-provider-meta">{`max: ${profile.maxPermission}`}</span>
+            </th>
+          )}
+          <td className="agents-help-model">{model ?? "default"}</td>
+          <td className="agents-help-commands">
+            {LEVELS.map((level) => (
+              <div key={level} className="agents-help-command">
+                <span className="agents-help-level" title={notes[level]}>{level}</span>
+                {profile.supported.includes(level)
+                  ? <CopyCode text={commandLine(profile, model, level)} label={`Copy ${level} command for ${profile.name} ${model ?? "default"}`} />
+                  : <span className="agents-help-unsupported">unsupported</span>}
+              </div>
+            ))}
+          </td>
+        </tr>
+      ))}
+    </>
   );
 }
 
@@ -116,20 +88,6 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = profiles?.find((p) => p.id === selectedId) ?? profiles?.[0] ?? null;
-
-  const onListKey = (event: ReactKeyboardEvent) => {
-    if (!profiles || profiles.length === 0) return;
-    const delta = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (delta === 0) return;
-    event.preventDefault();
-    const index = Math.max(0, profiles.findIndex((p) => p.id === selected?.id));
-    const next = profiles[(index + delta + profiles.length) % profiles.length];
-    setSelectedId(next.id);
-    document.getElementById(`agents-help-tab-${next.id}`)?.focus();
-  };
-
   const configPath = profiles?.[0]?.configPath;
 
   return (
@@ -152,26 +110,18 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
           {error !== null && <p className="agents-help-note" role="alert">{`Could not load agent profiles: ${error}`}</p>}
           {profiles !== null && profiles.length === 0 && <p className="agents-help-note">No agent profiles are configured.</p>}
           {profiles !== null && profiles.length > 0 && (
-            <div className="agents-help-columns">
-              <div className="agents-help-list" role="tablist" aria-orientation="vertical" aria-label="Agent providers" onKeyDown={onListKey}>
-                {profiles.map((profile) => (
-                  <button
-                    key={profile.id}
-                    id={`agents-help-tab-${profile.id}`}
-                    className="agents-help-item"
-                    type="button"
-                    role="tab"
-                    aria-selected={profile.id === selected?.id}
-                    aria-controls="agents-help-panel"
-                    tabIndex={profile.id === selected?.id ? 0 : -1}
-                    onClick={() => setSelectedId(profile.id)}
-                  >
-                    {profile.name}
-                  </button>
-                ))}
-              </div>
-              {selected && <ProviderDetail profile={selected} />}
-            </div>
+            <table className="agents-help-table" aria-label="Agent launch commands">
+              <thead>
+                <tr>
+                  <th scope="col">Provider</th>
+                  <th scope="col">Model</th>
+                  <th scope="col">Commands</th>
+                </tr>
+              </thead>
+              <tbody>
+                {profiles.map((profile) => <ProviderRows key={profile.id} profile={profile} />)}
+              </tbody>
+            </table>
           )}
         </div>
         <div className="add-ai-footer agents-help-footer">
