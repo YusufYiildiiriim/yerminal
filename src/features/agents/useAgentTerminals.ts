@@ -3,7 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { TerminalSession } from "../terminal/terminalTypes";
 import type { TerminalWorkspaceState } from "../terminal/terminalWorkspaceState";
-import { addAgentTerminal, applyAgentStatus, isAgentClosed, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
+import { addAgentTerminal, agentSubtreeIds, applyAgentStatus, isAgentClosed, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentSpawned, isAgentStatusEvent, placeAgentTerminal } from "./agentTerminals";
 
 type Args = {
   terminalsRef: MutableRefObject<TerminalSession[]>;
@@ -54,7 +54,10 @@ export function useAgentTerminals({ terminalsRef, setTerminals, setTerminalWorks
     }).then(keep).catch((error: unknown) => console.warn("Could not listen for sub-agent status:", error));
     void listen<unknown>("agent-closed", ({ payload }) => {
       if (!isAgentClosed(payload)) return;
-      refs.current.forgetTerminal(payload.id);
+      // The closed sub-agent and every sub-agent below it leave the view together.
+      const { terminalsRef: live, forgetTerminal: forget } = refs.current;
+      const subtree = agentSubtreeIds(live.current, payload.id);
+      for (const id of subtree.length > 0 ? subtree : [payload.id]) forget(id);
     }).then(keep).catch((error: unknown) => console.warn("Could not listen for closed sub-agents:", error));
     return () => {
       cancelled = true;
