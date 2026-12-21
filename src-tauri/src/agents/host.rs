@@ -7,7 +7,7 @@ use serde_json::Value;
 use tauri::{Emitter, Manager};
 
 use super::permission::{Level, PermissionArgs};
-use super::registry::AgentRegistry;
+use super::registry::{AgentRegistry, Limits};
 use crate::terminal::caller::{terminal_for_pid, TerminalRoot};
 use crate::terminal::{ScreenSource, SessionManager, SpawnOptions};
 
@@ -42,6 +42,10 @@ pub struct StartSpec {
 
 pub trait AgentHost: Clone + Send + Sync + 'static {
     fn registry(&self) -> Arc<AgentRegistry>;
+    /// The agent-tree limits (the `[limits]` table of `agents.toml`).
+    fn limits(&self) -> Limits {
+        Limits::default()
+    }
     /// The terminal the process `pid` runs in.
     fn terminal_of(&self, pid: u32) -> Option<String>;
     /// The profile `tool`; `Ok(None)` when there is none.
@@ -79,6 +83,10 @@ impl AgentHost for tauri::AppHandle {
             Some(registry) => Arc::clone(&registry),
             None => Arc::new(AgentRegistry::new()),
         }
+    }
+
+    fn limits(&self) -> Limits {
+        crate::terminal::load_agent_limits(self)
     }
 
     fn terminal_of(&self, pid: u32) -> Option<String> {

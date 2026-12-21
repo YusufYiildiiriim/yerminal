@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::host::{AgentHost, ResolvedProfile, StartSpec};
 use super::permission::{is_isolated, PermissionArgs, DEFAULT_MAX};
-use super::registry::AgentRegistry;
+use super::registry::{AgentRegistry, Limits};
 use crate::terminal::ScreenSource;
 
 #[derive(Default)]
@@ -28,6 +28,8 @@ pub struct State {
     pub events: Vec<(String, Value)>,
     /// Folders that count as isolated besides those the real rule accepts (a `.temp` component).
     pub isolated: HashSet<String>,
+    /// Agent-tree limits; the defaults unless a test sets them.
+    pub limits: Limits,
 }
 
 #[derive(Clone, Default)]
@@ -111,6 +113,10 @@ impl FakeHost {
 impl AgentHost for FakeHost {
     fn registry(&self) -> Arc<AgentRegistry> {
         Arc::clone(&self.registry)
+    }
+
+    fn limits(&self) -> Limits {
+        self.state().limits
     }
 
     fn terminal_of(&self, pid: u32) -> Option<String> {

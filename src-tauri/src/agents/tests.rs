@@ -7,7 +7,7 @@ use serde_json::json;
 use super::fake::FakeHost;
 use super::host::{AgentHost, ResolvedProfile};
 use super::permission::{Level, NotAllowed, PermissionArgs, DEFAULT_MAX};
-use super::registry::{AgentStatus, Report, ReportStatus, MAX_PER_PARENT};
+use super::registry::{AgentStatus, Limits, Report, ReportStatus};
 use super::service::{self, SpawnRequest, CLOSED_EVENT, PARENT_ENV, SPAWNED_EVENT, STATUS_EVENT};
 use super::spawn::REPORT_NOTE;
 use super::{watcher, AgentError};
@@ -115,18 +115,202 @@ fn a_failed_start_leaves_no_record() {
     assert!(host.events_named(SPAWNED_EVENT).is_empty());
 }
 
-#[test]
-fn a_sub_agent_cannot_spawn() {
-    let host = host();
-    let child = spawn(&host, "t");
-    assert_eq!(service::spawn(&host, &child, task("t")), Err(AgentError::NestedNotAllowed));
+/// Spawns a sub-agent of `parent`; the new agent's terminal is placed so it can spawn too.
+fn spawn_under(host: &FakeHost, parent: &str, text: &str) -> String {
+    let id = service::spawn(host, parent, task(text)).expect("spawn").id;
+    host.place(1000 + host.registry().descendants(PARENT).len() as u32, &id, "/work/repo");
+    id
+}
+
+fn chain(host: &FakeHost, length: usize) -> Vec<String> {
+    let mut ids = vec![];
+    let mut parent = PARENT.to_owned();
+    for i in 0..length {
+        parent = spawn_under(host, &parent, &format!("level {i}"));
+        ids.push(parent.clone());
+    }
+    ids
 }
 
 #[test]
-fn a_parent_runs_at_most_eight_sub_agents() {
+fn a_sub_agent_can_spawn_down_to_the_default_depth() {
     let host = host();
-    let ids: Vec<String> = (0..MAX_PER_PARENT).map(|i| spawn(&host, &format!("task {i}"))).collect();
-    assert_eq!(service::spawn(&host, PARENT, task("one more")), Err(AgentError::LimitReached));
+    let ids = chain(&host, 4);
+    let registry = host.registry();
+    assert_eq!(ids.iter().map(|id| registry.depth_of(id)).collect::<Vec<_>>(), vec![1, 2, 3, 4]);
+    assert_eq!(registry.depth_of(PARENT), 0);
+    let too_deep = service::spawn(&host, &ids[3], task("t"));
+    match too_deep {
+        Err(AgentError::DepthLimit(message)) => assert!(message.contains("4 levels"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(host.registry().descendants(PARENT).len(), 4);
+}
+
+#[test]
+fn depth_three_works_and_depth_five_is_refused() {
+    let host = host();
+    let ids = chain(&host, 3);
+    assert_eq!(host.registry().depth_of(&ids[2]), 3);
+    let fourth = spawn_under(&host, &ids[2], "fourth");
+    assert!(matches!(service::spawn(&host, &fourth, task("fifth")), Err(AgentError::DepthLimit(_))));
+}
+
+#[test]
+fn an_ancestor_controls_every_descendant_but_not_the_other_way() {
+    let host = host();
+    let ids = chain(&host, 2);
+    let (child, grandchild) = (&ids[0], &ids[1]);
+    let sibling = spawn_under(&host, PARENT, "sibling");
+    service::send(&host, PARENT, grandchild, "hello").unwrap();
+    assert!(host.state().writes.contains(&(grandchild.clone(), "hello".to_owned())));
+    host.set_screen(grandchild, "deep text", 20, 3);
+    assert_eq!(service::read(&host, PARENT, grandchild, Some(1)).unwrap(), json!({ "text": "deep text" }));
+    let status = service::status(&host, PARENT, grandchild).unwrap();
+    assert_eq!((status["depth"].clone(), status["parent"].clone()), (json!(2), json!(child)));
+    assert_eq!(service::status(&host, PARENT, child).unwrap()["depth"], json!(1));
+    // Siblings and descendants cannot address each other or an ancestor.
+    assert_eq!(service::status(&host, &sibling, grandchild), Err(AgentError::NotFound));
+    assert_eq!(service::send(&host, &sibling, grandchild, "x"), Err(AgentError::NotFound));
+    assert_eq!(service::read(&host, grandchild, child, None), Err(AgentError::NotFound));
+    assert_eq!(service::status(&host, child, child), Err(AgentError::NotFound));
+    assert_eq!(service::close(&host, child, PARENT), Err(AgentError::NotFound));
+}
+
+#[test]
+fn list_is_direct_by_default_and_recursive_on_request() {
+    let host = host();
+    let ids = chain(&host, 3);
+    let direct = service::list(&host, PARENT);
+    assert_eq!(direct["agents"].as_array().unwrap().len(), 1);
+    let all = service::list_with(&host, PARENT, true);
+    let listed: Vec<String> = all["agents"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(listed, ids);
+    assert_eq!(service::list_with(&host, &ids[0], false)["agents"].as_array().unwrap().len(), 1);
+    assert_eq!(service::list_with(&host, &ids[2], true), json!({ "agents": [] }));
+}
+
+#[test]
+fn wait_accepts_a_grandchild() {
+    let host = host();
+    let ids = chain(&host, 2);
+    host.registry().observe(&ids[1], false, false, None);
+    let reply = block_on(service::wait(&host, PARENT, Some(vec![ids[1].clone()]), Duration::from_millis(50))).unwrap();
+    assert_eq!(reply["done"][0]["id"], json!(ids[1]));
+    let other = block_on(service::wait(&host, &ids[1], Some(vec![ids[0].clone()]), Duration::from_millis(10)));
+    assert_eq!(other, Err(AgentError::NotFound));
+}
+
+#[test]
+fn cascade_close_removes_the_subtree_keeps_the_text_and_wakes_waiters() {
+    let host = host();
+    let ids = chain(&host, 3);
+    let side = spawn_under(&host, &ids[0], "side");
+    host.set_screen(&ids[2], "deep words", 20, 3);
+    host.registry().observe(&side, false, false, Some("side words".into()));
+    let closer = host.clone();
+    let target = ids[0].clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        service::close(&closer, PARENT, &target).unwrap()
+    });
+    let started = Instant::now();
+    let waited = block_on(service::wait(&host, PARENT, Some(vec![ids[2].clone()]), Duration::from_secs(30))).unwrap();
+    let reply = thread.join().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(waited, json!({ "done": [], "running": [] }));
+    let closed = host.state().closed.clone();
+    assert_eq!(closed.len(), 4);
+    assert_eq!(closed.last(), Some(&ids[0]));
+    let at = |id: &String| closed.iter().position(|c| c == id).unwrap();
+    assert!(at(&ids[2]) < at(&ids[1]) && at(&ids[1]) < at(&ids[0]) && at(&side) < at(&ids[0]));
+    assert!(host.registry().descendants(PARENT).is_empty());
+    let below = reply["agents"].as_array().unwrap();
+    assert_eq!(below.len(), 3);
+    let text_of = |id: &str| below.iter().find(|a| a["id"] == json!(id)).unwrap()["final_text"].clone();
+    assert_eq!(text_of(&ids[2]), json!("deep words"));
+    assert_eq!(text_of(&side), json!("side words"));
+    assert_eq!(host.events_named(CLOSED_EVENT).len(), 4);
+}
+
+#[test]
+fn closing_without_cascade_moves_the_children_up() {
+    let host = host();
+    host.state().limits = Limits { close_cascade: false, ..Limits::default() };
+    let ids = chain(&host, 3);
+    assert_eq!(service::close(&host, PARENT, &ids[0]), Ok(json!({ "closed": true })));
+    assert_eq!(host.state().closed, vec![ids[0].clone()]);
+    let registry = host.registry();
+    assert_eq!(registry.owned(PARENT, &ids[1]).unwrap().parent, PARENT);
+    assert_eq!(registry.depth_of(&ids[1]), 1);
+    assert_eq!(registry.depth_of(&ids[2]), 2);
+    // A failed close puts the children back under the agent.
+    host.state().close_error = Some("gone".into());
+    assert!(matches!(service::close(&host, PARENT, &ids[1]), Err(AgentError::Internal(_))));
+    assert_eq!(registry.owned(PARENT, &ids[2]).unwrap().parent, ids[1]);
+}
+
+#[test]
+fn a_failed_cascade_close_restores_what_was_not_closed() {
+    let host = host();
+    let ids = chain(&host, 2);
+    host.state().close_error = Some("gone".into());
+    assert!(matches!(service::close(&host, PARENT, &ids[0]), Err(AgentError::Internal(_))));
+    let order: Vec<String> = host.registry().descendants(PARENT).into_iter().map(|a| a.id).collect();
+    assert_eq!(order, ids);
+}
+
+#[test]
+fn a_full_child_of_an_ask_parent_is_fine_but_still_needs_an_isolated_folder() {
+    let host = host();
+    host.set_permissions("claude", &["--edits"], &["--full"], Level::Full);
+    let ask = service::spawn(&host, PARENT, with_level(Level::Ask, "claude", "/work/repo")).unwrap().id;
+    host.place(900, &ask, "/work/repo");
+    let full = service::spawn(&host, &ask, with_level(Level::Full, "claude", "/work/repo/.temp/task")).unwrap();
+    assert_eq!(host.state().starts.last().unwrap().args[0], "--full");
+    assert_eq!(full.parent, ask);
+    let outside = service::spawn(&host, &ask, with_level(Level::Full, "claude", "/work/repo"));
+    assert!(matches!(outside, Err(AgentError::PermissionNotAllowed(NotAllowed::NotIsolated, _))), "{outside:?}");
+}
+
+#[test]
+fn limits_apply_per_parent_and_in_total() {
+    let host = host();
+    host.state().limits = Limits { max_live_per_parent: 2, max_live_total: 3, ..Limits::default() };
+    let first = spawn_under(&host, PARENT, "a");
+    spawn_under(&host, PARENT, "b");
+    assert!(matches!(service::spawn(&host, PARENT, task("c")), Err(AgentError::LimitReached(_))));
+    spawn_under(&host, &first, "d");
+    let total = service::spawn(&host, &first, task("e"));
+    assert!(matches!(total, Err(AgentError::LimitReached(ref m)) if m.contains('3')), "{total:?}");
+    host.state().limits = Limits { max_depth: 1, ..Limits::default() };
+    assert!(matches!(service::spawn(&host, &first, task("e")), Err(AgentError::DepthLimit(_))));
+}
+
+#[test]
+fn a_report_goes_to_the_parent_or_a_named_ancestor() {
+    let host = host();
+    let ids = chain(&host, 2);
+    service::report(&host, &ids[1], done("to parent")).unwrap();
+    assert_eq!(host.queued_for(&ids[0]).len(), 1);
+    assert!(host.queued_for(PARENT).is_empty());
+    service::report_to(&host, &ids[1], done("to root"), Some(PARENT)).unwrap();
+    assert_eq!(host.queued_for(PARENT).len(), 1);
+    service::report_to(&host, &ids[1], done("again"), Some(&ids[0])).unwrap();
+    let sibling = spawn_under(&host, PARENT, "sibling");
+    let bad = service::report_to(&host, &ids[1], done("x"), Some(&sibling));
+    assert!(matches!(bad, Err(AgentError::BadRequest(_))), "{bad:?}");
+    let down = service::report_to(&host, &ids[0], done("x"), Some(&ids[1]));
+    assert!(matches!(down, Err(AgentError::BadRequest(_))), "{down:?}");
+    let itself = service::report_to(&host, &ids[1], done("x"), Some(&ids[1]));
+    assert!(matches!(itself, Err(AgentError::BadRequest(_))), "{itself:?}");
+}
+
+#[test]
+fn a_parent_runs_at_most_sixteen_sub_agents() {
+    let host = host();
+    let ids: Vec<String> = (0..Limits::default().max_live_per_parent).map(|i| spawn(&host, &format!("task {i}"))).collect();
+    assert!(matches!(service::spawn(&host, PARENT, task("one more")), Err(AgentError::LimitReached(_))));
     host.place(200, "term-other", "/other");
     assert!(service::spawn(&host, "term-other", task("t")).is_ok());
     host.registry().observe(&ids[0], false, false, None);

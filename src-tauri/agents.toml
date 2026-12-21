@@ -7,6 +7,16 @@
 # missing `model_flag` in a user profile is filled from the bundled profile with the same id.
 # `level_notes` (optional) has `ask`, `edits` and `full` text that describes each permission level.
 
+# `[limits]` bounds the agent tree (sub-agents may start sub-agents). Each value must be at least
+# 1; an invalid value falls back to its default. `close_cascade` true closes an agent's whole
+# subtree with it; false moves its children to its parent.
+[limits]
+max_depth = 4
+max_live_per_parent = 16
+max_live_total = 64
+max_ended_per_parent = 32
+close_cascade = true
+
 [[agents]]
 id = "claude"
 name = "Claude Code"

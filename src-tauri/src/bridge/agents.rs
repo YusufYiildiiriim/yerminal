@@ -71,17 +71,12 @@ impl From<AgentError> for BridgeError {
                 "The caller does not run in a Yerminal terminal",
             ),
             AgentError::NotFound => BridgeError::new(codes::NOT_FOUND, "No such sub-agent of this terminal"),
-            AgentError::LimitReached => BridgeError::new(
-                codes::LIMIT_REACHED,
-                "This terminal already runs the most sub-agents it may; wait for one to finish",
-            ),
+            AgentError::LimitReached(m) => BridgeError::new(codes::LIMIT_REACHED, m),
             AgentError::TaskTooLong(m) => BridgeError::new(codes::TASK_TOO_LONG, m),
             AgentError::NotASubAgent => {
                 BridgeError::new(codes::NOT_A_SUB_AGENT, "Only a sub-agent terminal can report")
             }
-            AgentError::NestedNotAllowed => {
-                BridgeError::new(codes::NESTED_NOT_ALLOWED, "A sub-agent cannot start sub-agents")
-            }
+            AgentError::DepthLimit(m) => BridgeError::new(codes::NESTED_NOT_ALLOWED, m),
             AgentError::UnknownProfile(tool) => {
                 BridgeError::new(codes::UNKNOWN_PROFILE, format!("No agent profile named `{tool}`"))
             }

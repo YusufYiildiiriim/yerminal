@@ -121,9 +121,7 @@ fn spawn_errors_carry_their_codes() {
         let reply = rig.call("agent_spawn", json!({ "task": "t", "extra": 1 })).await;
         assert_eq!(code(&reply), "bad_request");
         let child = rig.spawn(300).await;
-        let reply = rig.call_from(Some(300), "agent_spawn", json!({ "task": "t" })).await;
-        assert_eq!(code(&reply), "nested_not_allowed");
-        for _ in 1..crate::agents::registry::MAX_PER_PARENT {
+        for _ in 1..crate::agents::registry::Limits::default().max_live_per_parent {
             rig.spawn(301).await;
         }
         let reply = rig.call("agent_spawn", json!({ "task": "t" })).await;
