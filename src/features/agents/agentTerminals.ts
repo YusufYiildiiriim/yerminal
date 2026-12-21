@@ -291,3 +291,21 @@ export function removeAgentSubtree(terminals: readonly TerminalSession[], closed
   const dropped = new Set(agentSubtreeIds(terminals, closedId));
   return terminals.filter((terminal) => !dropped.has(terminal.id));
 }
+
+/**
+ * Connector info for the tree rows: for each row, one flag per depth level 1..depth telling whether that ancestor
+ * (earlier flags) or the row itself (last flag) is the last child among its siblings. Rows are in display order.
+ */
+export function agentTreeGuides(rows: readonly { depth: number }[]): boolean[][] {
+  const lastAt: boolean[] = [];
+  return rows.map((row, index) => {
+    let last = true;
+    for (let next = index + 1; next < rows.length; next += 1) {
+      const depth = rows[next].depth;
+      if (depth < row.depth) break;
+      if (depth === row.depth) { last = false; break; }
+    }
+    lastAt[row.depth] = last;
+    return lastAt.slice(1, row.depth + 1);
+  });
+}
