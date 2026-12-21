@@ -173,48 +173,24 @@ export function agentChildrenCloseNote(terminals: readonly TerminalSession[], pa
 }
 
 /**
- * One top-level sidebar row of a group with the sub-agents listed under it. "parent" stands for a parent terminal that
- * is not in the group (closed, or moved to another group) while its sub-agents still are; it shows as a dimmed row,
- * and `closed` is true when the parent terminal no longer exists at all.
+ * The members of one group plus a stand-in for each sub-agent's parent that is not in the group, placed right before its
+ * first child so the parent heads its children. A stand-in is the parent itself when it lives in another group, or a
+ * closed placeholder (exited, with the saved name) when the parent terminal is gone. Members stay in their order.
  */
-export type AgentSidebarEntry =
-  | { kind: "terminal"; terminal: TerminalSession; children: TerminalSession[] }
-  | { kind: "parent"; parentId: string; name: string; closed: boolean; children: TerminalSession[] };
-
-/**
- * Sidebar rows of a group's terminals: each sub-agent goes under its top-most ancestor in the group, in spawn order.
- * Sub-agents whose parent is not in the group gather under one "parent" row per missing parent.
- */
-export function agentSidebarTree(members: readonly TerminalSession[], allTerminals: readonly TerminalSession[]): AgentSidebarEntry[] {
-  const byId = new Map(members.map((terminal) => [terminal.id, terminal]));
-  const rootKey = (terminal: TerminalSession): string => {
-    let current = terminal;
-    const seen = new Set<string>([current.id]);
-    while (current.parentId !== undefined && byId.has(current.parentId) && !seen.has(current.parentId)) {
-      current = byId.get(current.parentId)!;
-      seen.add(current.id);
-    }
-    return current.parentId !== undefined && !byId.has(current.parentId) ? `parent:${current.parentId}` : current.id;
-  };
-  const entries: AgentSidebarEntry[] = [];
-  const byKey = new Map<string, AgentSidebarEntry>();
+export function withParentStandIns(members: readonly TerminalSession[], allTerminals: readonly TerminalSession[]): TerminalSession[] {
+  const memberIds = new Set(members.map((terminal) => terminal.id));
+  const added = new Set<string>();
+  const result: TerminalSession[] = [];
   for (const terminal of members) {
-    const key = rootKey(terminal);
-    let entry = byKey.get(key);
-    if (!entry) {
-      if (key.startsWith("parent:")) {
-        const parentId = key.slice("parent:".length);
-        const parent = allTerminals.find((item) => item.id === parentId);
-        entry = { kind: "parent", parentId, name: parent?.name ?? terminal.parentName ?? "terminal", closed: !parent, children: [] };
-      } else {
-        entry = { kind: "terminal", terminal: byId.get(key)!, children: [] };
-      }
-      byKey.set(key, entry);
-      entries.push(entry);
+    const parentId = terminal.parentId;
+    if (parentId !== undefined && !memberIds.has(parentId) && !added.has(parentId)) {
+      added.add(parentId);
+      const parent = allTerminals.find((item) => item.id === parentId);
+      result.push(parent ?? { id: parentId, name: terminal.parentName ?? "terminal", shell: terminal.shell, shellLabel: terminal.shellLabel, workingDirectory: null, exited: true });
     }
-    if (key !== terminal.id) entry.children.push(terminal);
+    result.push(terminal);
   }
-  return entries;
+  return result;
 }
 
 /** The counter on a parent row: "1 agent", "2 agents". */
