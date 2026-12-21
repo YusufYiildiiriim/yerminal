@@ -62,7 +62,6 @@
 .app-shell[data-theme] .ts-usage::before { content: "·"; margin-right: 4px; }
 
 /* A parent with sub-agents: the card holds a separate fold arrow (its own wide target) and the select area. */
-.app-shell[data-theme] .ts-tree { display: flex; flex-direction: column; min-width: 0; }
 .app-shell[data-theme] .ts-node { flex-direction: row; align-items: flex-start; gap: 0; padding: 0; cursor: default; }
 .app-shell[data-theme] .ts-node-select {
   flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 8px 0; text-align: left; cursor: pointer;
@@ -84,8 +83,7 @@
 .app-shell[data-theme] .ts-node[data-closed] .ts-dot { opacity: .4; }
 .app-shell[data-theme] .ts-closed-tag { flex: none; color: var(--text-muted); font: var(--mono-sm); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; }
 .app-shell[data-theme] .ts-node .workspace-terminal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-md)/18px var(--font-text); }
-/* Sub-agent rows: indented under the parent on their own guide line, compact, no card frame. */
-.app-shell[data-theme] .ts-subs { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 18px; padding-left: 10px; border-left: 1px solid var(--theme-border); }
+/* Sub-agent rows: compact, no card frame; their indent comes from the .ts-tree-row wrapper. */
 .app-shell[data-theme] .ts-sub {
   display: flex; flex-direction: column; gap: 0; width: 100%; min-width: 0; padding: 4px 8px; text-align: left; cursor: pointer;
   border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit;
@@ -104,3 +102,6 @@
 .app-shell[data-theme] .ts-help svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell[data-theme] .ts-help:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--theme-text); }
 .app-shell[data-theme] .ts-help:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+
+/* Every nested agent row indents by its depth (set inline as --depth, capped at 6). */
+.app-shell[data-theme] .ts-tree-row { min-width: 0; padding-left: calc(min(var(--depth, 0), 6) * 14px); }

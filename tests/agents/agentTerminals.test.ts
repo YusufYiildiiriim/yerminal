@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentSidebarTree, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentClosed, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
+import { addAgentTerminal, agentChildrenCloseNote, agentCountLabel, agentDotStatus, agentPaneView, agentTreeRows, withParentStandIns, applyAgentStatus, dissolveLegacyAgentGroups, hasLegacyAgentGroups, isAgentClosed, isAgentSpawned, isAgentStatusEvent, moveAgentChildrenWithParent, placeAgentTerminal, withAgentsExited, type AgentSpawned } from "../../src/features/agents/agentTerminals";
 import { buildTerminalLayout } from "../../src/features/terminal/terminalLayoutTree";
 import { moveTerminalBetweenGroups } from "../../src/features/terminal/terminalWorkspaceActions";
 import { mcpAddCommand } from "../../src/features/ai-setup/mcpSetup";
@@ -59,9 +59,9 @@ describe("moveAgentChildrenWithParent", () => {
     expect(result.groups[1].layout).toBe(moved.groups[1].layout);
     expect(result.groups[1].activeTerminalId).toBe(moved.groups[1].activeTerminalId);
     expect(result.activeGroupId).toBe("g2");
-    const tree = agentSidebarTree(result.groups[1].terminalIds.map((id) => rows.find((item) => item.id === id) ?? terminal(id)), rows);
-    expect(tree.map((entry) => entry.kind === "terminal" ? [entry.terminal.id, entry.children.map((child) => child.id)] : entry.kind))
-      .toEqual([["y", []], ["p1", ["a1", "a2"]]]);
+    const members = result.groups[1].terminalIds.map((id) => rows.find((item) => item.id === id) ?? terminal(id));
+    expect(agentTreeRows(withParentStandIns(members, rows)).map((row) => `${row.terminal.id}@${row.depth}`))
+      .toEqual(["y@0", "p1@0", "a1@1", "a2@2"]);
   });
   it("returns the same state when nothing has to move", () => {
     const state = groups();
@@ -92,9 +92,8 @@ describe("dissolveLegacyAgentGroups", () => {
     expect(result.groups[1].layout).toBe(before.groups[1].layout);
     expect(result.activeGroupId).toBe("agent");
     expect(result.terminalIds).toEqual(["x", "o1", "p1", "a1", "a2"]);
-    const tree = agentSidebarTree(["p1", "a1", "a2"].map((id) => rows.find((item) => item.id === id) ?? terminal(id)), rows);
-    expect(tree).toHaveLength(1);
-    expect(tree[0]).toMatchObject({ kind: "terminal", terminal: { id: "p1" } });
+    const members = ["p1", "a1", "a2"].map((id) => rows.find((item) => item.id === id) ?? terminal(id));
+    expect(agentTreeRows(withParentStandIns(members, rows)).map((row) => `${row.terminal.id}@${row.depth}`)).toEqual(["p1@0", "a1@1", "a2@2"]);
   });
   it("uses the group id to find the parent of a row without a link, and leaves clean workspaces alone", () => {
     const result = dissolveLegacyAgentGroups(legacy(), [terminal("x"), terminal("p1")]);
@@ -104,22 +103,25 @@ describe("dissolveLegacyAgentGroups", () => {
   });
 });
 
-describe("agentSidebarTree", () => {
-  it("nests sub-agents, including nested ones, under the top-most parent", () => {
+describe("withParentStandIns", () => {
+  it("adds no stand-in when every parent is in the group", () => {
     const rows = [terminal("p1"), terminal("x"), terminal("a1", { parentId: "p1" }), terminal("a2", { parentId: "a1" })];
-    const tree = agentSidebarTree(rows, rows);
-    expect(tree.map((entry) => entry.kind === "terminal" ? [entry.terminal.id, entry.children.map((child) => child.id)] : null))
-      .toEqual([["p1", ["a1", "a2"]], ["x", []]]);
+    expect(withParentStandIns(rows, rows)).toEqual(rows);
   });
-  it("keeps sub-agents of a closed parent under a closed parent row with the saved name", () => {
+  it("keeps a closed parent as a placeholder with the saved name, heading its children", () => {
     const rows = [terminal("a1", { parentId: "p1", parentName: "Main" }), terminal("a2", { parentId: "p1" })];
-    expect(agentSidebarTree(rows, rows)).toEqual([{ kind: "parent", parentId: "p1", name: "Main", closed: true, children: rows }]);
+    const result = withParentStandIns(rows, rows);
+    expect(result.map((item) => item.id)).toEqual(["p1", "a1", "a2"]);
+    expect(result[0]).toMatchObject({ id: "p1", name: "Main", exited: true });
   });
-  it("marks a parent that lives in another group as away, not closed", () => {
+  it("uses a parent that lives in another group as its stand-in", () => {
     const child = terminal("a1", { parentId: "p1" });
-    const [entry] = agentSidebarTree([child], [terminal("p1", { name: "Elsewhere" }), child]);
-    expect(entry).toMatchObject({ kind: "parent", name: "Elsewhere", closed: false });
+    const result = withParentStandIns([child], [terminal("p1", { name: "Elsewhere" }), child]);
+    expect(result[0]).toMatchObject({ id: "p1", name: "Elsewhere", exited: false });
   });
+});
+
+describe("agentCountLabel", () => {
   it("labels the sub-agent count", () => {
     expect(agentCountLabel(1)).toBe("1 agent");
     expect(agentCountLabel(3)).toBe("3 agents");

@@ -1,11 +1,11 @@
 import { displayPath } from "./displayPath";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { terminalMenuItems } from "./terminalLayoutTree";
 import type { TerminalGroup } from "./terminalWorkspaceActions";
 import type { TerminalSession, TerminalWorkspace } from "./terminalTypes";
 import { TerminalSidebarName, TerminalSidebarNameEditor } from "./TerminalSidebarName";
 import { TerminalResourceStat } from "./TerminalResourceStat";
-import { agentCountLabel, agentDotStatus, agentSidebarTree, type AgentSidebarEntry } from "../agents/agentTerminals";
+import { AGENT_TREE_MAX_INDENT, agentCountLabel, agentDotStatus, agentSubtreeIds, agentTreeRows, withParentStandIns, type AgentTreeRow } from "../agents/agentTerminals";
 import { TerminalAttentionBadge } from "./TerminalAttentionBadge";
 import { TerminalResourceSummary } from "./TerminalResourceSummary";
 import { useTerminalResourcePoll } from "./useTerminalResourcePoll";
@@ -120,47 +120,44 @@ export function TerminalsSidebar(props: Props) {
     const row = renaming
       ? <div className={className} key={terminal.id} onClick={select} onContextMenu={openMenu}>{contents}</div>
       : <button className={className} type="button" key={terminal.id} aria-label={"Select terminal " + terminal.name} data-agent-status={agentStatus ?? undefined} aria-pressed={selected} title={terminal.name} onClick={select} onContextMenu={openMenu}>{contents}</button>;
-    if (variant !== "node") return row;
-    // The fold arrow is its own button: it only folds or unfolds; the rest of the card only selects the terminal.
-    const open = !foldedAgentParents.has(terminal.id);
-    return <div className={"ts-card ts-node" + (selected ? " selected" : "")} key={terminal.id}>
-      {foldToggle(terminal.id, terminal.name, open)}
-      {row}
-    </div>;
+    return row;
   };
 
   const foldToggle = (parentId: string, name: string, open: boolean) => <button
-    className="ts-node-toggle" type="button" aria-expanded={open} aria-controls={open ? `ts-subs-${parentId}` : undefined}
+    className="ts-node-toggle" type="button" aria-expanded={open}
     aria-label={`${open ? "Hide" : "Show"} sub-agents of ${name}`} title={open ? "Hide sub-agents" : "Show sub-agents"}
     onClick={() => toggleFolded(parentId)}
   >
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6" /></svg>
   </button>;
 
-  // A parent with sub-agents: its card (with the fold arrow and the "N agents" counter), then the indented sub-agent rows.
-  // A parent that is no longer in the group (closed) stays as a dimmed, unselectable row while its sub-agents remain.
-  const renderEntry = (item: TerminalGroup, entry: AgentSidebarEntry) => {
-    if (entry.kind === "terminal" && entry.children.length === 0) return renderCard(item, entry.terminal);
-    const parentId = entry.kind === "terminal" ? entry.terminal.id : entry.parentId;
-    const name = entry.kind === "terminal" ? entry.terminal.name : entry.name;
-    const open = !foldedAgentParents.has(parentId);
-    const head = entry.kind === "terminal"
-      ? renderCard(item, entry.terminal, "node", entry.children.length)
-      : <div className="ts-card ts-node" data-closed={entry.closed ? "true" : undefined} data-away={entry.closed ? undefined : "true"}>
-        {foldToggle(parentId, name, open)}
-        <div className="ts-node-select" title={entry.closed ? `${name} is closed; its sub-agents keep running` : name}>
+  // One row of the nested agent tree. A top-level terminal keeps its plain card; a row with sub-agents gets a fold toggle.
+  // Every row is indented by its depth through the --depth custom property (capped at AGENT_TREE_MAX_INDENT).
+  // A parent that is not in this group (closed, or living in another group) is a dimmed header row, not selectable.
+  const renderTreeRow = (item: TerminalGroup, row: AgentTreeRow, treeInput: TerminalSession[], memberIds: ReadonlySet<string>) => {
+    const { terminal, depth, hasChildren, expanded } = row;
+    const indent = { "--depth": Math.min(depth, AGENT_TREE_MAX_INDENT) } as CSSProperties;
+    const descendants = agentSubtreeIds(treeInput, terminal.id).length - 1;
+    if (!memberIds.has(terminal.id)) {
+      const closed = !terminals.some((other) => other.id === terminal.id);
+      const name = terminal.name;
+      return <div key={"parent-" + terminal.id} className="ts-tree-row ts-card ts-node" style={indent} data-closed={closed ? "true" : undefined} data-away={closed ? undefined : "true"}>
+        {hasChildren && foldToggle(terminal.id, name, expanded)}
+        <div className="ts-node-select" title={closed ? `${name} is closed; its sub-agents keep running` : name}>
           <span className="ts-card-head">
             <span className="ts-dot" data-status="idle" aria-hidden="true" />
             <span className="workspace-terminal-name">{name}</span>
-            {entry.closed && <span className="ts-closed-tag">closed</span>}
-            <span className="ts-agent-count">{agentCountLabel(entry.children.length)}</span>
+            {closed && <span className="ts-closed-tag">closed</span>}
+            {descendants > 0 && <span className="ts-agent-count">{agentCountLabel(descendants)}</span>}
           </span>
-          {entry.children[0]?.workingDirectory && <span className="ts-card-line"><bdo dir="ltr">{displayPath(entry.children[0].workingDirectory)}</bdo></span>}
         </div>
       </div>;
-    return <div className="ts-tree" key={`tree-${parentId}`}>
-      {head}
-      {open && <div className="ts-subs" id={`ts-subs-${parentId}`} role="group" aria-label={`Sub-agents of ${name}`}>{entry.children.map((child) => renderCard(item, child, "sub"))}</div>}
+    }
+    if (depth === 0 && !hasChildren) return renderCard(item, terminal);
+    const selected = terminal.id === activeTerminalId;
+    return <div key={terminal.id} className={"ts-tree-row" + (hasChildren ? " ts-card ts-node" : "") + (hasChildren && selected ? " selected" : "")} style={indent}>
+      {hasChildren && foldToggle(terminal.id, terminal.name, expanded)}
+      {renderCard(item, terminal, hasChildren ? "node" : "sub", descendants)}
     </div>;
   };
 
@@ -181,7 +178,9 @@ export function TerminalsSidebar(props: Props) {
       {terminalGroups.map((item) => {
         const active = item.id === group?.id;
         const members = terminalsOf(item);
-        const entries = agentSidebarTree(members, terminals);
+        const treeInput = withParentStandIns(members, terminals);
+        const memberIds = new Set(members.map((terminal) => terminal.id));
+        const rows = agentTreeRows(treeInput, foldedAgentParents);
         return <section className="ts-group" key={item.id} aria-label={`Terminal group ${item.name}`} data-active={active ? "true" : undefined}>
           <div className="ts-group-row">
             {renamingGroupId === item.id
@@ -197,7 +196,7 @@ export function TerminalsSidebar(props: Props) {
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
             </ActionMenu>
           </div>
-          <div className="ts-cards">{entries.map((entry) => renderEntry(item, entry))}</div>
+          <div className="ts-cards">{rows.map((row) => renderTreeRow(item, row, treeInput, memberIds))}</div>
         </section>;
       })}
       {terminalGroups.length === 0 && <div className="ts-empty">No terminal groups</div>}

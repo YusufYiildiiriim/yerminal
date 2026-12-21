@@ -173,48 +173,24 @@ export function agentChildrenCloseNote(terminals: readonly TerminalSession[], pa
 }
 
 /**
- * One top-level sidebar row of a group with the sub-agents listed under it. "parent" stands for a parent terminal that
- * is not in the group (closed, or moved to another group) while its sub-agents still are; it shows as a dimmed row,
- * and `closed` is true when the parent terminal no longer exists at all.
+ * The members of one group plus a stand-in for each sub-agent's parent that is not in the group, placed right before its
+ * first child so the parent heads its children. A stand-in is the parent itself when it lives in another group, or a
+ * closed placeholder (exited, with the saved name) when the parent terminal is gone. Members stay in their order.
  */
-export type AgentSidebarEntry =
-  | { kind: "terminal"; terminal: TerminalSession; children: TerminalSession[] }
-  | { kind: "parent"; parentId: string; name: string; closed: boolean; children: TerminalSession[] };
-
-/**
- * Sidebar rows of a group's terminals: each sub-agent goes under its top-most ancestor in the group, in spawn order.
- * Sub-agents whose parent is not in the group gather under one "parent" row per missing parent.
- */
-export function agentSidebarTree(members: readonly TerminalSession[], allTerminals: readonly TerminalSession[]): AgentSidebarEntry[] {
-  const byId = new Map(members.map((terminal) => [terminal.id, terminal]));
-  const rootKey = (terminal: TerminalSession): string => {
-    let current = terminal;
-    const seen = new Set<string>([current.id]);
-    while (current.parentId !== undefined && byId.has(current.parentId) && !seen.has(current.parentId)) {
-      current = byId.get(current.parentId)!;
-      seen.add(current.id);
-    }
-    return current.parentId !== undefined && !byId.has(current.parentId) ? `parent:${current.parentId}` : current.id;
-  };
-  const entries: AgentSidebarEntry[] = [];
-  const byKey = new Map<string, AgentSidebarEntry>();
+export function withParentStandIns(members: readonly TerminalSession[], allTerminals: readonly TerminalSession[]): TerminalSession[] {
+  const memberIds = new Set(members.map((terminal) => terminal.id));
+  const added = new Set<string>();
+  const result: TerminalSession[] = [];
   for (const terminal of members) {
-    const key = rootKey(terminal);
-    let entry = byKey.get(key);
-    if (!entry) {
-      if (key.startsWith("parent:")) {
-        const parentId = key.slice("parent:".length);
-        const parent = allTerminals.find((item) => item.id === parentId);
-        entry = { kind: "parent", parentId, name: parent?.name ?? terminal.parentName ?? "terminal", closed: !parent, children: [] };
-      } else {
-        entry = { kind: "terminal", terminal: byId.get(key)!, children: [] };
-      }
-      byKey.set(key, entry);
-      entries.push(entry);
+    const parentId = terminal.parentId;
+    if (parentId !== undefined && !memberIds.has(parentId) && !added.has(parentId)) {
+      added.add(parentId);
+      const parent = allTerminals.find((item) => item.id === parentId);
+      result.push(parent ?? { id: parentId, name: terminal.parentName ?? "terminal", shell: terminal.shell, shellLabel: terminal.shellLabel, workingDirectory: null, exited: true });
     }
-    if (key !== terminal.id) entry.children.push(terminal);
+    result.push(terminal);
   }
-  return entries;
+  return result;
 }
 
 /** The counter on a parent row: "1 agent", "2 agents". */
@@ -253,4 +229,65 @@ export function agentDotStatus(terminal: TerminalSession): AgentStatus | null {
  */
 export function withAgentsExited<T extends { exited: boolean; parentId?: string }>(terminals: readonly T[]): T[] {
   return terminals.map((terminal) => terminal.parentId !== undefined && !terminal.exited ? { ...terminal, exited: true } : terminal);
+}
+
+/** The deepest indent the panel draws; deeper rows keep their real depth in data but indent no further. */
+export const AGENT_TREE_MAX_INDENT = 6;
+
+/** One visible row of the nested agent tree, in display order. */
+export type AgentTreeRow = { terminal: TerminalSession; depth: number; hasChildren: boolean; expanded: boolean };
+
+/**
+ * Flattens terminals into a nested tree in display order: each agent sits right under its parent, children in spawn
+ * (array) order. Depth is computed from parentId, never read from the backend. A terminal whose parent is not in the
+ * list (or has no parent) is a root. Rows under a collapsed agent are left out. Cycles in parentId are broken so every
+ * terminal appears at most once.
+ */
+export function agentTreeRows(terminals: readonly TerminalSession[], collapsed: ReadonlySet<string> = new Set()): AgentTreeRow[] {
+  const ids = new Set(terminals.map((terminal) => terminal.id));
+  const childrenOf = new Map<string, TerminalSession[]>();
+  const roots: TerminalSession[] = [];
+  for (const terminal of terminals) {
+    if (terminal.parentId !== undefined && terminal.parentId !== terminal.id && ids.has(terminal.parentId)) {
+      childrenOf.set(terminal.parentId, [...(childrenOf.get(terminal.parentId) ?? []), terminal]);
+    } else {
+      roots.push(terminal);
+    }
+  }
+  const visited = new Set<string>();
+  const rows: AgentTreeRow[] = [];
+  const visit = (terminal: TerminalSession, depth: number, hidden: boolean) => {
+    if (visited.has(terminal.id)) return;
+    visited.add(terminal.id);
+    const children = childrenOf.get(terminal.id) ?? [];
+    const expanded = !collapsed.has(terminal.id);
+    if (!hidden) rows.push({ terminal, depth, hasChildren: children.length > 0, expanded });
+    for (const child of children) visit(child, depth + 1, hidden || !expanded);
+  };
+  for (const root of roots) visit(root, 0, false);
+  // Only a parent cycle leaves terminals unvisited; show them as roots so nothing disappears.
+  for (const terminal of terminals) visit(terminal, 0, false);
+  return rows;
+}
+
+/** The ids of a terminal and every sub-agent below it (transitively), in spawn order. Empty when the id is unknown. */
+export function agentSubtreeIds(terminals: readonly TerminalSession[], rootId: string): string[] {
+  if (!terminals.some((terminal) => terminal.id === rootId)) return [];
+  const drop = new Set<string>([rootId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const terminal of terminals) {
+      if (!drop.has(terminal.id) && terminal.parentId !== undefined && drop.has(terminal.parentId)) {
+        drop.add(terminal.id);
+        grew = true;
+      }
+    }
+  }
+  return terminals.filter((terminal) => drop.has(terminal.id)).map((terminal) => terminal.id);
+}
+
+/** The terminal list without a closed terminal and all of its sub-agents. Unknown id: the same rows, as a new array. */
+export function removeAgentSubtree(terminals: readonly TerminalSession[], closedId: string): TerminalSession[] {
+  const dropped = new Set(agentSubtreeIds(terminals, closedId));
+  return terminals.filter((terminal) => !dropped.has(terminal.id));
 }
