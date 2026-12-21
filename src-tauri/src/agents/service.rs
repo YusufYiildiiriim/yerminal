@@ -1,5 +1,6 @@
 //! The sub-agent operations behind the `agent_*` bridge methods, for a caller terminal that the
-//! bridge already resolved. Ownership: a terminal sees and controls only the sub-agents it started.
+//! bridge already resolved. Ownership: a terminal sees and controls the sub-agents it started and
+//! everything below them.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -29,8 +30,10 @@ pub const MAX_SUMMARY_CHARS: usize = 8_000;
 impl From<RegistryError> for AgentError {
     fn from(error: RegistryError) -> Self {
         match error {
-            RegistryError::Nested => AgentError::NestedNotAllowed,
-            RegistryError::Limit => AgentError::LimitReached,
+            RegistryError::Depth { max } => AgentError::DepthLimit(format!(
+                "The agent tree may be at most {max} levels deep; this agent cannot start sub-agents of its own"
+            )),
+            RegistryError::Limit(message) => AgentError::LimitReached(message),
             RegistryError::NotFound => AgentError::NotFound,
             RegistryError::NotASubAgent => AgentError::NotASubAgent,
         }
@@ -100,9 +103,6 @@ fn permission_args<H: AgentHost>(
 /// Starts a sub-agent of `parent` running `request.task`; emits `agent-spawned`.
 pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Result<AgentRecord, AgentError> {
     let registry = host.registry();
-    if registry.is_sub_agent(parent) {
-        return Err(AgentError::NestedNotAllowed);
-    }
     let tool = request.tool.as_deref().unwrap_or(DEFAULT_TOOL).to_owned();
     let profile = host
         .resolve_profile(&tool)
@@ -138,7 +138,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         report: None,
         final_text: None,
     };
-    registry.add(record.clone())?;
+    registry.add(record.clone(), &host.limits())?;
     let spec = StartSpec {
         id: record.id.clone(),
         profile_id: profile.id,
@@ -168,12 +168,28 @@ pub fn views_read<H: AgentHost>(host: &H, parent: &str, records: &[AgentRecord])
     for record in records.iter().filter(|r| r.report.is_some()) {
         host.withdraw_line(parent, &record.id);
     }
-    records.iter().map(AgentRecord::view).collect()
+    let registry = host.registry();
+    records
+        .iter()
+        .map(|record| {
+            let mut view = record.view();
+            view["depth"] = json!(registry.depth_of(&record.id));
+            view["parent"] = json!(record.parent);
+            view
+        })
+        .collect()
 }
 
+/// The direct sub-agents of `parent`.
 pub fn list<H: AgentHost>(host: &H, parent: &str) -> Value {
-    let children = host.registry().children(parent);
-    json!({ "agents": views_read(host, parent, &children) })
+    list_with(host, parent, false)
+}
+
+/// The sub-agents of `parent`: the direct ones, or every descendant when `recursive`.
+pub fn list_with<H: AgentHost>(host: &H, parent: &str, recursive: bool) -> Value {
+    let registry = host.registry();
+    let records = if recursive { registry.descendants(parent) } else { registry.children(parent) };
+    json!({ "agents": views_read(host, parent, &records) })
 }
 
 pub fn status<H: AgentHost>(host: &H, parent: &str, id: &str) -> Result<Value, AgentError> {
@@ -207,21 +223,52 @@ pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Resul
     Ok(json!({ "sent": true }))
 }
 
-/// `agent_close`: closes the sub-agent terminal `id` of `parent` (running or finished) like the
-/// user closing it, and forgets it; emits `agent-closed`. It is taken out of the registry before
-/// the terminal closes, so the watcher never reports that exit to the parent. When the terminal
-/// does not close, the record goes back and any queued notice stays.
-pub fn close<H: AgentHost>(host: &H, parent: &str, id: &str) -> Result<Value, AgentError> {
+/// What a closed descendant showed last: the kept text, or the screen it still had.
+fn last_text<H: AgentHost>(host: &H, record: &AgentRecord) -> Option<String> {
+    record.final_text.clone().or_else(|| {
+        host.screen(&record.id).map(|source| last_lines(source.data.as_bytes(), source.cols, source.rows, MAX_LINES))
+    })
+}
+
+/// `agent_close`: closes the sub-agent terminal `id` below `caller` (running or finished) like
+/// the user closing it, and forgets it; emits `agent-closed` for each closed terminal. With
+/// `close_cascade` its whole subtree closes first, children before parents, and the reply lists
+/// them with their reports and last text under `agents`; without, its children move to its
+/// parent. The records are taken out of the registry before the terminals close, so the watcher
+/// never reports those exits. When a terminal does not close, it and the ones not yet closed go
+/// back and any queued notice stays.
+pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, AgentError> {
     let registry = host.registry();
-    let (at, record) = registry.take(parent, id)?;
-    if let Err(error) = host.close(&record.id) {
-        registry.restore(at, record);
-        return Err(AgentError::Internal(format!("Could not close the sub-agent: {error}")));
+    let taken = registry.take(caller, id, host.limits().close_cascade)?;
+    let reparented = taken.reparented;
+    let mut entries = taken.entries;
+    let mut closed_below: Vec<Value> = Vec::new();
+    let total = entries.len();
+    for index in 0..total {
+        let record = entries[0].1.clone();
+        let text = last_text(host, &record);
+        if let Err(error) = host.close(&record.id) {
+            registry.restore(entries, &reparented);
+            registry.closed();
+            return Err(AgentError::Internal(format!("Could not close the sub-agent: {error}")));
+        }
+        entries.remove(0);
+        host.withdraw_line(&record.parent, &record.id);
+        host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
+        if index + 1 < total {
+            let mut view = record.view();
+            if let Some(text) = text {
+                view["final_text"] = json!(text);
+            }
+            closed_below.push(view);
+        }
     }
     registry.closed();
-    host.withdraw_line(parent, &record.id);
-    host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
-    Ok(json!({ "closed": true }))
+    let mut reply = json!({ "closed": true });
+    if !closed_below.is_empty() {
+        reply["agents"] = json!(closed_below);
+    }
+    Ok(reply)
 }
 
 /// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes or
@@ -250,14 +297,28 @@ pub fn report_line(record: &AgentRecord) -> String {
     }
 }
 
-/// `agent_report` from the sub-agent terminal `child`: stores it, wakes the waiters, emits
-/// `agent-status` and queues the notice for the parent.
+/// `agent_report` from the sub-agent terminal `child` to its parent; see [`report_to`].
 pub fn report<H: AgentHost>(host: &H, child: &str, report: Report) -> Result<Value, AgentError> {
+    report_to(host, child, report, None)
+}
+
+/// `agent_report` from the sub-agent terminal `child`: stores it, wakes the waiters, emits
+/// `agent-status` and queues the notice for the parent, or for the ancestor `to` when given.
+pub fn report_to<H: AgentHost>(host: &H, child: &str, report: Report, to: Option<&str>) -> Result<Value, AgentError> {
     if report.summary.chars().count() > MAX_SUMMARY_CHARS {
         return Err(AgentError::BadRequest(format!("The summary is longer than {MAX_SUMMARY_CHARS} characters")));
     }
-    let record = host.registry().report(child, report)?;
+    let registry = host.registry();
+    if let Some(to) = to {
+        if !registry.is_sub_agent(child) {
+            return Err(AgentError::NotASubAgent);
+        }
+        if !registry.is_ancestor(to, child) {
+            return Err(AgentError::BadRequest(format!("`{to}` is not an ancestor of this agent")));
+        }
+    }
+    let record = registry.report(child, report)?;
     host.emit(STATUS_EVENT, status_payload(&record));
-    host.queue_line(&record.parent, &record.id, &report_line(&record));
+    host.queue_line(to.unwrap_or(&record.parent), &record.id, &report_line(&record));
     Ok(json!({ "accepted": true }))
 }

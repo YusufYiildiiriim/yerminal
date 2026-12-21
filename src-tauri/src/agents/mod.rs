@@ -1,6 +1,6 @@
 //! Sub-agent terminals: an agent running in a terminal starts other agents in new terminals
-//! through the bridge (`agent_*` methods), follows them and reads their reports. One level deep:
-//! a sub-agent cannot start its own sub-agents.
+//! through the bridge (`agent_*` methods), follows them and reads their reports. Sub-agents may
+//! start their own, up to the `[limits]` of `agents.toml`.
 
 pub mod host;
 pub mod permission;
@@ -26,10 +26,11 @@ use registry::AgentRegistry;
 pub enum AgentError {
     NotInTerminal,
     NotFound,
-    LimitReached,
+    LimitReached(String),
     TaskTooLong(String),
     NotASubAgent,
-    NestedNotAllowed,
+    /// The agent tree would be deeper than allowed (message).
+    DepthLimit(String),
     UnknownProfile(String),
     /// The profile has no flags for the asked permission level (message).
     PermissionUnsupported(String),

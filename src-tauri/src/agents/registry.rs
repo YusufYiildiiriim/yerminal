@@ -8,10 +8,26 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
-/// Most sub-agents one terminal may run at once (exited ones do not count).
-pub const MAX_PER_PARENT: usize = 8;
-/// Exited sub-agents kept per parent, so they can still be listed and read; older ones are dropped.
-const MAX_ENDED_PER_PARENT: usize = 32;
+/// Limits of the agent tree, read from the `[limits]` table of `agents.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Deepest agent a tree may hold (a sub-agent of a terminal has depth 1).
+    pub max_depth: usize,
+    /// Most live (not exited) direct sub-agents of one parent.
+    pub max_live_per_parent: usize,
+    /// Most live sub-agents in the whole run.
+    pub max_live_total: usize,
+    /// Exited sub-agents kept per parent, so they can still be listed and read; older ones are dropped.
+    pub max_ended_per_parent: usize,
+    /// Closing an agent closes its whole subtree; when false its children move to its parent.
+    pub close_cascade: bool,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { max_depth: 4, max_live_per_parent: 16, max_live_total: 64, max_ended_per_parent: 32, close_cascade: true }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -85,12 +101,12 @@ impl AgentRecord {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegistryError {
-    /// The parent is itself a sub-agent.
-    Nested,
-    /// The parent already runs [`MAX_PER_PARENT`] sub-agents.
-    Limit,
+    /// The new agent would be deeper than `max_depth`.
+    Depth { max: usize },
+    /// A live-agent limit is reached.
+    Limit(String),
     /// No such sub-agent, or it belongs to another terminal.
     NotFound,
     /// The terminal is not a sub-agent.
@@ -117,20 +133,48 @@ impl AgentRegistry {
         self.lock().iter().any(|a| a.id == id)
     }
 
-    /// Checks depth and limit and adds `record`, atomically.
-    pub fn add(&self, record: AgentRecord) -> Result<(), RegistryError> {
+    /// Depth of the terminal `id`: 0 for a terminal that is not a sub-agent, 1 for a sub-agent
+    /// started by one, and so on.
+    pub fn depth_of(&self, id: &str) -> usize {
+        depth_in(&self.lock(), id)
+    }
+
+    /// Whether `anc` is a strict ancestor of the sub-agent `id`.
+    pub fn is_ancestor(&self, anc: &str, id: &str) -> bool {
+        ancestor_in(&self.lock(), anc, id)
+    }
+
+    /// Every sub-agent below `root` (children, their children, ...), parents before children.
+    pub fn descendants(&self, root: &str) -> Vec<AgentRecord> {
+        descendants_in(&self.lock(), root)
+    }
+
+    /// Checks depth and limits and adds `record`, atomically.
+    pub fn add(&self, record: AgentRecord, limits: &Limits) -> Result<(), RegistryError> {
         let mut agents = self.lock();
-        if agents.iter().any(|a| a.id == record.parent) {
-            return Err(RegistryError::Nested);
+        if depth_in(&agents, &record.parent) + 1 > limits.max_depth {
+            return Err(RegistryError::Depth { max: limits.max_depth });
         }
         let live = agents.iter().filter(|a| a.parent == record.parent && a.status != AgentStatus::Exited).count();
-        if live >= MAX_PER_PARENT {
-            return Err(RegistryError::Limit);
+        if live >= limits.max_live_per_parent {
+            return Err(RegistryError::Limit(format!(
+                "This agent already runs {} sub-agents, the most it may; wait for one to finish",
+                limits.max_live_per_parent
+            )));
         }
+        let total = agents.iter().filter(|a| a.status != AgentStatus::Exited).count();
+        if total >= limits.max_live_total {
+            return Err(RegistryError::Limit(format!(
+                "{} sub-agents already run, the most that may run at once; wait for one to finish",
+                limits.max_live_total
+            )));
+        }
+        // Drop the oldest exited sub-agent of this parent that has no children of its own.
         let ended: Vec<usize> = (0..agents.len())
             .filter(|&i| agents[i].parent == record.parent && agents[i].status == AgentStatus::Exited)
+            .filter(|&i| !agents.iter().any(|a| a.parent == agents[i].id))
             .collect();
-        if ended.len() >= MAX_ENDED_PER_PARENT {
+        if ended.len() >= limits.max_ended_per_parent {
             agents.remove(ended[0]);
         }
         agents.push(record);
@@ -142,19 +186,51 @@ impl AgentRegistry {
         self.lock().retain(|a| a.id != id);
     }
 
-    /// Takes the sub-agent `id` of `parent` out while its terminal closes; returns its place for
-    /// [`Self::restore`]. Waiters are not woken: call [`Self::closed`] once the close succeeded.
-    pub fn take(&self, parent: &str, id: &str) -> Result<(usize, AgentRecord), RegistryError> {
+    /// Takes the sub-agent `id` (a descendant of `caller`) out while its terminal closes. With
+    /// `cascade` its whole subtree goes too, children first; without, its children move to its
+    /// parent. Returns the places for [`Self::restore`]. Waiters are not woken: call
+    /// [`Self::closed`] once the close succeeded.
+    pub fn take(&self, caller: &str, id: &str, cascade: bool) -> Result<Taken, RegistryError> {
         let mut agents = self.lock();
-        let at = agents.iter().position(|a| a.id == id && a.parent == parent).ok_or(RegistryError::NotFound)?;
-        Ok((at, agents.remove(at)))
+        if !owned_in(&agents, caller, id) {
+            return Err(RegistryError::NotFound);
+        }
+        let mut order: Vec<String> = Vec::new();
+        let mut reparented = Vec::new();
+        if cascade {
+            order.extend(descendants_in(&agents, id).into_iter().rev().map(|a| a.id));
+        } else {
+            let new_parent = agents.iter().find(|a| a.id == id).map(|a| a.parent.clone()).unwrap_or_default();
+            for child in agents.iter_mut().filter(|a| a.parent == id) {
+                child.parent = new_parent.clone();
+                reparented.push(child.id.clone());
+            }
+        }
+        order.push(id.to_owned());
+        let mut entries = Vec::new();
+        for taken in order {
+            if let Some(at) = agents.iter().position(|a| a.id == taken) {
+                entries.push((at, agents.remove(at)));
+            }
+        }
+        Ok(Taken { entries, reparented })
     }
 
-    /// Puts back a record [`Self::take`] took (its terminal did not close), at its old place.
-    pub fn restore(&self, at: usize, record: AgentRecord) {
+    /// Puts back records [`Self::take`] took (their terminals did not close), at their old places.
+    /// `entries` are the taken ones not yet closed, in taking order; `reparented` goes back under
+    /// the last of them (the agent whose close was asked).
+    pub fn restore(&self, entries: Vec<(usize, AgentRecord)>, reparented: &[String]) {
         let mut agents = self.lock();
-        let at = at.min(agents.len());
-        agents.insert(at, record);
+        let owner = entries.last().map(|(_, a)| a.id.clone());
+        for (at, record) in entries.into_iter().rev() {
+            let at = at.min(agents.len());
+            agents.insert(at, record);
+        }
+        if let Some(owner) = owner {
+            for agent in agents.iter_mut().filter(|a| reparented.contains(&a.id)) {
+                agent.parent = owner.clone();
+            }
+        }
     }
 
     /// Wakes the waiters after a taken sub-agent's terminal closed.
@@ -167,9 +243,13 @@ impl AgentRegistry {
         self.lock().iter().filter(|a| a.parent == parent).cloned().collect()
     }
 
-    /// The sub-agent `id` when it belongs to `parent`.
-    pub fn owned(&self, parent: &str, id: &str) -> Result<AgentRecord, RegistryError> {
-        self.lock().iter().find(|a| a.id == id && a.parent == parent).cloned().ok_or(RegistryError::NotFound)
+    /// The sub-agent `id` when `caller` started it or is one of its ancestors.
+    pub fn owned(&self, caller: &str, id: &str) -> Result<AgentRecord, RegistryError> {
+        let agents = self.lock();
+        if !owned_in(&agents, caller, id) {
+            return Err(RegistryError::NotFound);
+        }
+        agents.iter().find(|a| a.id == id).cloned().ok_or(RegistryError::NotFound)
     }
 
     /// Stores the report of the sub-agent `child` and wakes the waiters. A newer report replaces an
@@ -258,7 +338,66 @@ impl AgentRegistry {
 
     fn split(&self, parent: &str, ids: &[String]) -> (Vec<AgentRecord>, Vec<AgentRecord>) {
         let agents = self.lock();
-        let records = ids.iter().filter_map(|id| agents.iter().find(|a| &a.id == id && a.parent == parent).cloned());
+        let records = ids
+            .iter()
+            .filter(|id| owned_in(&agents, parent, id))
+            .filter_map(|id| agents.iter().find(|a| &a.id == id).cloned());
         records.partition(AgentRecord::finished)
     }
+}
+
+/// Records [`AgentRegistry::take`] removed, with their old places.
+#[derive(Debug)]
+pub struct Taken {
+    /// `(place, record)` in taking order: children before parents, the closed agent last.
+    pub entries: Vec<(usize, AgentRecord)>,
+    /// Children that moved to the closed agent's parent.
+    pub reparented: Vec<String>,
+}
+
+fn depth_in(agents: &[AgentRecord], id: &str) -> usize {
+    let mut depth = 0;
+    let mut current = id;
+    while let Some(agent) = agents.iter().find(|a| a.id == current) {
+        depth += 1;
+        current = &agent.parent;
+        if depth > agents.len() {
+            break;
+        }
+    }
+    depth
+}
+
+fn ancestor_in(agents: &[AgentRecord], anc: &str, id: &str) -> bool {
+    let mut current = id;
+    for _ in 0..=agents.len() {
+        let Some(agent) = agents.iter().find(|a| a.id == current) else { return false };
+        if agent.parent == anc {
+            return true;
+        }
+        current = &agent.parent;
+    }
+    false
+}
+
+fn owned_in(agents: &[AgentRecord], caller: &str, id: &str) -> bool {
+    ancestor_in(agents, caller, id)
+}
+
+/// Breadth-first, so every record comes after its parent.
+fn descendants_in(agents: &[AgentRecord], root: &str) -> Vec<AgentRecord> {
+    let mut found: Vec<AgentRecord> = Vec::new();
+    let mut next = 0;
+    let mut parents: Vec<String> = vec![root.to_owned()];
+    while next < parents.len() {
+        let parent = parents[next].clone();
+        next += 1;
+        for child in agents.iter().filter(|a| a.parent == parent) {
+            if child.id != root && !found.iter().any(|f| f.id == child.id) {
+                found.push(child.clone());
+                parents.push(child.id.clone());
+            }
+        }
+    }
+    found
 }

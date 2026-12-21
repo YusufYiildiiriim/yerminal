@@ -348,3 +348,36 @@ fn inherits_models_when_empty() {
     assert_eq!(find("agy").level_notes, bundled_of("antigravity").level_notes);
     assert_eq!(find("agy").model_flag, None);
 }
+
+#[test]
+fn limits_come_from_the_limits_table() {
+    let (limits, warnings) = parse_limits("[limits]\nmax_depth = 2\nmax_live_per_parent = 3\nmax_live_total = 5\nmax_ended_per_parent = 7\nclose_cascade = false\n");
+    assert_eq!(
+        limits,
+        crate::agents::registry::Limits {
+            max_depth: 2,
+            max_live_per_parent: 3,
+            max_live_total: 5,
+            max_ended_per_parent: 7,
+            close_cascade: false
+        }
+    );
+    assert!(warnings.is_empty());
+}
+
+#[test]
+fn invalid_limits_fall_back_to_the_defaults() {
+    let defaults = crate::agents::registry::Limits::default();
+    assert_eq!(parse_limits("").0, defaults);
+    assert_eq!(parse_limits("not toml [").0, defaults);
+    let (limits, warnings) = parse_limits(
+        "[limits]\nmax_depth = 0\nmax_live_per_parent = -3\nmax_live_total = \"many\"\nmax_ended_per_parent = 9\nclose_cascade = 1\n",
+    );
+    assert_eq!(limits, crate::agents::registry::Limits { max_ended_per_parent: 9, ..defaults });
+    assert_eq!(warnings.len(), 4);
+}
+
+#[test]
+fn the_bundled_file_has_the_default_limits() {
+    assert_eq!(parse_limits(include_str!("../../../agents.toml")), (crate::agents::registry::Limits::default(), vec![]));
+}
