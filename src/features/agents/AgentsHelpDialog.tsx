@@ -1,66 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { CopyCode } from "../ai-setup/mcpSetup";
+import { LEVELS, commandLine, groupProviders, type AgentProfileDetail } from "./agentProviders";
 import "../app-panel/add-with-ai.css";
 import "./agents-help.css";
 
-type Level = "ask" | "edits" | "full";
-const LEVELS: Level[] = ["ask", "edits", "full"];
-
-export type AgentProfileDetail = {
-  id: string;
-  name: string;
-  command: string;
-  args: string[];
-  promptFlag?: string | null;
-  models?: string[];
-  modelFlag?: string | null;
-  levelNotes?: Partial<Record<Level, string>>;
-  maxPermission: Level;
-  permissionArgs: Record<Level, string[]>;
-  supported: Level[];
-  canMain: boolean;
-  canSub: boolean;
-  configPath: string;
-};
+export type { AgentProfileDetail };
 
 const iconProps = { viewBox: "0 0 24 24", "aria-hidden": true, focusable: false } as const;
 
-function commandLine(profile: AgentProfileDetail, model: string | null, level: Level): string {
-  const parts = [profile.command, ...profile.args];
-  if (model !== null && profile.modelFlag) parts.push(profile.modelFlag, model);
-  parts.push(...(profile.permissionArgs[level] ?? []));
-  return parts.join(" ");
-}
-
-function ProviderRows({ profile }: { profile: AgentProfileDetail }) {
-  const models = profile.models ?? [];
-  const rows: (string | null)[] = models.length > 0 ? models : [null];
-  const notes = profile.levelNotes ?? {};
+function ProviderColumns({ profiles }: { profiles: AgentProfileDetail[] }) {
+  const groups = useMemo(() => groupProviders(profiles), [profiles]);
+  const [groupKey, setGroupKey] = useState(groups[0].key);
+  const [entryKey, setEntryKey] = useState<string | null>(null);
+  const group = groups.find((item) => item.key === groupKey) ?? groups[0];
+  const entry = group.entries.find((item) => item.key === entryKey) ?? group.entries[0];
+  const owner = entry.owner;
+  const notes = owner.levelNotes ?? {};
   return (
-    <>
-      {rows.map((model, index) => (
-        <tr key={model ?? "default"} className="agents-help-row" data-first={index === 0 ? "true" : "false"}>
-          {index === 0 && (
-            <th scope="rowgroup" rowSpan={rows.length} className="agents-help-provider">
-              <span className="agents-help-provider-name">{profile.name}</span>
-              <span className="agents-help-provider-meta">{`max: ${profile.maxPermission}`}</span>
-            </th>
-          )}
-          <td className="agents-help-model">{model ?? "default"}</td>
-          <td className="agents-help-commands">
-            {LEVELS.map((level) => (
-              <div key={level} className="agents-help-command">
-                <span className="agents-help-level" title={notes[level]}>{level}</span>
-                {profile.supported.includes(level)
-                  ? <CopyCode text={commandLine(profile, model, level)} label={`Copy ${level} command for ${profile.name} ${model ?? "default"}`} />
-                  : <span className="agents-help-unsupported">unsupported</span>}
-              </div>
-            ))}
-          </td>
-        </tr>
-      ))}
-    </>
+    <div className="agents-help-columns">
+      <section className="agents-help-col" aria-labelledby="agents-help-col-provider">
+        <h3 id="agents-help-col-provider" className="agents-help-col-head">Provider</h3>
+        <ul className="agents-help-list">
+          {groups.map((item) => (
+            <li key={item.key}>
+              <button type="button" className="agents-help-item" aria-pressed={item.key === group.key}
+                onClick={() => { setGroupKey(item.key); setEntryKey(null); }}>
+                <span className="agents-help-provider-name">{item.name}</span>
+                <span className="agents-help-provider-meta">{`max: ${item.maxPermission}`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="agents-help-col" aria-labelledby="agents-help-col-model">
+        <h3 id="agents-help-col-model" className="agents-help-col-head">Model</h3>
+        <ul className="agents-help-list">
+          {group.entries.map((item) => (
+            <li key={item.key}>
+              <button type="button" className="agents-help-item" aria-pressed={item.key === entry.key}
+                onClick={() => setEntryKey(item.key)}>
+                <span className="agents-help-model">{item.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="agents-help-col" aria-labelledby="agents-help-col-perms">
+        <h3 id="agents-help-col-perms" className="agents-help-col-head">Permissions</h3>
+        <ul className="agents-help-list agents-help-perms">
+          {LEVELS.map((level) => (
+            <li key={level} className="agents-help-command">
+              <span className="agents-help-level">{level}</span>
+              {notes[level] && <span className="agents-help-level-note">{notes[level]}</span>}
+              {owner.supported.includes(level)
+                ? <CopyCode text={commandLine(entry, level)} label={`Copy ${level} command for ${group.name} ${entry.label}`} />
+                : <span className="agents-help-unsupported">unsupported</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
 
@@ -110,18 +110,7 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
           {error !== null && <p className="agents-help-note" role="alert">{`Could not load agent profiles: ${error}`}</p>}
           {profiles !== null && profiles.length === 0 && <p className="agents-help-note">No agent profiles are configured.</p>}
           {profiles !== null && profiles.length > 0 && (
-            <table className="agents-help-table" aria-label="Agent launch commands">
-              <thead>
-                <tr>
-                  <th scope="col">Provider</th>
-                  <th scope="col">Model</th>
-                  <th scope="col">Commands</th>
-                </tr>
-              </thead>
-              <tbody>
-                {profiles.map((profile) => <ProviderRows key={profile.id} profile={profile} />)}
-              </tbody>
-            </table>
+            <ProviderColumns profiles={profiles} />
           )}
         </div>
         <div className="add-ai-footer agents-help-footer">
