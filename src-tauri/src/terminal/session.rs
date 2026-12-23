@@ -13,15 +13,17 @@ use super::job::ProcessJob;
 use super::input::InputQueue;
 use super::launch::{resolve_program, resolve_shell, resolve_working_directory};
 use super::output::{OutputSink, SessionOutput};
-use super::profiles::load_agent_profiles;
+use super::profiles::find_agent_profile;
 use super::reader::{spawn_output_reader, OutputGate};
 use super::resources::{read_process_start_time, TerminalProcessRoot};
 use super::{ShellKind, TerminalInfo};
 
+mod agent;
 mod idle;
 mod reap;
 #[cfg(test)]
 use reap::reap_all_bounded;
+pub use agent::{resolve_agent_directory, resolve_agent_program, ScreenSource};
 pub use reap::{close_session, reap_all_on_exit, PendingKill};
 
 pub(super) struct TerminalSession {
@@ -49,6 +51,35 @@ impl TerminalSession {
 }
 
 pub const MAX_TERMINAL_INPUT_BYTES: usize = 64 * 1024;
+
+/// Environment variable every terminal gets: its own session id (for diagnostics only; the bridge
+/// finds a caller's terminal through the process tree, never through this value).
+pub const SESSION_ID_ENV: &str = "YERMINAL_SESSION_ID";
+
+/// Environment variable with the bridge endpoint this Yerminal serves, so an agent or MCP helper
+/// started in a terminal connects to this instance. Left out when the platform has no endpoint.
+pub const BRIDGE_ENV: &str = "YERMINAL_BRIDGE";
+
+/// Variables every terminal process starts with, before the caller's own (which come after and
+/// win on a clash).
+pub(super) fn session_env(id: &str, bridge_endpoint: &str) -> Vec<(String, String)> {
+    let mut env = vec![
+        ("TERM".to_owned(), "xterm-256color".to_owned()),
+        ("COLORTERM".to_owned(), "truecolor".to_owned()),
+        (SESSION_ID_ENV.to_owned(), id.to_owned()),
+    ];
+    if !bridge_endpoint.is_empty() {
+        env.push((BRIDGE_ENV.to_owned(), bridge_endpoint.to_owned()));
+    }
+    env
+}
+
+/// What a start adds to a program: environment variables and arguments after its own.
+#[derive(Debug, Clone, Default)]
+pub struct SpawnOptions {
+    pub env: Vec<(String, String)>,
+    pub args: Vec<String>,
+}
 
 fn validate_terminal_input(data: &str) -> Result<(), String> {
     if data.len() > MAX_TERMINAL_INPUT_BYTES {
@@ -127,7 +158,7 @@ impl SessionManager {
             app,
             id,
             executable,
-            Vec::new(),
+            SpawnOptions::default(),
             shell.label().to_owned(),
             false,
             cwd,
@@ -145,12 +176,29 @@ impl SessionManager {
         cols: u16,
         rows: u16,
     ) -> Result<TerminalInfo, String> {
+        self.create_agent_with(app, id, profile_id, working_directory, cols, rows, SpawnOptions::default())
+    }
+
+    /// [`Self::create_agent`] with `options` added to the profile's environment and arguments.
+    /// A sub-agent's id is never started again once its session is gone.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_agent_with(
+        &mut self,
+        app: AppHandle,
+        id: String,
+        profile_id: &str,
+        working_directory: Option<String>,
+        cols: u16,
+        rows: u16,
+        options: SpawnOptions,
+    ) -> Result<TerminalInfo, String> {
         if let Some(info) = self.existing_info(&id) {
             return Ok(info);
         }
-        let profile = load_agent_profiles(&app)?
-            .into_iter()
-            .find(|profile| profile.id == profile_id)
+        if crate::agents::is_sub_agent(&app, &id) && options.args.is_empty() {
+            return Err("This sub-agent has ended; start a new one".to_owned());
+        }
+        let profile = find_agent_profile(&app, profile_id)?
             .ok_or_else(|| format!("Unknown agent profile: {profile_id}"))?;
         if let Some(info) = self.existing_info(&id) {
             return Ok(info);
@@ -158,11 +206,13 @@ impl SessionManager {
         self.reserve_start(&id)?;
         let cwd = resolve_working_directory(working_directory)?;
         let executable = resolve_program(&profile.command)?;
+        let mut args = profile.args;
+        args.extend(options.args);
         self.spawn_process(
             app,
             id,
             executable,
-            profile.args,
+            SpawnOptions { env: options.env, args },
             profile.name,
             true,
             cwd,
@@ -225,7 +275,7 @@ impl SessionManager {
         app: AppHandle,
         id: String,
         executable: String,
-        args: Vec<String>,
+        options: SpawnOptions,
         label: String,
         program_root: bool,
         cwd: PathBuf,
@@ -254,10 +304,14 @@ impl SessionManager {
             .map_err(|error| format!("Could not create terminal: {error}"))?;
 
         let mut command = CommandBuilder::new(&executable);
-        command.args(args);
+        command.args(options.args);
         command.cwd(&cwd);
-        command.env("TERM", "xterm-256color");
-        command.env("COLORTERM", "truecolor");
+        for (key, value) in session_env(&id, &crate::bridge::endpoint()) {
+            command.env(key, value);
+        }
+        for (key, value) in options.env {
+            command.env(key, value);
+        }
         let reader = pair
             .master
             .try_clone_reader()

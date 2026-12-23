@@ -60,3 +60,56 @@
 .app-shell[data-theme] .ts-group-head .ts-counts { min-width: 0; flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
 .app-shell[data-theme] .ts-usage { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .app-shell[data-theme] .ts-usage::before { content: "·"; margin-right: 4px; }
+
+.app-shell[data-theme] .ts-dot[data-status="waiting"] { background: transparent; border: 2px solid var(--theme-text); opacity: .75; }
+.app-shell[data-theme] .ts-dot[data-status="reported"] { background: var(--theme-accent); opacity: 1; }
+.app-shell[data-theme] .ts-help { flex: none; width: 20px; height: 20px; display: grid; place-items: center; margin-right: auto; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.app-shell[data-theme] .ts-help svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app-shell[data-theme] .ts-help:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); color: var(--theme-text); }
+.app-shell[data-theme] .ts-help:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+
+/* Nested agent tree (no cards): elbow connector cells, then two lines per row. */
+.app-shell[data-theme] .ts-tree-row { --ts-dim: color-mix(in srgb, var(--text-muted) 75%, transparent); display: flex; align-items: stretch; min-width: 0; border-radius: 6px; }
+.app-shell[data-theme] .ts-tree-row + .ts-tree-row { margin-top: -6px; }
+.app-shell[data-theme] .ts-tree-row:hover { background: var(--theme-hover); }
+.app-shell[data-theme] .ts-tree-row.selected { background: var(--theme-selected); }
+.app-shell[data-theme] .ts-guide { width: 14px; flex: none; position: relative; }
+.app-shell[data-theme] .ts-guide[data-kind="line"]::before, .app-shell[data-theme] .ts-guide[data-kind="tee"]::before, .app-shell[data-theme] .ts-guide[data-kind="corner"]::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; border-left: 1px solid var(--theme-border); }
+.app-shell[data-theme] .ts-guide[data-kind="corner"]::before { bottom: auto; width: 8px; height: 14px; border-bottom: 1px solid var(--theme-border); border-bottom-left-radius: 5px; }
+.app-shell[data-theme] .ts-guide[data-kind="tee"]::after { content: ""; position: absolute; left: 11px; top: 14px; width: 7px; border-top: 1px solid var(--theme-border); }
+.app-shell[data-theme] .ts-guide[data-kind="tee"][data-leaf]::after { width: 36px; }
+.app-shell[data-theme] .ts-guide[data-kind="corner"][data-leaf]::before { width: 36px; }
+.app-shell[data-theme] .ts-tree-body { flex: 1 1 auto; min-width: 0; position: relative; }
+.app-shell[data-theme] .ts-tree-body[data-stem]::before { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; border-left: 1px solid var(--theme-border); }
+.app-shell[data-theme] .ts-tree-select {
+  display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 3px 6px 3px 0; text-align: left; cursor: pointer;
+  border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); font: inherit;
+}
+.app-shell[data-theme] .ts-tree-select:focus-visible, .app-shell[data-theme] .ts-tree-toggle:focus-visible { outline: 1px solid var(--theme-accent); outline-offset: -1px; }
+.app-shell[data-theme] .ts-tree-l1 { display: flex; align-items: center; gap: 6px; height: 20px; min-width: 0; }
+.app-shell[data-theme] .ts-tree-gap { width: 28px; flex: none; }
+.app-shell[data-theme] .ts-tree-select .workspace-terminal-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--fs-md)/20px var(--font-text); }
+.app-shell[data-theme] .ts-tree-select .workspace-terminal-name-editor { flex: 1 1 auto; min-width: 0; }
+.app-shell[data-theme] .ts-tree-l2 { display: flex; align-items: center; gap: 8px; height: 16px; min-width: 0; padding-left: 48px; }
+.app-shell[data-theme] .ts-tree-state, .app-shell[data-theme] .ts-tree-cwd, .app-shell[data-theme] .ts-tree-l2 .terminal-resource-stat { font: var(--mono-sm); font-size: var(--fs-xs); line-height: 16px; font-variant-numeric: tabular-nums; color: var(--ts-dim); }
+.app-shell[data-theme] .ts-tree-state { flex: none; text-transform: lowercase; }
+.app-shell[data-theme] .ts-tree-cwd { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.app-shell[data-theme] .ts-tree-cwd bdo { unicode-bidi: bidi-override; }
+.app-shell[data-theme] .ts-tree-l2 .terminal-resource-stat { flex: none; margin-left: auto; white-space: nowrap; }
+/* Fold chevron with the direct child count, laid over the line-1 gap of the select area. */
+.app-shell[data-theme] .ts-tree-toggle {
+  position: absolute; left: 0; top: 3px; width: 28px; height: 20px; padding: 0 0 0 5px; display: flex; align-items: center; justify-content: flex-start; gap: 1px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ts-dim); cursor: pointer; font: var(--mono-sm); font-size: var(--fs-xs); line-height: 16px;
+}
+.app-shell[data-theme] .ts-tree-toggle:hover { background: var(--theme-hover); color: var(--theme-text); }
+.app-shell[data-theme] .ts-tree-toggle i { font-style: normal; font-variant-numeric: tabular-nums; }
+.app-shell[data-theme] .ts-tree-toggle svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .12s; }
+.app-shell[data-theme] .ts-tree-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.app-shell[data-theme] .ts-tree-row .ts-dot { width: 8px; height: 8px; }
+.app-shell[data-theme] .ts-tree-row .ts-dot[data-status="exited"] { background: transparent; border: 1px solid var(--ts-dim); opacity: .8; }
+.app-shell[data-theme] .ts-tree-row[data-exited] .workspace-terminal-name { opacity: .55; }
+.app-shell[data-theme] .ts-tree-row[data-exited] .ts-tree-state { color: var(--theme-text); }
+/* A closed (or out-of-group) parent stays as a dimmed, non-selectable row while its sub-agents still run. */
+.app-shell[data-theme] .ts-tree-row[data-closed] .ts-tree-select, .app-shell[data-theme] .ts-tree-row[data-away] .ts-tree-select { opacity: .55; cursor: default; }
+.app-shell[data-theme] .ts-tree-row[data-closed]:hover, .app-shell[data-theme] .ts-tree-row[data-away]:hover { background: transparent; }
+.app-shell[data-theme] .ts-tree-row[data-closed] .ts-dot { opacity: .4; }

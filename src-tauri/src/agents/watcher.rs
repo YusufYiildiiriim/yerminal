@@ -1,0 +1,39 @@
+//! Follows the running sub-agents: whether each still runs or waits for input. A status change
+//! emits `agent-status`; an exit without a report also queues a notice for the parent.
+
+use std::time::Duration;
+
+use super::host::AgentHost;
+use super::screen::{last_lines, MAX_LINES};
+use super::service::{report_line, status_payload, STATUS_EVENT};
+
+const TICK: Duration = Duration::from_secs(1);
+
+/// Starts the watcher thread for the app.
+pub fn spawn_watcher(app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(TICK);
+        tick(&app);
+    });
+}
+
+/// One pass over the sub-agents that have not exited.
+pub fn tick<H: AgentHost>(host: &H) {
+    let registry = host.registry();
+    for id in registry.live_ids() {
+        let running = host.is_running(&id).unwrap_or(false);
+        let waiting = running && host.is_waiting(&id);
+        let final_text = if running {
+            None
+        } else {
+            host.screen(&id).map(|source| last_lines(source.data.as_bytes(), source.cols, source.rows, MAX_LINES))
+        };
+        let Some(record) = registry.observe(&id, running, waiting, final_text) else {
+            continue;
+        };
+        host.emit(STATUS_EVENT, status_payload(&record));
+        if !running && record.report.is_none() {
+            host.queue_line(&record.parent, &record.id, &report_line(&record));
+        }
+    }
+}

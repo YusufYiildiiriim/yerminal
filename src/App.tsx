@@ -41,6 +41,7 @@ import { WindowTitleBar } from "./shell/WindowTitleBar";
 import { useToast } from "./shell/useToast";
 import { ToastNotice } from "./shell/ToastNotice";
 import { TerminalWorkspaceLayout } from "./features/terminal/TerminalWorkspaceLayout";
+import { agentPaneView } from "./features/agents/agentTerminals";
 import { buildTerminalLayout, terminalViewKey } from "./features/terminal/terminalLayoutTree";
 import type { TerminalSession } from "./features/terminal/terminalTypes";
 import "@fontsource-variable/geist/index.css";
@@ -277,6 +278,8 @@ function App() {
     focusTerminal(terminalId);
   };
   const groupFocusedTerminalId = focusedTerminalView && activeGroupTerminalIds.includes(focusedTerminalView) ? focusedTerminalView : null;
+  // Sub-agents stay out of the split layout: the pane area shows one only while it is the focused terminal.
+  const agentPane = agentPaneView({ layout, visibleIds: activeGroupTerminalIds, focusedId: groupFocusedTerminalId, activeId: activeTerminalId, terminals: activeWorkspaceTerminals });
   useTerminalAttention({ settings: attentionSettingsOf(settings), mainView: activeMainView, visibleTerminalIds: activeGroupTerminalIds, focusedTerminalId: groupFocusedTerminalId, terminals, onReveal: revealTerminal });
   useKeyboardShortcuts({ terminalOpenPrompt, settingsOpen, quickOpenOpen, setQuickOpenOpen, setActiveTool, setActiveMainView, startTerminal, closeTerminal, activeTerminalId, splitActiveTerminal, activeGroupTerminals, focusTerminal, focusedTerminalView, activeTerminalWorkspace, activeViewKey, setTerminalViews, exitTerminalFocus: () => selectTerminalView(null) });
 
@@ -357,8 +360,8 @@ function App() {
           {/* Full stage: the terminals stay mounted and running, only hidden. */}
           <div className="app-stage-terminals" hidden={stageMode?.mode === "full"}>
           <section className="terminal-surface" aria-label="Terminal workspace">
-            <TerminalWorkspaceLayout layout={layout} focusedTerminalId={focusedTerminalView && activeGroupTerminalIds.includes(focusedTerminalView) ? focusedTerminalView : null} terminals={activeWorkspaceTerminals} visibleTerminalIds={activeGroupTerminalIds} workspaceId={`${activeTerminalWorkspace?.id ?? ""}:${activeTerminalGroup?.id ?? ""}`} onDockToTiledLayout={dockTerminalToTiledLayout} onModeState={registerFloatingLayoutControl} activeTerminalId={activeTerminalId} onLinkHint={showToast} onFocus={focusTerminal} onExit={handleTerminalExit} onClose={closeTerminal} onMove={moveTerminal} onResize={resizeLayoutSplit} groups={activeTerminalWorkspace?.groups ?? []} activeGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} editingTerminalId={editingTerminalId} terminalNameDraft={terminalNameDraft} nameInputRef={terminalNameInputRef} onBeginRename={beginRenameTerminal} onChangeRenameDraft={setTerminalNameDraft} onSaveRename={saveTerminalName} onCancelRename={cancelTerminalRename} onMoveToGroup={moveTerminalToGroup} onSplit={(terminalId) => void splitActiveTerminal("horizontal", terminalId)} onToggleFocus={(id) => selectTerminalView(focusedTerminalView === id ? null : id)} />
-            {activeGroupTerminalIds.length === 0 && (workspaceFolders.length === 0 && activeWorkspaceTerminalIds.length === 0
+            <TerminalWorkspaceLayout layout={agentPane.layout} focusedTerminalId={groupFocusedTerminalId} terminals={activeWorkspaceTerminals} visibleTerminalIds={agentPane.visibleIds} workspaceId={`${activeTerminalWorkspace?.id ?? ""}:${activeTerminalGroup?.id ?? ""}`} onDockToTiledLayout={dockTerminalToTiledLayout} onModeState={registerFloatingLayoutControl} activeTerminalId={agentPane.activeId} onLinkHint={showToast} onFocus={focusTerminal} onExit={handleTerminalExit} onClose={closeTerminal} onMove={moveTerminal} onResize={resizeLayoutSplit} groups={activeTerminalWorkspace?.groups ?? []} activeGroupId={activeTerminalWorkspace?.activeGroupId ?? ""} editingTerminalId={editingTerminalId} terminalNameDraft={terminalNameDraft} nameInputRef={terminalNameInputRef} onBeginRename={beginRenameTerminal} onChangeRenameDraft={setTerminalNameDraft} onSaveRename={saveTerminalName} onCancelRename={cancelTerminalRename} onMoveToGroup={moveTerminalToGroup} onSplit={(terminalId) => void splitActiveTerminal("horizontal", terminalId)} onToggleFocus={(id) => selectTerminalView(focusedTerminalView === id ? null : id)} />
+            {agentPane.visibleIds.length === 0 && (workspaceFolders.length === 0 && activeWorkspaceTerminalIds.length === 0
               ? <WelcomeScreen onOpenFolder={() => void openFolderWorkspace()} onOpenWorkspace={() => setOpenWorkspaceOpen(true)} onNewTerminal={() => void addTerminalToActiveGroup()} recent={terminalWorkspaceState.workspaces.filter((workspace) => workspace.id !== activeTerminalWorkspace?.id && workspace.folderPaths.length > 0).sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).slice(0, 3).map((workspace) => ({ id: workspace.id, name: workspace.name, path: workspace.rootPath, lastUsedAt: workspace.lastUsedAt }))} onOpenRecent={activateWorkspace} />
               : <div className="terminal-placeholder"><div className="welcome-title">Terminal group is empty</div><p>Add a terminal to get started.</p><button className="primary-button" onClick={() => void addTerminalToActiveGroup()} type="button">New Terminal</button></div>)}
 

@@ -21,7 +21,7 @@ yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı 
 
 - **Terminal çalışma alanı**: Her biri kendi bölmesinde çalışan PowerShell, Bash veya Zsh oturumları. **Split** düzeniyle yan yana dizebilir ya da **Free** düzeniyle bir tuval üzerinde serbestçe yerleştirebilirsiniz. Bir terminali kapattığınızda, o terminalin başlattığı işlemler de durdurulur.
 - **Terminal grupları**: Terminalleri kenar çubuğunda gruplayın. Örneğin ajanları bir grupta, geliştirme sunucularını ya da günlükleri başka bir grupta tutun.
-- **Ajan profilleri**: Claude Code ve Codex CLI hazır gelir. Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
+- **Ajan profilleri**: Claude Code, Codex CLI, Antigravity CLI, Kimi Code ve OpenCode hazır gelir (bkz. Desteklenen ajanlar). Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
 - **Kaynak kullanımı**: Her oturumun CPU ve bellek kullanımı, çalışma alanının altındaki şeritte gösterilir.
 - **Ajan kullanımı**: Codex CLI ve Claude Code'un yerel kullanımını gösteren, isteğe bağlı bir kenar çubuğu paneli.
 - **Editör**: Dosya sekmeleri, otomatik kaydetme, dosya gezgini ve Ctrl+P ile hızlı dosya açma özellikli Monaco editörü. Razor (`.razor`, `.cshtml`) varsayılan olarak etkindir; XML (`.csproj`, `.props`, `.targets`) ise Ayarlar'dan etkinleştirilebilir.
@@ -75,7 +75,7 @@ Varsayılan olarak bir uygulama penceresi **dock'a kilitlidir** ve dock'u doldur
 
 Tasarım modu, pencerenin sağ tarafını Apps panelinde barındırılan bir uygulama için tasarım alanına çevirir. Uygulamayı tasarım alanında barındırın, sahnedeki öğeleri, pencere başlık çubuğunu ya da bir tarayıcı sekmesini işaretleyin ve istediğiniz değişikliği anlatın. Tek bir düzeltme yerine arayüzün tamamını yeniden tasarlatmak için **Redesign whole screen** düğmesini kullanın. Her projeye bir UI tasarım becerisi bağlayabilirsiniz; böylece yeniden tasarımlar her seferinde aynı yönergeleri izler. İşaretler turlar halinde gruplanır; **Current** ve **History** görünümleri gönderdiğiniz turları ve uygulanan değişiklikleri gösterir.
 
-Ajanlar tasarım alanına `yerminal-design-mcp` paketi (0.2.0) üzerinden ulaşır. Tasarım alanı, desteklenen ajan CLI'ları için kurulum komutlarını listeler.
+Ajanlar tasarım alanına `yerminal-design-mcp` paketi (0.2.0) üzerinden ulaşır. Tasarım alanı, desteklenen ajan CLI'ları için kurulum komutlarını listeler. Tüm kurulum komutları sunucuyu kullanıcı kapsamında kaydeder (`claude mcp add -s user`); böylece yalnız tek bir proje klasöründe değil her klasörde kullanılabilir.
 
 ### Ayarlar
 
@@ -89,6 +89,20 @@ Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşır
 - **Keyboard shortcuts**: Kısayolların listesi.
 
 ![Appearance bölümünde açık Ayarlar penceresi](docs/images/settings.webp)
+
+## Desteklenen ajanlar
+
+Her ajan `agents.toml` içinde bir profildir. Bir profil, terminalin ana ajanı olarak da, başka bir ajan tarafından başlatılan alt ajan olarak da çalışır (`@yerminal/agents-mcp` sunucusunun `agent_*` araçları üzerinden).
+
+| Ajan | Profil id | Komut | Ana ajan | Alt ajan |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | `claude` | evet | evet |
+| Codex CLI | `codex` | `codex` | evet | evet |
+| Antigravity CLI | `antigravity` | `agy` | evet | evet |
+| Kimi Code CLI | `kimi` | `kimi` | henüz doğrulanmadı | henüz doğrulanmadı |
+| OpenCode | `opencode` | `opencode` | evet | evet |
+
+GLM ve diğer modeller ayrı profil değildir: bunları OpenCode ya da Claude Code içinde model olarak kullanın.
 
 ## Kurulum
 

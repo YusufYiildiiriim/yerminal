@@ -10,8 +10,12 @@ The bridge is local only. It never listens on the network.
 
 | Platform | Endpoint | Notes |
 | --- | --- | --- |
-| Windows | Named pipe `\\.\pipe\yerminal-bridge-<user>` | `<user>` is `%USERNAME%` with every character outside `[A-Za-z0-9._-]` replaced by `_` (`user` when empty). Remote clients are rejected. One yerminal owns the pipe; a second instance runs without the bridge. |
-| Linux | Unix socket `$XDG_RUNTIME_DIR/yerminal/bridge.sock` | The `yerminal` folder is `0700`, the socket `0600`. Without `XDG_RUNTIME_DIR` there is no bridge. |
+| Windows | Named pipe `\\.\pipe\yerminal-bridge-<user>` (debug builds: `\\.\pipe\yerminal-bridge-<user>-dev`) | `<user>` is `%USERNAME%` with every character outside `[A-Za-z0-9._-]` replaced by `_` (`user` when empty). Remote clients are rejected. One yerminal owns the pipe; a second instance runs without the bridge and retries every 3 seconds in the background. |
+| Linux | Unix socket `$XDG_RUNTIME_DIR/yerminal/bridge.sock` (debug builds: `bridge-dev.sock`) | The `yerminal` folder is `0700`, the socket `0600`. Without `XDG_RUNTIME_DIR` there is no bridge. |
+
+### Choosing the endpoint
+
+Release builds serve the plain endpoint above; debug builds (`npm run dev`) serve the `-dev` one, so a development build never collides with an installed release. Every terminal Yerminal starts has the environment variable `YERMINAL_BRIDGE` set to the exact endpoint of that instance (a value the user supplies for the same name wins). A client must use `YERMINAL_BRIDGE` verbatim when it is set and non-empty, and fall back to the platform default of the release build otherwise. The protocol version check is unchanged.
 
 `add_app` is available on Windows only for now. On Linux it answers `unsupported_platform`.
 
@@ -141,6 +145,83 @@ text) fails with `bad_request`; a missing file fails with `not_found`.
 {"id": 4, "result": {"name": "Brand", "content": "Use 8px spacing."}}
 ```
 
+### Sub-agent methods
+
+An agent running in a yerminal terminal can start other agents ("sub-agents") in new terminals,
+follow them and read their reports. The caller is the terminal the client process runs in,
+found from the process id of the connection; a client outside every terminal gets
+`not_in_terminal`. A terminal sees and controls only the sub-agents it started; any other id
+answers `not_found`. A sub-agent can start sub-agents of its own, up to the depth set by
+`max_depth` in the `[limits]` table of `agents.toml` (default 4); a sub-agent at that depth gets
+`depth_limit`. Each agent's permission level is set on its own, not inherited from its parent.
+An ancestor can address any of its descendants. No approval window is shown. Sub-agents live in
+memory and are forgotten when the app restarts.
+
+An agent object is `{"id", "name", "tool", "status", "started_at", "depth", "parent", "report"?}`:
+`tool` is the agent profile id, `started_at` Unix time in milliseconds, `status` one of `running`,
+`waiting` (the program waits for input), `reported` and `exited`, `depth` is 1 for a sub-agent of a
+terminal and grows by one per level, `parent` is the id of the terminal that started it, and
+`report` is `{"status": "done" | "blocked" | "failed", "summary"}` once the sub-agent reported.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `permission` (`ask`, `edits` or `full`; default `ask`) | `{"id", "name", "cwd", "permission"}` |
+| `agent_list` | `recursive` (boolean, default `false`: every descendant when `true`) | `{"agents": [agent]}`, oldest first |
+| `agent_status` | `id` | agent |
+| `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
+| `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter |
+| `agent_close` | `id` | `{"closed": true}`; closes the sub-agent's terminal and forgets it; with a subtree, `agents` lists the closed descendants |
+| `agent_wait` | `ids` (default all own sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
+| `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters), `to` (an ancestor agent id; default the parent) | `{"accepted": true}` |
+
+- `agent_spawn` starts the agent profile in a new terminal with the task as its first prompt, as
+  one line, followed by a note to call `agent_report` when done. A task that would make the command
+  line too long (8000 characters for a `.cmd`/`.bat` shim, 30000 otherwise) fails with
+  `task_too_long`; an unknown profile with `unknown_profile`; a terminal that already runs 8
+  sub-agents with `limit_reached` (exited ones do not count).
+- `permission` sets how much the sub-agent may do without asking: `ask` is the program's default
+  (no flags added), `edits` accepts file edits, `full` accepts everything. The level becomes the
+  profile's `permission_args` flags (in `agents.toml`), placed after the profile's own arguments
+  and before the task. A level the profile has no flags for fails with `permission_unsupported`.
+  A level above the profile's `max_permission` (default `edits`) fails with
+  `permission_not_allowed` and `reason` `ceiling`; `full` in a folder that is neither under a
+  `.temp` folder nor a linked Git worktree fails with `reason` `not_isolated`. The level is never
+  lowered silently; the result echoes the level the sub-agent got. A user profile without
+  `permission_args` uses those of the bundled profile with the same id; `max_permission` is
+  never taken from the bundled profile.
+- `agent_wait` returns as soon as a watched sub-agent that had not finished reports or exits, at
+  once when none of them is unfinished, and otherwise after `timeout_ms`. `done` holds the
+  watched sub-agents that reported or exited, `running` the rest.
+- `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
+- `agent_send` to a sub-agent whose program has ended fails with `not_found`.
+- `agent_close` closes the terminal of an own sub-agent and, by default, its whole subtree
+  (children before parents; `agents` in the reply lists the closed descendants with their
+  `final_text`). Running or finished, it closes the way the user
+  closing it does (its process tree is killed and its row leaves the sidebar), withdraws its
+  queued line and forgets it: afterwards its id answers `not_found`, and an `agent_wait` on it
+  returns. Read the report before closing. A sub-agent cannot close itself or another terminal.
+- `agent_report` is called by the sub-agent itself; any other caller gets `not_a_sub_agent`. A
+  newer report replaces the older one. The notice goes to the parent unless `to` names an ancestor
+  of the sub-agent; any other `to` fails with `bad_request`. While the parent's program waits for input, one line is
+  typed into the parent terminal (`Sub-agent "<name>" (<id>) reported <status>. ...`); while it is
+  busy the line waits. Reading the report with `agent_status`, `agent_list` or `agent_wait` first
+  withdraws the line. A sub-agent that exits without a report queues a similar line.
+
+The app page gets three events: `agent-spawned` `{"id", "parentId", "name", "profileId",
+"workingDirectory"}` when a sub-agent terminal starts, `agent-status` `{"id", "status",
+"report"?}` when its status changes, and `agent-closed` `{"id", "parentId"}` when
+`agent_close` closed it. Every terminal gets its session id in the
+`YERMINAL_SESSION_ID` environment variable, and a sub-agent the id of its parent in
+`YERMINAL_PARENT_SESSION_ID` (for diagnostics only; the bridge does not trust them).
+
+```json
+{"id": 5, "method": "agent_spawn", "params": {"task": "Run the tests and fix failures", "cwd": "app"}}
+```
+
+```json
+{"id": 5, "result": {"id": "agent-19a2b3c4d5e-1", "name": "Run the tests and fix failures", "cwd": "C:\\work\\app", "permission": "ask"}}
+```
+
 ## Approval flow
 
 1. yerminal validates the params and checks for a duplicate. Failures answer immediately.
@@ -167,6 +248,14 @@ approval, and a late click after the timeout cannot approve the request.
 | `busy` | Another `add_app` is waiting for approval. Retry later. | |
 | `rejected` | The user cancelled or closed the window, or nobody answered in time. | `reason`: `cancelled` or `timeout` |
 | `duplicate` | The same executable or the same address is already in the list. | |
+| `not_in_terminal` | An `agent_*` method from a process that does not run in a yerminal terminal. | |
+| `limit_reached` | `agent_spawn` from a terminal that already runs 8 sub-agents. | |
+| `task_too_long` | The `agent_spawn` task does not fit on the command line. | |
+| `not_a_sub_agent` | `agent_report` from a terminal that is not a sub-agent. | |
+| `depth_limit` | `agent_spawn` from a sub-agent already at `max_depth` (`[limits]` of `agents.toml`). | |
+| `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
+| `permission_unsupported` | The `agent_spawn` profile has no flags for the asked `permission`. | |
+| `permission_not_allowed` | The asked `permission` is above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `ceiling` or `not_isolated` |
 
 Clients should treat an unknown `code` as a generic failure.
 

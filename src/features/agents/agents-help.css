@@ -1,0 +1,20 @@
+/* Agents help dialog: extends the shared add-ai dialog styles. Tokens only. */
+.add-ai-dialog.agents-help-dialog { max-width: 960px; }
+.agents-help-body { min-height: 0; }
+.agents-help-unsupported { font: italic 400 12px/16px var(--font-code); color: var(--text-muted); }
+.agents-help-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.agents-help-footer { align-items: flex-end; }
+.agents-help-notes { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.agents-help-notes .add-ai-code { margin-top: 4px; }
+.agents-help-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; line-height: 18px; table-layout: fixed; }
+.agents-help-table thead th { position: sticky; top: 0; z-index: 1; padding: 8px 8px 6px 0; background: var(--theme-surface); border-bottom: 1px solid var(--theme-border); text-align: left; font: 500 12px/16px var(--font-text); color: var(--text-muted); }
+.agents-help-table thead th:nth-child(1) { width: 140px; }
+.agents-help-table thead th:nth-child(2) { width: 200px; }
+.agents-help-table td, .agents-help-table tbody th { padding: 6px 8px 6px 0; text-align: left; vertical-align: top; }
+.agents-help-row[data-first="true"] > * { border-top: 1px solid var(--theme-border); }
+.agents-help-table tbody tr:first-child > * { border-top: 0; }
+.agents-help-provider-name { display: block; font-weight: 500; color: var(--theme-text); }
+.agents-help-provider-meta { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.agents-help-model { overflow-wrap: anywhere; color: var(--theme-text); }
+.agents-help-command { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; padding: 2px 0; }
+.agents-help-level { font-size: 12px; line-height: 16px; color: var(--text-muted); }

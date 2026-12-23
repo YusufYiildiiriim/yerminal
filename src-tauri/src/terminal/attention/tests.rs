@@ -46,3 +46,25 @@ fn each_command_rearms_the_signal() {
     attention.observe_input("\r");
     assert!(attention.observe_output("s1", "\x1b]9;two\x07").is_some());
 }
+
+#[test]
+fn queued_lines_wait_until_the_program_waits_for_input() {
+    let attention = SessionAttention::new(true);
+    attention.queue_line("a1", "Sub-agent done.");
+    assert_eq!(attention.take_deliverable(), None, "not waiting yet");
+    attention.observe_output("s1", "\x1b]9;ready\x07");
+    assert!(attention.waiting());
+    assert_eq!(attention.take_deliverable().as_deref(), Some("Sub-agent done."));
+    assert!(!attention.waiting(), "typing the line makes it busy");
+    assert_eq!(attention.take_deliverable(), None);
+}
+
+#[test]
+fn a_withdrawn_line_is_never_typed() {
+    let attention = SessionAttention::new(true);
+    attention.queue_line("a1", "Sub-agent done.");
+    attention.withdraw_line("a1");
+    attention.observe_output("s1", "\x1b]9;ready\x07");
+    assert_eq!(attention.take_deliverable(), None);
+    assert!(attention.waiting(), "nothing was typed, so it still waits");
+}

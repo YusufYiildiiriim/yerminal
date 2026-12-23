@@ -21,7 +21,7 @@ yerminal is a Windows desktop app for developers who run several AI coding agent
 
 - **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout. Closing a terminal also stops the processes it started.
 - **Terminal groups**: group terminals in the sidebar, for example agents in one group and dev servers or logs in another.
-- **Agent profiles**: Claude Code and Codex CLI are included. Add your own agents (command and arguments) in `agents.toml`.
+- **Agent profiles**: Claude Code, Codex CLI, Antigravity CLI, Kimi Code and OpenCode are included (see [Supported agents](#supported-agents)). Add your own agents (command and arguments) in `agents.toml`.
 - **Resource usage**: CPU and memory for each session, shown in a strip at the bottom of the workspace.
 - **Agent usage**: an optional sidebar panel that shows local usage for Codex CLI and Claude Code.
 - **Editor**: Monaco editor with file tabs, autosave, a file explorer, and Ctrl+P quick open. Razor (`.razor`, `.cshtml`) is enabled by default, and XML (`.csproj`, `.props`, `.targets`) can be enabled in Settings.
@@ -75,7 +75,7 @@ By default, an app window is **locked to the dock** and fills it. Use the **Free
 
 Design mode turns the right side of the window into a design area for an app that is hosted in the Apps panel. Host an app in the design area, then mark elements on the stage, the window title bar, or a browser tab, and describe the change you want. Use **Redesign whole screen** to ask the agent for a full-interface redesign instead of a single fix. You can attach a UI design skill to each project, so redesigns follow the same guidelines every time. Marks are grouped into rounds, and the **Current** and **History** views show the rounds you sent and the changes that were applied.
 
-Agents reach the design area through the `yerminal-design-mcp` package (0.2.0). The design area lists the install commands for the supported agent CLIs.
+Agents reach the design area through the `yerminal-design-mcp` package (0.2.0). The design area lists the install commands for the supported agent CLIs. All install commands register the server at user scope (`claude mcp add -s user`), so it is available in every folder, not just one project.
 
 ### Settings
 
@@ -89,6 +89,22 @@ Open settings from the **Help & Settings** button at the bottom of the sidebar. 
 - **Keyboard shortcuts**: the list of shortcuts.
 
 ![Settings dialog on the Appearance section](docs/images/settings.webp)
+
+## Supported agents
+
+Each agent is a profile in `agents.toml`. A profile runs as the main agent of a terminal, and as a sub-agent started by another agent (through the `agent_*` tools of the `@yerminal/agents-mcp` server).
+
+| Agent | Profile id | Command | Main agent | Sub-agent |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | `claude` | yes | yes |
+| Codex CLI | `codex` | `codex` | yes | yes |
+| Antigravity CLI | `antigravity` | `agy` | yes | yes |
+| Kimi Code CLI | `kimi` | `kimi` | not verified yet | not verified yet |
+| OpenCode | `opencode` | `opencode` | yes | yes |
+
+GLM and other models are not separate profiles: use them through OpenCode or Claude Code.
+
+A profile can also list its models (`models`, up to 32 names without whitespace) and the flag that selects one (`model_flag`, for example `--model`). `level_notes` (`ask`, `edits`, `full`) describes what each permission level does. Models are not verified for every tool: the bundled `models` lists are empty except Claude Code, so add the names your tool accepts in your own `agents.toml`. A user profile without `models`, `model_flag` or `level_notes` takes them from the bundled profile with the same id.
 
 ## Install
 

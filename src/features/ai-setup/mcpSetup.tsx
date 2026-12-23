@@ -2,17 +2,25 @@ import { useEffect, useState } from "react";
 import "../app-panel/add-with-ai.css";
 
 /** Terminal agents whose MCP install command Yerminal shows. */
-export type Agent = "claude" | "codex";
+export type Agent = "claude" | "codex" | "antigravity" | "kimi" | "opencode";
 export const AGENTS: { id: Agent; label: string }[] = [
   { id: "claude", label: "Claude Code" },
   { id: "codex", label: "Codex" },
+  { id: "antigravity", label: "Antigravity CLI" },
+  { id: "kimi", label: "Kimi Code" },
+  { id: "opencode", label: "OpenCode" },
 ];
 
 /** The command that registers an MCP server (run with npx) in an agent. */
 export function mcpAddCommand(agent: Agent, name: string, pkg: string): string {
-  return `${agent} mcp add ${name} -- npx -y ${pkg}`;
+  const cli = agent === "antigravity" ? "agy" : agent;
+  const scope = agent === "claude" ? "-s user " : "";
+  const flags = agent === "kimi" ? "--transport stdio " : agent === "opencode" ? "--global " : "";
+  return `${cli} mcp add ${scope}${flags}${name} -- npx -y ${pkg}`;
 }
 
+export const AGENTS_MCP_PACKAGE = "@yerminal/agents-mcp";
+export const AGENTS_MCP_NAME = "yerminal-agents";
 export const DESIGN_MCP_PACKAGE = "@yerminal/design-mcp";
 export const DESIGN_MCP_NAME = "yerminal-design";
 /** What to tell the agent so it opens design mode without being reminded of the MCP each time. */
@@ -50,6 +58,17 @@ export function DesignMcpSetup({ agent }: { agent: Agent }) {
       <CopyCode text={mcpAddCommand(agent, DESIGN_MCP_NAME, DESIGN_MCP_PACKAGE)} label="Copy design MCP install command" />
       <p>Then start a design session with:</p>
       <CopyCode text={DESIGN_PROMPT} label="Copy design prompt" prompt />
+    </div>
+  );
+}
+
+/** How to install the sub-agent MCP: an agent in a Yerminal terminal can then start sub-agents in linked terminals. */
+export function AgentsMcpSetup({ agent }: { agent: Agent }) {
+  return (
+    <div className="add-ai-card">
+      <h3>Sub-agent terminals</h3>
+      <CopyCode text={mcpAddCommand(agent, AGENTS_MCP_NAME, AGENTS_MCP_PACKAGE)} label="Copy agents MCP install command" />
+      <p>Then ask the agent to start sub-agents; each opens in its own terminal under the Agents group.</p>
     </div>
   );
 }

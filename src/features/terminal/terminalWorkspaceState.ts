@@ -7,6 +7,11 @@ type PersistedTerminalGroup = { id: string; name: string };
 export type PersistedTerminalWorkspace = { id: string; name: string; rootPath: string; folderPaths: string[]; groups: PersistedTerminalGroup[]; activeGroupId: string; lastUsedAt?: number };
 
 export const TERMINAL_WORKSPACES_STORAGE_KEY = "yerminal.terminal-workspaces";
+/**
+ * Id prefix of the separate "Agents · <parent>" groups older builds created for sub-agents. Sub-agents now sit under
+ * their parent in the parent's group and are never restored, so such saved groups are dropped when groups are read.
+ */
+export const LEGACY_AGENT_GROUP_PREFIX = "agents-group-";
 
 export function syncTerminalGroups(workspace: TerminalWorkspace, groups: TerminalGroup[], activeGroupId: string): TerminalWorkspace {
   const activeGroup = groups.find((group) => group.id === activeGroupId) ?? groups[0] ?? createInitialTerminalGroups().groups[0];
@@ -31,7 +36,7 @@ function restoreTerminalGroups(groupsValue: unknown, activeGroupIdValue: unknown
       const record = value as Record<string, unknown>;
       const id = typeof record.id === "string" ? record.id.trim() : "";
       const rawName = typeof record.name === "string" ? record.name.trim() : "";
-      if (!id || !rawName || seenIds.has(id)) continue;
+      if (!id || !rawName || seenIds.has(id) || id.startsWith(LEGACY_AGENT_GROUP_PREFIX)) continue;
       seenIds.add(id);
       let name = rawName;
       let suffix = 2;

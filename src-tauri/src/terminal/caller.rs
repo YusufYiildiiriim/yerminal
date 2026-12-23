@@ -1,9 +1,8 @@
 //! Finding the terminal an agent runs in: the bridge knows the process id of the caller; the
-//! terminal is the one whose shell is that process or one of its ancestors.
+//! terminal is the one whose shell is that process or one of its ancestors. Shared by design mode
+//! and the sub-agent methods.
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
-
-use super::host::DesignHost;
 
 /// Parent steps walked at most (the caller itself is step one).
 pub const MAX_STEPS: usize = 16;
@@ -41,15 +40,14 @@ pub fn find_terminal(pid: u32, roots: &[TerminalRoot], lookup: impl Fn(u32) -> O
     None
 }
 
-/// The terminal of the host that the process `pid` runs in, using the live process table.
-pub fn terminal_of<H: DesignHost>(host: &H, pid: u32) -> Option<String> {
-    let roots = host.terminal_roots();
+/// The terminal among `roots` that the process `pid` runs in, using the live process table.
+pub fn terminal_for_pid(roots: &[TerminalRoot], pid: u32) -> Option<String> {
     if roots.is_empty() {
         return None;
     }
     let mut system = System::new().ok()?;
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    find_terminal(pid, &roots, |p| {
+    find_terminal(pid, roots, |p| {
         let process = system.process(Pid::from(p as usize))?;
         Some(ProcInfo { parent: process.parent().map(|pp| pp.as_u32()), start_time: process.start_time() })
     })
