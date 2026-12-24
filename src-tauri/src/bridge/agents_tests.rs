@@ -301,6 +301,32 @@ fn list_recursive_round_trips_and_status_has_depth_and_parent() {
 }
 
 #[test]
+fn any_reply_to_the_top_terminal_carries_new_descendants_once() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let a = rig.spawn(300).await;
+        let b = spawn_from(&mut rig, 300, 301).await;
+        let bad = rig.call("agent_status", json!({ "id": "agent-x" })).await;
+        assert_eq!(code(&bad), "not_found", "an error carries no news and does not use it up");
+        let reply = rig.call("agent_send", json!({ "id": a, "text": "go" })).await;
+        assert_eq!(
+            reply["result"],
+            json!({
+                "sent": true,
+                "new_descendants": [{ "id": b, "name": "nested", "tool": "claude", "parent": a, "depth": 2 }],
+            })
+        );
+        let reply = rig.call("agent_send", json!({ "id": a, "text": "go" })).await;
+        assert_eq!(reply["result"], json!({ "sent": true }));
+        let c = spawn_from(&mut rig, 301, 302).await;
+        let reply = rig.call("agent_wait", json!({ "timeout_ms": 20_000 })).await;
+        assert_eq!(reply["result"]["done"], json!([]));
+        assert_eq!(reply["result"]["new_descendants"][0]["id"], c, "{reply}");
+        assert_eq!(reply["result"]["new_descendants"][0]["depth"], 3);
+    })
+}
+
+#[test]
 fn report_to_an_ancestor_goes_there_and_a_non_ancestor_is_refused() {
     block_on(async {
         let mut rig = Rig::new().await;

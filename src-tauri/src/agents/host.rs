@@ -73,6 +73,8 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     /// Queues a line to type into the terminal once its program waits for input.
     fn queue_line(&self, terminal: &str, key: &str, line: &str);
     fn withdraw_line(&self, terminal: &str, key: &str);
+    /// Whether the line last queued under `key` was typed into the terminal.
+    fn line_typed(&self, terminal: &str, key: &str) -> bool;
     /// `Some(running)` for an open terminal, `None` when it is gone.
     fn is_running(&self, terminal: &str) -> Option<bool>;
     fn is_waiting(&self, terminal: &str) -> bool;
@@ -164,6 +166,10 @@ impl AgentHost for tauri::AppHandle {
 
     fn withdraw_line(&self, terminal: &str, key: &str) {
         with_manager(self, |m| m.withdraw_line(terminal, key));
+    }
+
+    fn line_typed(&self, terminal: &str, key: &str) -> bool {
+        with_manager(self, |m| m.line_typed(terminal, key)).unwrap_or(false)
     }
 
     fn is_running(&self, terminal: &str) -> Option<bool> {

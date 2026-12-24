@@ -3,6 +3,7 @@
 mod access;
 mod closing;
 mod limits;
+mod notices;
 mod permissions;
 mod reports;
 mod spawning;

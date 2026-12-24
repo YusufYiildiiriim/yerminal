@@ -8,13 +8,14 @@ use super::{block_on, chain, done, host, spawn, spawn_under, PARENT};
 use crate::agents::host::AgentHost;
 use crate::agents::registry::Limits;
 use crate::agents::service::{self, CLOSED_EVENT, STATUS_EVENT};
-use crate::agents::{watcher, AgentError};
+use crate::agents::{notices, watcher, AgentError};
 
 #[test]
 fn cascade_close_removes_the_subtree_keeps_the_text_and_wakes_waiters() {
     let host = host();
     let ids = chain(&host, 3);
     let side = spawn_under(&host, &ids[0], "side");
+    notices::attach(&host, PARENT, json!({}));
     host.set_screen(&ids[2], "deep words", 20, 3);
     host.registry().observe(&side, false, false, Some("side words".into()));
     let closer = host.clone();

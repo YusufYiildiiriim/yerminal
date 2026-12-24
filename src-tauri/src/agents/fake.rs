@@ -23,6 +23,8 @@ pub struct State {
     pub close_error: Option<String>,
     /// `(terminal, key, line)`.
     pub queued: Vec<(String, String, String)>,
+    /// `(terminal, key)` of the lines [`FakeHost::type_queued`] typed.
+    pub typed: Vec<(String, String)>,
     /// Keys queued when their sub-agent was already recorded as finished (a waiter may have read it).
     pub queued_late: Vec<String>,
     pub running: HashMap<String, bool>,
@@ -111,6 +113,14 @@ impl FakeHost {
         self.state().events.iter().filter(|(n, _)| n == name).map(|(_, p)| p.clone()).collect()
     }
 
+    /// Types every line queued for `terminal`, as the attention monitor does.
+    pub fn type_queued(&self, terminal: &str) {
+        let mut state = self.state();
+        let keys: Vec<_> = state.queued.iter().filter(|(t, _, _)| t == terminal).map(|(t, k, _)| (t.clone(), k.clone())).collect();
+        state.typed.extend(keys);
+        state.queued.retain(|(t, _, _)| t != terminal);
+    }
+
     pub fn queued_for(&self, terminal: &str) -> Vec<String> {
         self.state().queued.iter().filter(|(t, _, _)| t == terminal).map(|(_, _, l)| l.clone()).collect()
     }
@@ -193,6 +203,10 @@ impl AgentHost for FakeHost {
 
     fn withdraw_line(&self, terminal: &str, key: &str) {
         self.state().queued.retain(|(t, k, _)| !(t == terminal && k == key));
+    }
+
+    fn line_typed(&self, terminal: &str, key: &str) -> bool {
+        self.state().typed.iter().any(|(t, k)| t == terminal && k == key)
     }
 
     fn is_running(&self, terminal: &str) -> Option<bool> {

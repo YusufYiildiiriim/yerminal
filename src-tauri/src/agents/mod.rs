@@ -3,6 +3,7 @@
 //! start their own, up to the `[limits]` of `agents.toml`.
 
 pub mod host;
+pub mod notices;
 pub mod permission;
 pub mod registry;
 pub mod screen;

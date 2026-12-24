@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use super::host::{AgentHost, ResolvedProfile, StartSpec};
+use super::notices;
 use super::permission::{self, Level, NotAllowed, PermissionError};
 use super::registry::{AgentRecord, AgentStatus, RegistryError, Report, ReportStatus};
 use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
@@ -160,6 +161,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
             "workingDirectory": record.cwd,
         }),
     );
+    notices::announce(host, &record);
     Ok(record)
 }
 
@@ -248,11 +250,12 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
         let text = last_text(host, &record);
         if let Err(error) = host.close(&record.id) {
             registry.restore(entries, &reparented);
-            registry.closed();
+            registry.wake();
             return Err(AgentError::Internal(format!("Could not close the sub-agent: {error}")));
         }
         entries.remove(0);
         host.withdraw_line(&record.parent, &record.id);
+        notices::forget(host, caller, &record.id);
         host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
         if index + 1 < total {
             let mut view = record.view();
@@ -262,7 +265,7 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
             closed_below.push(view);
         }
     }
-    registry.closed();
+    registry.wake();
     let mut reply = json!({ "closed": true });
     if !closed_below.is_empty() {
         reply["agents"] = json!(closed_below);
@@ -270,8 +273,8 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
     Ok(reply)
 }
 
-/// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes or
-/// `timeout` passes.
+/// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes,
+/// a sub-agent further down opens (see [`notices`]) or `timeout` passes.
 pub async fn wait<H: AgentHost>(
     host: &H,
     parent: &str,
@@ -279,7 +282,7 @@ pub async fn wait<H: AgentHost>(
     timeout: Duration,
 ) -> Result<Value, AgentError> {
     let registry = host.registry();
-    let (done, running) = registry.wait(parent, ids.as_deref(), timeout).await?;
+    let (done, running) = registry.wait(parent, ids.as_deref(), timeout, || notices::pending(host, parent)).await?;
     Ok(json!({ "done": views_read(host, parent, &done), "running": views_read(host, parent, &running) }))
 }
 

@@ -26,12 +26,16 @@
 //!   too by default; the reply then lists the closed descendants under `agents` (each with its
 //!   `final_text` when it had one).
 //! - `agent_wait {ids?, timeout_ms?: 55000}` -> `{done: [agent], running: [agent]}`: returns when a
-//!   watched sub-agent that had not finished reports or exits, at once when none is unfinished,
-//!   or after `timeout_ms` (at most 55000).
+//!   watched sub-agent that had not finished reports or exits, when a sub-agent further down
+//!   opens (then `done` may be empty), at once when none is unfinished, or after `timeout_ms` (at
+//!   most 55000).
 //! - `agent_report {status: done|blocked|failed, summary, to?}` -> `{accepted: true}`; called by the
 //!   sub-agent itself (others: `not_a_sub_agent`). `summary` holds at most 8000 characters. The
 //!   report goes to the parent unless `to` names an ancestor agent; a `to` that is not an ancestor
 //!   fails with `bad_request`.
+//!
+//! Every reply to the terminal at the top of a tree also has `new_descendants: [{id, name, tool,
+//! parent, depth}]` when its sub-agents opened agents it was not told of yet.
 
 use std::time::Duration;
 
@@ -42,6 +46,7 @@ use serde_json::Value;
 use super::protocol::{codes, BridgeError};
 use super::{MethodRegistry, MethodResult};
 use crate::agents::host::AgentHost;
+use crate::agents::notices;
 use crate::agents::permission::Level;
 use crate::agents::registry::{Report, ReportStatus};
 use crate::agents::service::{self, SpawnRequest};
@@ -120,6 +125,15 @@ where
     .map_err(BridgeError::from)
 }
 
+/// [`for_caller`] for work that answers the request: the reply also carries the caller's news.
+async fn reply_to_caller<C, F>(ctx: C, work: F) -> MethodResult
+where
+    C: AgentHost,
+    F: FnOnce(&C, &str) -> Result<Value, AgentError> + Send + 'static,
+{
+    for_caller(ctx, move |host, caller| work(host, caller).map(|reply| notices::attach(host, caller, reply))).await
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SpawnParams {
@@ -138,13 +152,16 @@ async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let p: SpawnParams = parse(AGENT_SPAWN, params)?;
     let permission = p.permission;
     let request = SpawnRequest { task: p.task, tool: p.tool, cwd: p.cwd, name: p.name, permission };
-    let record = for_caller(ctx, move |host, parent| service::spawn(host, parent, request)).await?;
-    Ok(serde_json::json!({
-        "id": record.id,
-        "name": record.name,
-        "cwd": record.cwd,
-        "permission": permission.as_str(),
-    }))
+    reply_to_caller(ctx, move |host, parent| {
+        let record = service::spawn(host, parent, request)?;
+        Ok(serde_json::json!({
+            "id": record.id,
+            "name": record.name,
+            "cwd": record.cwd,
+            "permission": permission.as_str(),
+        }))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -157,7 +174,7 @@ struct ListParams {
 async fn agent_list<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let params = if params.is_null() { Value::Object(Default::default()) } else { params };
     let ListParams { recursive } = parse(AGENT_LIST, params)?;
-    for_caller(ctx, move |host, parent| Ok(service::list_with(host, parent, recursive))).await
+    reply_to_caller(ctx, move |host, parent| Ok(service::list_with(host, parent, recursive))).await
 }
 
 #[derive(Deserialize)]
@@ -168,7 +185,7 @@ struct IdParams {
 
 async fn agent_status<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let IdParams { id } = parse(AGENT_STATUS, params)?;
-    for_caller(ctx, move |host, parent| service::status(host, parent, &id)).await
+    reply_to_caller(ctx, move |host, parent| service::status(host, parent, &id)).await
 }
 
 #[derive(Deserialize)]
@@ -181,7 +198,7 @@ struct ReadParams {
 
 async fn agent_read<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let ReadParams { id, lines } = parse(AGENT_READ, params)?;
-    for_caller(ctx, move |host, parent| service::read(host, parent, &id, lines)).await
+    reply_to_caller(ctx, move |host, parent| service::read(host, parent, &id, lines)).await
 }
 
 #[derive(Deserialize)]
@@ -193,12 +210,12 @@ struct SendParams {
 
 async fn agent_send<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let SendParams { id, text } = parse(AGENT_SEND, params)?;
-    for_caller(ctx, move |host, parent| service::send(host, parent, &id, &text)).await
+    reply_to_caller(ctx, move |host, parent| service::send(host, parent, &id, &text)).await
 }
 
 async fn agent_close<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let IdParams { id } = parse(AGENT_CLOSE, params)?;
-    for_caller(ctx, move |host, parent| service::close(host, parent, &id)).await
+    reply_to_caller(ctx, move |host, parent| service::close(host, parent, &id)).await
 }
 
 #[derive(Deserialize)]
@@ -215,7 +232,8 @@ async fn agent_wait<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let WaitParams { ids, timeout_ms } = parse(AGENT_WAIT, params)?;
     let timeout = Duration::from_millis(timeout_ms.unwrap_or(MAX_WAIT_MS).min(MAX_WAIT_MS));
     let (host, parent) = for_caller(ctx, |host, parent| Ok((host.clone(), parent.to_owned()))).await?;
-    service::wait(&host, &parent, ids, timeout).await.map_err(BridgeError::from)
+    let reply = service::wait(&host, &parent, ids, timeout).await?;
+    Ok(notices::attach(&host, &parent, reply))
 }
 
 #[derive(Deserialize)]
@@ -229,7 +247,7 @@ struct ReportParams {
 
 async fn agent_report<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let ReportParams { status, summary, to } = parse(AGENT_REPORT, params)?;
-    for_caller(ctx, move |host, child| {
+    reply_to_caller(ctx, move |host, child| {
         service::report_to(host, child, Report { status, summary }, to.as_deref())
     })
     .await

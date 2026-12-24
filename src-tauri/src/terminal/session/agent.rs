@@ -63,6 +63,11 @@ impl SessionManager {
         }
     }
 
+    /// Whether the line last queued under `key` was typed.
+    pub fn line_typed(&self, id: &str, key: &str) -> bool {
+        self.sessions.get(id).is_some_and(|session| session.attention.line_typed(key))
+    }
+
     /// Sessions whose program waits for input and has queued lines, with those lines (taken).
     pub(in crate::terminal) fn deliverable_lines(&self) -> Vec<(TerminalInput, String)> {
         self.sessions

@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
+use super::notices::Notices;
+
 /// Limits of the agent tree, read from the `[limits]` table of `agents.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
@@ -117,6 +119,7 @@ pub enum RegistryError {
 pub struct AgentRegistry {
     agents: Mutex<Vec<AgentRecord>>,
     changed: Notify,
+    pub(super) notices: Notices,
 }
 
 impl AgentRegistry {
@@ -194,7 +197,7 @@ impl AgentRegistry {
     /// Takes the sub-agent `id` (a descendant of `caller`) out while its terminal closes. With
     /// `cascade` its whole subtree goes too, children first; without, its children move to its
     /// parent. Returns the places for [`Self::restore`]. Waiters are not woken: call
-    /// [`Self::closed`] once the close succeeded.
+    /// [`Self::wake`] once the close succeeded.
     pub fn take(&self, caller: &str, id: &str, cascade: bool) -> Result<Taken, RegistryError> {
         let mut agents = self.lock();
         if !owned_in(&agents, caller, id) {
@@ -238,8 +241,8 @@ impl AgentRegistry {
         }
     }
 
-    /// Wakes the waiters after a taken sub-agent's terminal closed.
-    pub fn closed(&self) {
+    /// Wakes the waiters: a taken sub-agent's terminal closed, or there is news for them.
+    pub fn wake(&self) {
         self.changed.notify_waiters();
     }
 
@@ -306,13 +309,15 @@ impl AgentRegistry {
     }
 
     /// Waits until one of the watched sub-agents of `parent` that was not finished at the start
-    /// finishes or is closed, or `timeout` passes; returns at once when none was unfinished. `ids` `None`
-    /// watches all of them. Result: `(finished, unfinished)`.
+    /// finishes or is closed, `interrupted` holds (checked at every [`Self::wake`]), or `timeout`
+    /// passes; returns at once when none was unfinished. `ids` `None` watches all of them.
+    /// Result: `(finished, unfinished)`.
     pub async fn wait(
         &self,
         parent: &str,
         ids: Option<&[String]>,
         timeout: Duration,
+        interrupted: impl Fn() -> bool,
     ) -> Result<(Vec<AgentRecord>, Vec<AgentRecord>), RegistryError> {
         let watched: Vec<String> = match ids {
             Some(ids) => {
@@ -331,7 +336,7 @@ impl AgentRegistry {
             notified.as_mut().enable();
             // A pending agent that is no longer unfinished either finished or was closed.
             let (_, unfinished) = self.split(parent, &watched);
-            if pending.iter().any(|id| !unfinished.iter().any(|a| &a.id == id)) {
+            if interrupted() || pending.iter().any(|id| !unfinished.iter().any(|a| &a.id == id)) {
                 break;
             }
             if tokio::time::timeout_at(deadline, notified).await.is_err() {

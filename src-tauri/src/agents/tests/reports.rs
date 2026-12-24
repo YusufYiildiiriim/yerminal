@@ -8,12 +8,13 @@ use super::{block_on, chain, done, host, spawn, spawn_under, PARENT};
 use crate::agents::host::AgentHost;
 use crate::agents::registry::{AgentStatus, Report, ReportStatus};
 use crate::agents::service::{self, STATUS_EVENT};
-use crate::agents::{watcher, AgentError};
+use crate::agents::{notices, watcher, AgentError};
 
 #[test]
 fn a_report_goes_to_the_parent_or_a_named_ancestor() {
     let host = host();
     let ids = chain(&host, 2);
+    notices::attach(&host, PARENT, json!({}));
     service::report(&host, &ids[1], done("to parent")).unwrap();
     assert_eq!(host.queued_for(&ids[0]).len(), 1);
     assert!(host.queued_for(PARENT).is_empty());

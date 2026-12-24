@@ -21,6 +21,7 @@ pub use monitor::spawn_attention_monitor;
 pub use toast::{register_attention_actions, show_attention_toast};
 
 use inbox::Inbox;
+pub(crate) use inbox::NEWS_KEY;
 use signal::AttentionSignalParser;
 use tracker::{is_user_input, AttentionTracker};
 
@@ -132,6 +133,10 @@ impl SessionAttention {
 
     pub(super) fn withdraw_line(&self, key: &str) {
         self.state().inbox.withdraw(key);
+    }
+
+    pub(super) fn line_typed(&self, key: &str) -> bool {
+        self.state().inbox.typed(key)
     }
 
     /// The queued lines as one line when the program waits for input; it then counts as busy.
