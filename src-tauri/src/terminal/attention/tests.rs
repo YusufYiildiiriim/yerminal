@@ -54,7 +54,7 @@ fn queued_lines_wait_until_the_program_waits_for_input() {
     assert_eq!(attention.take_deliverable(), None, "not waiting yet");
     attention.observe_output("s1", "\x1b]9;ready\x07");
     assert!(attention.waiting());
-    assert_eq!(attention.take_deliverable().as_deref(), Some("Sub-agent done."));
+    assert_eq!(attention.take_deliverable(), Some(vec![("a1".to_owned(), "Sub-agent done.".to_owned())]));
     assert!(!attention.waiting(), "typing the line makes it busy");
     assert_eq!(attention.take_deliverable(), None);
 }

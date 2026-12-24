@@ -20,7 +20,8 @@ use serde::Serialize;
 pub use monitor::spawn_attention_monitor;
 pub use toast::{register_attention_actions, show_attention_toast};
 
-use inbox::Inbox;
+use super::agent_chain::AgentProcesses;
+use inbox::{Inbox, KeyedLines};
 pub(crate) use inbox::NEWS_KEY;
 use signal::AttentionSignalParser;
 use tracker::{is_user_input, AttentionTracker};
@@ -64,6 +65,8 @@ pub(super) struct SessionAttention {
     /// The session runs a program directly (an agent profile), not a shell,
     /// so a running root already means a program is running.
     pub(super) program_root: bool,
+    /// The agent program known to run in the session.
+    pub(super) agent: AgentProcesses,
     state: Mutex<AttentionState>,
 }
 
@@ -71,6 +74,7 @@ impl SessionAttention {
     pub(super) fn new(program_root: bool) -> Self {
         Self {
             program_root,
+            agent: AgentProcesses::default(),
             state: Mutex::new(AttentionState {
                 parser: AttentionSignalParser::default(),
                 tracker: AttentionTracker::default(),
@@ -139,15 +143,26 @@ impl SessionAttention {
         self.state().inbox.typed(key)
     }
 
-    /// The queued lines as one line when the program waits for input; it then counts as busy.
-    pub(super) fn take_deliverable(&self) -> Option<String> {
+    /// Whether [`Self::take_deliverable`] would return lines.
+    pub(super) fn has_deliverable(&self) -> bool {
+        let state = self.state();
+        state.tracker.waiting() && !state.inbox.is_empty()
+    }
+
+    /// The queued lines when the program waits for input; it then counts as busy.
+    pub(super) fn take_deliverable(&self) -> Option<KeyedLines> {
         let mut state = self.state();
         if !state.tracker.waiting() {
             return None;
         }
-        let line = state.inbox.take()?;
+        let lines = state.inbox.take()?;
         state.tracker.clear_waiting();
-        Some(line)
+        Some(lines)
+    }
+
+    /// Queues taken lines again: they could not be submitted.
+    pub(super) fn restore_lines(&self, lines: KeyedLines) {
+        self.state().inbox.restore(lines);
     }
 }
 

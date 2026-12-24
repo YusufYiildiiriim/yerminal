@@ -10,6 +10,7 @@ pub mod registry;
 pub mod screen;
 pub mod service;
 pub mod spawn;
+pub mod typed;
 pub mod watcher;
 
 #[cfg(test)]
@@ -28,6 +29,8 @@ use registry::AgentRegistry;
 pub enum AgentError {
     NotInTerminal,
     NotFound,
+    /// The sub-agent's program is not running any more, so nothing can be typed for it.
+    AgentEnded,
     LimitReached(String),
     TaskTooLong(String),
     NotASubAgent,

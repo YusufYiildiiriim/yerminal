@@ -12,10 +12,72 @@ pub const MAX_QUEUED_INPUT_BYTES: usize = 8 * 1024 * 1024;
 /// burst for a paste, where Enter is a line break and does not submit.
 pub(super) const LINE_ENTER_DELAY: Duration = Duration::from_millis(300);
 
+/// Why a line the app wanted to type was not submitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LineError {
+    /// No agent program runs in the terminal (any more): the line would reach a shell prompt.
+    NotRunning,
+    Failed(String),
+}
+
+impl std::fmt::Display for LineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotRunning => f.write_str("No agent program runs in the terminal"),
+            Self::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<String> for LineError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+/// Part of a line about to be written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LineStep {
+    Text,
+    Enter,
+}
+
+type LineGuard = Box<dyn Fn(LineStep) -> Result<(), LineError> + Send>;
+
+/// A line to type and submit. `guard` is asked on the writer thread right before each part is
+/// written; an error drops the rest of the line. `done` hears how it went; it is dropped unused
+/// when the queue closes first.
+pub(super) struct Line {
+    text: Vec<u8>,
+    guard: Option<LineGuard>,
+    done: Option<mpsc::Sender<Result<(), LineError>>>,
+}
+
+impl Line {
+    pub(super) fn guarded(
+        text: &str,
+        guard: impl Fn(LineStep) -> Result<(), LineError> + Send + 'static,
+        done: mpsc::Sender<Result<(), LineError>>,
+    ) -> Self {
+        Self { text: text.as_bytes().to_vec(), guard: Some(Box::new(guard)), done: Some(done) }
+    }
+
+    fn allow(&self, step: LineStep) -> Result<(), LineError> {
+        self.guard.as_ref().map_or(Ok(()), |guard| guard(step))
+    }
+}
+
+#[cfg(test)]
+impl From<&str> for Line {
+    fn from(text: &str) -> Self {
+        Self { text: text.as_bytes().to_vec(), guard: None, done: None }
+    }
+}
+
 /// One queued write. A line is a single item, so nothing can get between its text and its Enter.
 enum Input {
     Data(Vec<u8>),
-    Line(Vec<u8>),
+    Line(Line),
 }
 
 impl Input {
@@ -23,7 +85,7 @@ impl Input {
     fn len(&self) -> usize {
         match self {
             Self::Data(data) => data.len(),
-            Self::Line(text) => text.len() + 1,
+            Self::Line(line) => line.text.len() + 1,
         }
     }
 }
@@ -79,10 +141,10 @@ impl InputQueue {
         self.push(Input::Data(data.to_vec()))
     }
 
-    /// Queues `text` and an Enter that follows it after [`LINE_ENTER_DELAY`]. The pause runs on
-    /// the writer thread: this returns as fast as [`Self::enqueue`], under the same cap.
-    pub(super) fn enqueue_line(&self, text: &str) -> Result<(), String> {
-        self.push(Input::Line(text.as_bytes().to_vec()))
+    /// Queues a line: its text and an Enter that follows it after [`LINE_ENTER_DELAY`]. The pause
+    /// runs on the writer thread: this returns as fast as [`Self::enqueue`], under the same cap.
+    pub(super) fn enqueue_line(&self, line: impl Into<Line>) -> Result<(), String> {
+        self.push(Input::Line(line.into()))
     }
 
     fn push(&self, input: Input) -> Result<(), String> {
@@ -140,7 +202,7 @@ fn run_writer(
         }
         let result = match &input {
             Input::Data(data) => write_chunk(writer.as_mut(), data),
-            Input::Line(text) => write_line(writer.as_mut(), text, shared),
+            Input::Line(line) => write_line(writer.as_mut(), line, shared),
         };
         let mut guard = lock(&shared.state);
         guard.queued_bytes = guard.queued_bytes.saturating_sub(input.len());
@@ -158,9 +220,19 @@ fn write_chunk(writer: &mut dyn Write, chunk: &[u8]) -> std::io::Result<()> {
     writer.flush()
 }
 
-fn write_line(writer: &mut dyn Write, text: &[u8], shared: &Shared) -> std::io::Result<()> {
-    if !text.is_empty() {
-        write_chunk(writer, text)?;
+/// Writes `line` as far as its guard allows and tells its sender. Only a failed write is an error.
+fn write_line(writer: &mut dyn Write, line: &Line, shared: &Shared) -> std::io::Result<()> {
+    let tell = |outcome| {
+        if let Some(done) = &line.done {
+            let _ = done.send(outcome);
+        }
+    };
+    if !line.text.is_empty() {
+        if let Err(refused) = line.allow(LineStep::Text) {
+            tell(Err(refused));
+            return Ok(());
+        }
+        write_chunk(writer, &line.text)?;
         let (guard, _) = shared
             .closed
             .wait_timeout_while(lock(&shared.state), LINE_ENTER_DELAY, |state| !state.closed)
@@ -169,7 +241,13 @@ fn write_line(writer: &mut dyn Write, text: &[u8], shared: &Shared) -> std::io::
             return Ok(());
         }
     }
-    write_chunk(writer, b"\r")
+    if let Err(refused) = line.allow(LineStep::Enter) {
+        tell(Err(refused));
+        return Ok(());
+    }
+    write_chunk(writer, b"\r")?;
+    tell(Ok(()));
+    Ok(())
 }
 
 #[cfg(test)]

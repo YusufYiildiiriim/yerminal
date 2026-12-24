@@ -8,8 +8,8 @@ use tauri::{Emitter, Manager};
 
 use super::permission::{Level, PermissionArgs, PermissionEnv};
 use super::registry::{AgentRegistry, Limits};
-use crate::terminal::caller::{terminal_for_pid, TerminalRoot};
-use crate::terminal::{ScreenSource, SessionManager, SpawnOptions};
+use crate::terminal::caller::{caller_for_pid, TerminalRoot};
+use crate::terminal::{LineError, ScreenSource, SessionManager, SpawnOptions};
 
 /// Terminal size a sub-agent starts with; the page resizes it once it shows the terminal.
 pub const START_COLS: u16 = 120;
@@ -68,8 +68,8 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     fn screen(&self, terminal: &str) -> Option<ScreenSource>;
     /// Closes the terminal the way the user closing it does: its process tree is killed.
     fn close(&self, terminal: &str) -> Result<(), String>;
-    /// Types `text` into the terminal and submits it with Enter.
-    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String>;
+    /// Types `text` into the terminal and submits it with Enter, as long as its agent program runs.
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), LineError>;
     /// Queues a line to type into the terminal once its program waits for input.
     fn queue_line(&self, terminal: &str, key: &str, line: &str);
     fn withdraw_line(&self, terminal: &str, key: &str);
@@ -103,7 +103,9 @@ impl AgentHost for tauri::AppHandle {
         let roots = with_manager(self, |m| m.session_roots())?;
         let roots: Vec<TerminalRoot> =
             roots.into_iter().map(|(id, pid, start_time)| TerminalRoot { id, pid, start_time }).collect();
-        terminal_for_pid(&roots, pid)
+        let caller = caller_for_pid(&roots, pid)?;
+        with_manager(self, |m| m.remember_agent(&caller.terminal, &caller.agent));
+        Some(caller.terminal)
     }
 
     fn resolve_profile(&self, tool: &str) -> Result<Option<ResolvedProfile>, String> {
@@ -156,8 +158,8 @@ impl AgentHost for tauri::AppHandle {
         crate::terminal::close_session(&manager, terminal)
     }
 
-    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String> {
-        with_manager(self, |m| m.input(terminal)).ok_or("Terminal manager is unavailable")??.write_line(text)
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), LineError> {
+        with_manager(self, |m| m.input(terminal)).ok_or("Terminal manager is unavailable".to_owned())??.write_line(text)
     }
 
     fn queue_line(&self, terminal: &str, key: &str, line: &str) {

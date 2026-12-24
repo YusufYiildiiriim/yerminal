@@ -211,7 +211,13 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
   `"<opener>" opened sub-agent "<name>" (<id>).` is typed into it. Its own direct sub-agents are not
   announced.
 - `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
-- `agent_send` to a sub-agent whose program has ended fails with `not_found`.
+- `agent_send` to a sub-agent whose program has ended fails with `not_found`; nothing is typed.
+- Lines are typed only while an agent program runs in the terminal; that is checked right before the
+  text and again right before Enter, so a line never becomes a shell command. In a shell the agent
+  is the program that last called an `agent_*` or `design_*` method from it. A line for a terminal
+  whose agent ended stays queued until an agent calls from it again and waits for input; `agent_list`,
+  `agent_status` and `agent_wait` keep answering. Characters of a sub-agent's name that a shell
+  could act on are left out of typed lines.
 - `agent_close` closes the terminal of an own sub-agent and, by default, its whole subtree
   (children before parents; `agents` in the reply lists the closed descendants with their
   `final_text`). Running or finished, it closes the way the user

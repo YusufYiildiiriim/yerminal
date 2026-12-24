@@ -1,10 +1,13 @@
 //! What the sub-agent feature reads from and queues on sessions, without reaching into them.
 
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use tauri::AppHandle;
 
-use super::{validate_terminal_input, SessionManager, SpawnOptions, TerminalInfo, TerminalInput};
+use super::{validate_terminal_input, SessionManager, SpawnOptions, TerminalInfo, TerminalInput, TerminalSession};
+use crate::terminal::agent_chain::AgentProcess;
+use crate::terminal::input::{Line, LineError};
 use crate::terminal::launch::{resolve_program, resolve_working_directory};
 use crate::terminal::profiles::find_agent_profile;
 
@@ -15,13 +18,55 @@ pub struct ScreenSource {
     pub rows: u16,
 }
 
+/// Longest wait for a line to be written; one that is still queued then (a terminal that reads
+/// nothing) counts as accepted.
+const LINE_TIMEOUT: Duration = Duration::from_secs(5);
+
+impl TerminalSession {
+    /// Whether an agent program is there to read a line. A session that runs a program directly
+    /// needs only that program; in a shell the agent must have called the app and still run.
+    fn agent_ready(&self) -> Result<(), LineError> {
+        let running = self.child.lock().is_ok_and(|mut child| matches!(child.try_wait(), Ok(None)));
+        if running && (self.attention.program_root || self.attention.agent.alive()) {
+            Ok(())
+        } else {
+            Err(LineError::NotRunning)
+        }
+    }
+}
+
 impl TerminalInput {
     /// Types `text` and submits it: Enter follows as its own write after a short pause (see
-    /// `InputQueue::enqueue_line`). Every line the app types for an agent goes through here.
-    pub fn write_line(&self, text: &str) -> Result<(), String> {
+    /// `InputQueue::enqueue_line`). Every line the app types for an agent goes through here. The
+    /// agent program is checked right before the text and again right before Enter, so the line
+    /// never runs as a shell command. Blocks until the line is written.
+    pub fn write_line(&self, text: &str) -> Result<(), LineError> {
         validate_terminal_input(text)?;
+        self.0.agent_ready()?;
         self.0.attention.observe_input(text);
-        self.0.pty_input.enqueue_line(text)
+        let session = Arc::downgrade(&self.0);
+        let guard = move |_| session.upgrade().map_or(Err(LineError::NotRunning), |session| session.agent_ready());
+        let (done, outcome) = mpsc::channel();
+        self.0.pty_input.enqueue_line(Line::guarded(text, guard, done))?;
+        match outcome.recv_timeout(LINE_TIMEOUT) {
+            Ok(outcome) => outcome,
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(LineError::Failed("The terminal stopped taking input".to_owned()))
+            }
+        }
+    }
+
+    /// Types the queued lines as one line. What could not be submitted stays queued.
+    pub(in crate::terminal) fn deliver_queued(&self) {
+        if self.0.agent_ready().is_err() {
+            return;
+        }
+        let Some(lines) = self.0.attention.take_deliverable() else { return };
+        let text = lines.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join(" ");
+        if self.write_line(&text).is_err() {
+            self.0.attention.restore_lines(lines);
+        }
     }
 }
 
@@ -93,12 +138,20 @@ impl SessionManager {
         self.sessions.get(id).is_some_and(|session| session.attention.line_typed(key))
     }
 
-    /// Sessions whose program waits for input and has queued lines, with those lines (taken).
-    pub(in crate::terminal) fn deliverable_lines(&self) -> Vec<(TerminalInput, String)> {
+    /// Sessions whose program waits for input and has queued lines.
+    pub(in crate::terminal) fn deliverable(&self) -> Vec<TerminalInput> {
         self.sessions
             .values()
-            .filter_map(|session| Some((TerminalInput(Arc::clone(session)), session.attention.take_deliverable()?)))
+            .filter(|session| session.attention.has_deliverable())
+            .map(|session| TerminalInput(Arc::clone(session)))
             .collect()
+    }
+
+    /// Notes which agent program runs in the session, from a call it just made.
+    pub fn remember_agent(&self, id: &str, agent: &[AgentProcess]) {
+        if let Some(session) = self.sessions.get(id) {
+            session.attention.agent.learn(agent);
+        }
     }
 }
 
@@ -112,3 +165,6 @@ pub fn resolve_agent_directory(path: &str) -> Result<String, String> {
     resolve_working_directory(Some(path.to_owned()))
         .map(|path| path.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+mod tests;

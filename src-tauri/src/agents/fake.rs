@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::host::{AgentHost, ResolvedProfile, StartSpec};
 use super::permission::{is_isolated, PermissionArgs, DEFAULT_MAX};
 use super::registry::{AgentRegistry, Limits};
-use crate::terminal::ScreenSource;
+use crate::terminal::{LineError, ScreenSource};
 
 #[derive(Default)]
 pub struct State {
@@ -19,6 +19,8 @@ pub struct State {
     pub start_error: Option<String>,
     pub screens: HashMap<String, ScreenSource>,
     pub writes: Vec<(String, String)>,
+    /// What the next lines typed answer instead of being written.
+    pub line_error: Option<LineError>,
     pub closed: Vec<String>,
     pub close_error: Option<String>,
     /// `(terminal, key, line)`.
@@ -186,7 +188,10 @@ impl AgentHost for FakeHost {
         Ok(())
     }
 
-    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String> {
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), LineError> {
+        if let Some(error) = self.state().line_error.clone() {
+            return Err(error);
+        }
         self.state().writes.push((terminal.into(), text.into()));
         Ok(())
     }

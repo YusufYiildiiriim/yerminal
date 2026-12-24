@@ -1,3 +1,4 @@
+mod agent_chain;
 mod attention;
 pub mod caller;
 mod history;
@@ -16,6 +17,7 @@ pub(crate) use attention::NEWS_KEY;
 pub use attention::{
     configure_attention, register_attention_actions, show_attention_toast, spawn_attention_monitor,
 };
+pub use input::LineError;
 pub use history::{TerminalOutput, TerminalOutputSnapshot};
 pub use output::TerminalOutputBatch;
 pub use launch::validate_terminal_directory;

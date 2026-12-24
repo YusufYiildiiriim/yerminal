@@ -8,6 +8,7 @@ use super::{block_on, chain, host, spawn, spawn_under, PARENT};
 use crate::agents::host::AgentHost;
 use crate::agents::service;
 use crate::agents::{watcher, AgentError};
+use crate::terminal::LineError;
 
 #[test]
 fn an_ancestor_controls_every_descendant_but_not_the_other_way() {
@@ -79,7 +80,17 @@ fn send_types_one_line_and_not_to_an_exited_agent() {
     service::send(&host, PARENT, &id, "go on").unwrap();
     assert_eq!(host.state().writes, vec![(id.clone(), "go on".to_owned())]);
     host.set_running(&id, Some(false));
-    assert_eq!(service::send(&host, PARENT, &id, "again"), Err(AgentError::NotFound));
+    assert_eq!(service::send(&host, PARENT, &id, "again"), Err(AgentError::AgentEnded));
+}
+
+#[test]
+fn send_reports_a_program_that_ended_right_before_the_line_was_typed() {
+    let host = host();
+    let id = spawn(&host, "t");
+    host.state().line_error = Some(LineError::NotRunning);
+    assert_eq!(service::send(&host, PARENT, &id, "go on"), Err(AgentError::AgentEnded));
+    host.state().line_error = Some(LineError::Failed("queue full".into()));
+    assert_eq!(service::send(&host, PARENT, &id, "go on"), Err(AgentError::Internal("queue full".into())));
 }
 
 #[test]

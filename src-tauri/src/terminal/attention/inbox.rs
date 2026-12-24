@@ -14,9 +14,12 @@ pub(crate) const NEWS_KEY: &str = "spawn:";
 /// Most keys of typed lines remembered per session.
 const MAX_TYPED: usize = 256;
 
+/// Queued lines with their keys, oldest first.
+pub(crate) type KeyedLines = Vec<(String, String)>;
+
 #[derive(Debug, Default)]
 pub(crate) struct Inbox {
-    lines: Vec<(String, String)>,
+    lines: KeyedLines,
     typed: VecDeque<String>,
 }
 
@@ -42,8 +45,12 @@ impl Inbox {
         self.typed.iter().any(|k| k == key)
     }
 
-    /// Takes every queued line, joined by spaces into one line; `None` when nothing is queued.
-    pub(crate) fn take(&mut self) -> Option<String> {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// Takes every queued line; `None` when nothing is queued.
+    pub(crate) fn take(&mut self) -> Option<KeyedLines> {
         if self.lines.is_empty() {
             return None;
         }
@@ -51,7 +58,15 @@ impl Inbox {
         self.typed.extend(lines.iter().map(|(key, _)| key.clone()));
         let excess = self.typed.len().saturating_sub(MAX_TYPED);
         self.typed.drain(..excess);
-        Some(lines.into_iter().map(|(_, line)| line).collect::<Vec<_>>().join(" "))
+        Some(lines)
+    }
+
+    /// Puts taken lines back in front, except those whose key was queued anew.
+    pub(crate) fn restore(&mut self, lines: KeyedLines) {
+        let mut lines: Vec<_> = lines.into_iter().filter(|(key, _)| self.typed(key)).collect();
+        self.typed.retain(|key| lines.iter().all(|(k, _)| k != key));
+        lines.append(&mut self.lines);
+        self.lines = lines;
     }
 }
 
@@ -59,14 +74,32 @@ impl Inbox {
 mod tests {
     use super::*;
 
+    fn take(inbox: &mut Inbox) -> Option<String> {
+        let lines = inbox.take()?;
+        Some(lines.into_iter().map(|(_, line)| line).collect::<Vec<_>>().join(" "))
+    }
+
+    #[test]
+    fn restored_lines_come_first_and_do_not_count_as_typed() {
+        let mut inbox = Inbox::default();
+        inbox.queue("a", "first.");
+        inbox.queue("b", "second.");
+        let taken = inbox.take().unwrap();
+        inbox.queue("c", "third.");
+        inbox.queue("b", "newer.");
+        inbox.restore(taken);
+        assert!(!inbox.typed("a") && !inbox.typed("b"));
+        assert_eq!(take(&mut inbox).as_deref(), Some("first. third. newer."));
+    }
+
     #[test]
     fn lines_are_joined_in_order_and_taken_once() {
         let mut inbox = Inbox::default();
-        assert_eq!(inbox.take(), None);
+        assert_eq!(take(&mut inbox), None);
         inbox.queue("a", "first.");
         inbox.queue("b", "second.");
-        assert_eq!(inbox.take().as_deref(), Some("first. second."));
-        assert_eq!(inbox.take(), None);
+        assert_eq!(take(&mut inbox).as_deref(), Some("first. second."));
+        assert_eq!(take(&mut inbox), None);
     }
 
     #[test]
@@ -75,10 +108,10 @@ mod tests {
         inbox.queue("a", "old.");
         inbox.queue("b", "other.");
         inbox.queue("a", "new.");
-        assert_eq!(inbox.take().as_deref(), Some("other. new."));
+        assert_eq!(take(&mut inbox).as_deref(), Some("other. new."));
         inbox.queue("a", "x.");
         inbox.withdraw("a");
-        assert_eq!(inbox.take(), None);
+        assert_eq!(take(&mut inbox), None);
     }
 
     #[test]
@@ -88,7 +121,7 @@ mod tests {
         inbox.queue("b", "second.");
         inbox.withdraw("b");
         assert!(!inbox.typed("a"));
-        inbox.take();
+        take(&mut inbox);
         assert!(inbox.typed("a") && !inbox.typed("b"));
         inbox.queue("a", "again.");
         assert!(!inbox.typed("a"));
@@ -100,7 +133,7 @@ mod tests {
         for i in 0..40 {
             inbox.queue(&i.to_string(), &i.to_string());
         }
-        let all = inbox.take().unwrap();
+        let all = take(&mut inbox).unwrap();
         assert_eq!(all.split(' ').count(), MAX_LINES);
         assert!(all.ends_with("39"));
     }
@@ -113,7 +146,7 @@ mod tests {
             inbox.queue(&format!("{NEWS_KEY}{i}"), "news");
         }
         assert!(!inbox.typed("spawn:0"));
-        assert!(inbox.take().unwrap().starts_with("report "));
+        assert!(take(&mut inbox).unwrap().starts_with("report "));
         assert!(!inbox.typed("spawn:0"), "a dropped line was not typed");
     }
 }

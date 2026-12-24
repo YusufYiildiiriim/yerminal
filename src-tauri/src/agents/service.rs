@@ -14,7 +14,9 @@ use super::permission::{Level, NotAllowed};
 use super::registry::{AgentRecord, AgentStatus, RegistryError, Report, ReportStatus};
 use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
 use super::spawn::display_name;
+use super::typed::typed_name;
 use super::AgentError;
+use crate::terminal::LineError;
 
 /// Event: a sub-agent terminal was started; the page lists it under its parent terminal.
 pub const SPAWNED_EVENT: &str = "agent-spawned";
@@ -203,9 +205,12 @@ pub fn read<H: AgentHost>(host: &H, parent: &str, id: &str, lines: Option<usize>
 pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Result<Value, AgentError> {
     let record = host.registry().owned(parent, id)?;
     if record.status == AgentStatus::Exited || host.is_running(id) != Some(true) {
-        return Err(AgentError::NotFound);
+        return Err(AgentError::AgentEnded);
     }
-    host.write_line(id, text).map_err(AgentError::Internal)?;
+    host.write_line(id, text).map_err(|error| match error {
+        LineError::NotRunning => AgentError::AgentEnded,
+        LineError::Failed(message) => AgentError::Internal(message),
+    })?;
     Ok(json!({ "sent": true }))
 }
 
@@ -273,7 +278,8 @@ pub async fn wait<H: AgentHost>(
 
 /// The line typed into the parent's terminal when a sub-agent finished (English, one line).
 pub fn report_line(record: &AgentRecord) -> String {
-    let AgentRecord { id, name, .. } = record;
+    let id = &record.id;
+    let name = typed_name(&record.name);
     let outcome = match record.report.as_ref().map(|report| report.status) {
         Some(ReportStatus::Done) => "finished",
         Some(ReportStatus::Blocked) => "is blocked",

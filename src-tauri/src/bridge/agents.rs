@@ -22,7 +22,8 @@
 //!   `parent` is the id of the terminal that started it.
 //! - `agent_read {id, lines?: 40}` -> `{text}`: the last `lines` (at most 200) lines of the screen,
 //!   as plain text.
-//! - `agent_send {id, text}` -> `{sent: true}`: types `text`, then Enter.
+//! - `agent_send {id, text}` -> `{sent: true}`: types `text`, then Enter, while its program runs
+//!   (`not_found` when it has ended).
 //! - `agent_close {id}` -> `{closed: true}`: closes the sub-agent's terminal (running or finished)
 //!   and removes its row (`agent-closed`); afterwards the id is `not_found`. Its subtree closes
 //!   too by default; the reply then lists the closed descendants under `agents` (each with its
@@ -86,6 +87,10 @@ impl From<AgentError> for BridgeError {
                 "The caller does not run in a Yerminal terminal",
             ),
             AgentError::NotFound => BridgeError::new(codes::NOT_FOUND, "No such sub-agent of this terminal"),
+            AgentError::AgentEnded => BridgeError::new(
+                codes::NOT_FOUND,
+                "The program of this sub-agent has ended, so nothing was typed; read its last screen with agent_read",
+            ),
             AgentError::LimitReached(m) => BridgeError::new(codes::LIMIT_REACHED, m),
             AgentError::TaskTooLong(m) => BridgeError::new(codes::TASK_TOO_LONG, m),
             AgentError::NotASubAgent => {

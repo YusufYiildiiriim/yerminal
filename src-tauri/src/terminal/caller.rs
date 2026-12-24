@@ -4,6 +4,8 @@
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
+pub use super::agent_chain::AgentProcess;
+
 /// Parent steps walked at most (the caller itself is step one).
 pub const MAX_STEPS: usize = 16;
 
@@ -22,16 +24,31 @@ pub struct ProcInfo {
     pub start_time: u64,
 }
 
-/// Walks from `pid` up through its parents (at most [`MAX_STEPS`] processes) and returns the id
-/// of the first terminal whose shell has that pid AND that start time. A pid that was reused by
-/// another process has a different start time and does not match.
-pub fn find_terminal(pid: u32, roots: &[TerminalRoot], lookup: impl Fn(u32) -> Option<ProcInfo>) -> Option<String> {
+/// Where a client runs: its terminal and the agent processes that started it, the one nearest to
+/// the shell first. The client itself is left out (an agent restarts its MCP server while it runs)
+/// unless the shell started it directly; the shell is never part of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    pub terminal: String,
+    pub agent: Vec<AgentProcess>,
+}
+
+/// Walks from `pid` up through its parents (at most [`MAX_STEPS`] processes) to the first terminal
+/// whose shell has that pid AND that start time. A pid that was reused by another process has a
+/// different start time and does not match.
+pub fn find_caller(pid: u32, roots: &[TerminalRoot], lookup: impl Fn(u32) -> Option<ProcInfo>) -> Option<Caller> {
     let mut current = pid;
+    let mut below: Vec<AgentProcess> = Vec::new();
     for _ in 0..MAX_STEPS {
         let info = lookup(current)?;
         if let Some(root) = roots.iter().find(|r| r.pid == current && r.start_time == info.start_time) {
-            return Some(root.id.clone());
+            if below.len() > 1 {
+                below.remove(0);
+            }
+            below.reverse();
+            return Some(Caller { terminal: root.id.clone(), agent: below });
         }
+        below.push(AgentProcess { pid: current, start_time: info.start_time });
         match info.parent {
             Some(parent) if parent != current && parent != 0 => current = parent,
             _ => return None,
@@ -41,13 +58,13 @@ pub fn find_terminal(pid: u32, roots: &[TerminalRoot], lookup: impl Fn(u32) -> O
 }
 
 /// The terminal among `roots` that the process `pid` runs in, using the live process table.
-pub fn terminal_for_pid(roots: &[TerminalRoot], pid: u32) -> Option<String> {
+pub fn caller_for_pid(roots: &[TerminalRoot], pid: u32) -> Option<Caller> {
     if roots.is_empty() {
         return None;
     }
     let mut system = System::new().ok()?;
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    find_terminal(pid, roots, |p| {
+    find_caller(pid, roots, |p| {
         let process = system.process(Pid::from(p as usize))?;
         Some(ProcInfo { parent: process.parent().map(|pp| pp.as_u32()), start_time: process.start_time() })
     })
@@ -66,6 +83,21 @@ mod tests {
 
     fn root(id: &str, pid: u32, start_time: u64) -> TerminalRoot {
         TerminalRoot { id: id.into(), pid, start_time }
+    }
+
+    fn find_terminal(pid: u32, roots: &[TerminalRoot], lookup: impl Fn(u32) -> Option<ProcInfo>) -> Option<String> {
+        find_caller(pid, roots, lookup).map(|caller| caller.terminal)
+    }
+
+    #[test]
+    fn the_agent_is_what_runs_between_the_client_and_the_shell() {
+        let rows = [(50, Some(40), 500), (40, Some(30), 400), (30, Some(20), 300), (20, Some(1), 200)];
+        let agent = |pid| find_caller(pid, &[root("t1", 20, 200)], table(&rows)).unwrap().agent;
+        let process = |pid, start_time| AgentProcess { pid, start_time };
+        assert_eq!(agent(50), vec![process(30, 300), process(40, 400)], "nearest to the shell first");
+        assert_eq!(agent(40), vec![process(30, 300)]);
+        assert_eq!(agent(30), vec![process(30, 300)], "a client the shell started is the agent itself");
+        assert_eq!(agent(20), vec![], "the shell is no agent");
     }
 
     #[test]

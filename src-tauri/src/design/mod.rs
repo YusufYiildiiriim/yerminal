@@ -18,7 +18,9 @@ pub mod caller {
 
     /// The terminal of the host that the process `pid` runs in.
     pub fn terminal_of<H: super::DesignHost>(host: &H, pid: u32) -> Option<String> {
-        terminal_for_pid(&host.terminal_roots(), pid)
+        let caller = caller_for_pid(&host.terminal_roots(), pid)?;
+        host.remember_agent(&caller);
+        Some(caller.terminal)
     }
 }
 pub mod commands;

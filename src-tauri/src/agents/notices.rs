@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use super::host::AgentHost;
 use super::registry::{AgentRecord, AgentRegistry};
+use super::typed::typed_name;
 
 /// Opened sub-agents their top terminal was not told of yet: terminal -> ids, oldest first.
 #[derive(Default)]
@@ -48,8 +49,8 @@ pub fn announce<H: AgentHost>(host: &H, record: &AgentRecord) {
     if top == record.parent || host.is_running(&top).is_none() {
         return;
     }
-    let opener = registry.find(&record.parent).map(|agent| agent.name).unwrap_or_default();
-    let line = format!("\"{opener}\" opened sub-agent \"{}\" ({}).", record.name, record.id);
+    let opener = registry.find(&record.parent).map(|agent| typed_name(&agent.name)).unwrap_or_default();
+    let line = format!("\"{opener}\" opened sub-agent \"{}\" ({}).", typed_name(&record.name), record.id);
     host.queue_line(&top, &line_key(&record.id), &line);
     registry.notices.lock().entry(top).or_default().push(record.id.clone());
     registry.wake();

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{InputQueue, LINE_ENTER_DELAY};
+use super::{InputQueue, Line, LineError, LineStep, LINE_ENTER_DELAY};
 use crate::terminal::test_support::{DropNotice, FailingWriter, RecordingWriter};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -123,4 +123,35 @@ fn a_failed_line_write_is_reported_on_the_next_call() {
         assert!(Instant::now() < deadline, "the failure never surfaced");
         std::thread::sleep(Duration::from_millis(1));
     }
+}
+
+/// Queues "fix the bug" behind a guard and returns what was written and how it ended.
+fn guarded(guard: impl Fn(LineStep) -> Result<(), LineError> + Send + 'static) -> (Vec<String>, Result<(), LineError>) {
+    let tui = PastingTui::default();
+    let queue = InputQueue::spawn(Box::new(tui.clone())).unwrap();
+    let (done, outcome) = mpsc::channel();
+    queue.enqueue_line(Line::guarded("fix the bug", guard, done)).unwrap();
+    let outcome = outcome.recv_timeout(WAIT).unwrap();
+    queue.enqueue(b"!").unwrap();
+    tui.wait(|screen| screen.writes.last().is_some_and(|(_, data)| data == b"!"));
+    let mut written = texts(&tui.0.lock().unwrap());
+    written.pop();
+    (written, outcome)
+}
+
+#[test]
+fn a_refused_line_writes_nothing_and_the_queue_goes_on() {
+    assert_eq!(guarded(|_| Err(LineError::NotRunning)), (vec![], Err(LineError::NotRunning)));
+}
+
+#[test]
+fn a_program_that_ends_between_text_and_enter_gets_no_enter() {
+    let (written, outcome) =
+        guarded(|step| if step == LineStep::Enter { Err(LineError::NotRunning) } else { Ok(()) });
+    assert_eq!((written, outcome), (vec!["fix the bug".to_owned()], Err(LineError::NotRunning)));
+}
+
+#[test]
+fn an_allowed_line_is_reported_once_submitted() {
+    assert_eq!(guarded(|_| Ok(())), (vec!["fix the bug".to_owned(), "\r".to_owned()], Ok(())));
 }
