@@ -8,15 +8,36 @@ use crate::agents::spawn::REPORT_NOTE;
 use crate::agents::AgentError;
 
 #[test]
-fn a_full_child_of_an_ask_parent_is_fine_but_still_needs_an_isolated_folder() {
+fn a_sub_agent_cannot_give_a_child_a_higher_level_than_its_own() {
     let host = host();
     host.set_permissions("claude", &["--edits"], &["--full"], Level::Full);
-    let ask = service::spawn(&host, PARENT, with_level(Level::Ask, "claude", "/work/repo")).unwrap().id;
-    host.place(900, &ask, "/work/repo");
-    let full = service::spawn(&host, &ask, with_level(Level::Full, "claude", "/work/repo/.temp/task")).unwrap();
-    assert_eq!(host.state().starts.last().unwrap().args[0], "--full");
-    assert_eq!(full.parent, ask);
-    let outside = service::spawn(&host, &ask, with_level(Level::Full, "claude", "/work/repo"));
+    for own in [Level::Ask, Level::Edits, Level::Full] {
+        let parent = service::spawn(&host, PARENT, with_level(own, "claude", "/work/.temp/a")).unwrap();
+        assert_eq!(parent.permission, own);
+        host.place(900, &parent.id, "/work/.temp/a");
+        for wanted in [Level::Ask, Level::Edits, Level::Full] {
+            let before = host.state().starts.len();
+            let reply = service::spawn(&host, &parent.id, with_level(wanted, "claude", "/work/.temp/b"));
+            if wanted <= own {
+                assert_eq!(reply.unwrap().permission, wanted);
+            } else {
+                assert!(
+                    matches!(reply, Err(AgentError::PermissionNotAllowed(NotAllowed::AboveParent, _))),
+                    "{own:?} -> {wanted:?}: {reply:?}"
+                );
+                assert_eq!(host.state().starts.len(), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_full_child_of_a_full_parent_still_needs_an_isolated_folder() {
+    let host = host();
+    host.set_permissions("claude", &["--edits"], &["--full"], Level::Full);
+    let full = service::spawn(&host, PARENT, with_level(Level::Full, "claude", "/work/.temp/a")).unwrap().id;
+    host.place(900, &full, "/work/.temp/a");
+    let outside = service::spawn(&host, &full, with_level(Level::Full, "claude", "/work/repo"));
     assert!(matches!(outside, Err(AgentError::PermissionNotAllowed(NotAllowed::NotIsolated, _))), "{outside:?}");
 }
 
@@ -61,10 +82,10 @@ fn an_unsupported_level_is_refused_and_starts_nothing() {
 }
 
 #[test]
-fn a_level_above_the_ceiling_is_refused_and_the_default_ceiling_is_edits() {
+fn a_level_above_a_written_ceiling_is_refused_and_the_default_ceiling_is_full() {
     let host = host();
-    host.set_permissions("claude", &["--edits"], &["--full"], DEFAULT_MAX);
-    assert_eq!(DEFAULT_MAX, Level::Edits);
+    host.set_permissions("claude", &["--edits"], &["--full"], Level::Edits);
+    assert_eq!(DEFAULT_MAX, Level::Full);
     let reply = service::spawn(&host, PARENT, with_level(Level::Full, "claude", "/work/.temp/wt"));
     assert!(matches!(reply, Err(AgentError::PermissionNotAllowed(NotAllowed::Ceiling, _))), "{reply:?}");
     service::spawn(&host, PARENT, with_level(Level::Edits, "claude", "/work/repo")).unwrap();

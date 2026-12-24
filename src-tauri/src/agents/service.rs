@@ -70,6 +70,22 @@ pub fn status_payload(record: &AgentRecord) -> Value {
     payload
 }
 
+/// Refuses a level above the one `parent` has, when `parent` is a sub-agent itself: a sub-agent
+/// cannot get around its own limits through a child.
+fn check_parent_level<H: AgentHost>(host: &H, parent: &str, level: Level) -> Result<(), AgentError> {
+    match host.registry().find(parent) {
+        Some(own) if level > own.permission => Err(AgentError::PermissionNotAllowed(
+            NotAllowed::AboveParent,
+            format!(
+                "This agent runs with the permission level `{}` and cannot start a sub-agent with `{}`",
+                own.permission.as_str(),
+                level.as_str()
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// The flags that give a sub-agent of `profile` in `cwd` the level `level`; refused, never
 /// lowered, when the profile cannot or may not.
 fn permission_args<H: AgentHost>(
@@ -93,8 +109,8 @@ fn permission_args<H: AgentHost>(
                     profile.max_permission.as_str()
                 ),
             ),
-            PermissionError::NotAllowed(NotAllowed::NotIsolated) => AgentError::PermissionNotAllowed(
-                NotAllowed::NotIsolated,
+            PermissionError::NotAllowed(reason) => AgentError::PermissionNotAllowed(
+                reason,
                 format!("The permission level `{name}` needs a folder under `.temp` or a linked Git worktree; `{cwd}` is neither"),
             ),
         },
@@ -104,6 +120,7 @@ fn permission_args<H: AgentHost>(
 /// Starts a sub-agent of `parent` running `request.task`; emits `agent-spawned`.
 pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Result<AgentRecord, AgentError> {
     let registry = host.registry();
+    check_parent_level(host, parent, request.permission)?;
     let tool = request.tool.as_deref().unwrap_or(DEFAULT_TOOL).to_owned();
     let profile = host
         .resolve_profile(&tool)
@@ -134,6 +151,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         name: display_name(request.name.as_deref(), &request.task),
         tool: profile.id.clone(),
         cwd: cwd.clone(),
+        permission: request.permission,
         started_at: now_ms(),
         status: AgentStatus::Running,
         report: None,

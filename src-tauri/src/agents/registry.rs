@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use tokio::sync::Notify;
 
 use super::notices::Notices;
+use super::permission::Level;
 
 /// Limits of the agent tree, read from the `[limits]` table of `agents.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +74,8 @@ pub struct AgentRecord {
     /// Agent profile id (`claude`, `codex`, ...).
     pub tool: String,
     pub cwd: String,
+    /// What it may do without asking; the most it can give its own sub-agents.
+    pub permission: Level,
     /// Unix time in milliseconds.
     pub started_at: u64,
     pub status: AgentStatus,

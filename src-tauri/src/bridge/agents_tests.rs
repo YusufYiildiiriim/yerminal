@@ -259,6 +259,12 @@ fn spawn_echoes_the_permission_level_and_maps_its_errors() {
         let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "full", "cwd": "/w/.temp/x" })).await;
         assert_eq!(reply["result"]["permission"], "full", "{reply}");
         assert_eq!(rig.host.state().starts.len(), 3);
+        // A sub-agent that runs with `ask` cannot start one with more.
+        rig.spawn(200).await;
+        let raised = json!({ "task": "t", "permission": "full", "cwd": "/w/.temp/x" });
+        let reply = rig.call_from(Some(200), "agent_spawn", raised).await;
+        assert_eq!(code(&reply), "permission_not_allowed");
+        assert_eq!(reply["error"]["reason"], "above_parent");
     })
 }
 

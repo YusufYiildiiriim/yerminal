@@ -6,6 +6,9 @@
 //! - `edits`: file edits are accepted without asking.
 //! - `full`: everything is accepted without asking. Only in an isolated folder: a path with a
 //!   `.temp` component or a linked Git worktree.
+//!
+//! A sub-agent never gives a child a higher level than its own; a terminal the user opened has no
+//! such bound.
 
 use std::path::Path;
 
@@ -33,8 +36,9 @@ impl Level {
     }
 }
 
-/// Highest level a profile allows when it names none.
-pub const DEFAULT_MAX: Level = Level::Edits;
+/// Highest level a profile allows when it names none. A `max_permission` written in the profile
+/// still binds.
+pub const DEFAULT_MAX: Level = Level::Full;
 
 /// A profile's flags per level. A level without flags (missing or empty) is unsupported.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -82,6 +86,8 @@ impl PermissionEnv {
 /// Why a level is not allowed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotAllowed {
+    /// Above the level of the sub-agent that asks.
+    AboveParent,
     /// Above the profile's `max_permission`.
     Ceiling,
     /// `full` outside an isolated folder.
@@ -91,6 +97,7 @@ pub enum NotAllowed {
 impl NotAllowed {
     pub fn as_str(self) -> &'static str {
         match self {
+            NotAllowed::AboveParent => "above_parent",
             NotAllowed::Ceiling => "ceiling",
             NotAllowed::NotIsolated => "not_isolated",
         }
@@ -169,9 +176,10 @@ mod tests {
     #[test]
     fn the_ceiling_and_isolation_are_checked() {
         let args = both();
-        assert_eq!(args_for(Level::Edits, &args, DEFAULT_MAX, || false), Ok(vec!["--e".to_owned()]));
+        assert_eq!(args_for(Level::Edits, &args, Level::Edits, || false), Ok(vec!["--e".to_owned()]));
+        assert_eq!(args_for(Level::Full, &args, DEFAULT_MAX, || true), Ok(vec!["--f".to_owned()]));
         assert_eq!(
-            args_for(Level::Full, &args, DEFAULT_MAX, || true),
+            args_for(Level::Full, &args, Level::Edits, || true),
             Err(PermissionError::NotAllowed(NotAllowed::Ceiling))
         );
         assert_eq!(
