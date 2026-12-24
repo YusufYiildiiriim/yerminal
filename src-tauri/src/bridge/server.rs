@@ -202,7 +202,7 @@ fn pipe_client_pid(pipe: &tokio::net::windows::named_pipe::NamedPipeServer) -> O
 
 /// `$XDG_RUNTIME_DIR/yerminal/bridge.sock` (dev channel: `bridge-dev.sock`), or `None` when the
 /// variable is unset or empty.
-#[cfg(any(unix, test))]
+#[cfg(unix)]
 pub(crate) fn socket_path(runtime_dir: Option<std::ffi::OsString>, dev: bool) -> Option<std::path::PathBuf> {
     let dir = runtime_dir.filter(|d| !d.is_empty())?;
     let file = if dev { "bridge-dev.sock" } else { "bridge.sock" };
