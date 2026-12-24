@@ -31,6 +31,9 @@ pub(crate) struct AttentionTracker {
     waiting: bool,
     /// The program was waiting when the user began to type, and nothing was submitted to it since.
     paused: bool,
+    /// The user typed without submitting while the program was not known to wait. That restarts the
+    /// burst, so the end of the work is told by silence alone (see `settle_edit`).
+    edited: bool,
     /// The program was neither busy nor waiting yet.
     starting: bool,
     burst_start: Option<Instant>,
@@ -47,6 +50,7 @@ impl Default for AttentionTracker {
             busy: false,
             waiting: false,
             paused: false,
+            edited: false,
             starting: true,
             burst_start: None,
             burst_bytes: 0,
@@ -62,6 +66,7 @@ impl AttentionTracker {
         self.last_input = Some(now);
         self.waiting = false;
         self.paused = false;
+        self.edited = false;
         self.armed = true;
         self.busy = false;
         self.burst_start = None;
@@ -73,6 +78,7 @@ impl AttentionTracker {
         let waited = self.waiting || self.paused;
         self.on_input(now);
         self.paused = waited;
+        self.edited = !waited;
     }
 
     /// The text the user typed is gone without being submitted: the program waits as before.
@@ -109,6 +115,7 @@ impl AttentionTracker {
             self.starting = false;
             self.waiting = false;
             self.paused = false;
+            self.edited = false;
             self.armed = true;
         }
     }
@@ -178,6 +185,15 @@ impl AttentionTracker {
         }
     }
 
+    /// A program that fell silent after the user typed into it without submitting waits for input.
+    /// This does not notify: the user was just there.
+    pub(crate) fn settle_edit(&mut self, now: Instant) {
+        if self.edited && self.quiet_for(now, IDLE_AFTER) {
+            self.waiting = true;
+            self.edited = false;
+        }
+    }
+
     /// Whether the program waits for input (see the `waiting` field).
     pub(crate) fn waiting(&self) -> bool {
         self.waiting
@@ -191,6 +207,7 @@ impl AttentionTracker {
     fn take_transition(&mut self) -> bool {
         self.waiting = true;
         self.paused = false;
+        self.edited = false;
         self.starting = false;
         let notify = self.armed;
         self.armed = false;

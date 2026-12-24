@@ -201,12 +201,14 @@ impl SessionAttention {
         state.resume_waiting();
     }
 
-    /// A program that started, showed little and went silent waits for input.
-    pub(super) fn settle_start(&self, now: Instant) {
+    /// A program that started and showed little, or into which the user typed without submitting,
+    /// waits for input once it is silent.
+    pub(super) fn settle(&self, now: Instant) {
         let mut state = self.state();
         if self.program_root && !state.menu.shown() {
             state.tracker.settle_start(now);
         }
+        state.tracker.settle_edit(now);
     }
 
     /// Whether a line can be typed: a program that still starts may be about to show a menu.

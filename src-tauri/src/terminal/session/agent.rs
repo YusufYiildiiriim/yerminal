@@ -193,7 +193,7 @@ impl SessionManager {
 
     /// Sessions whose screen should be checked for a menu.
     pub(in crate::terminal) fn menu_checks(&self, now: Instant) -> Vec<TerminalInput> {
-        let sessions = self.sessions.values().inspect(|session| session.attention.settle_start(now));
+        let sessions = self.sessions.values().inspect(|session| session.attention.settle(now));
         sessions
             .filter(|session| session.attention.menu_due(now))
             .map(|session| TerminalInput(Arc::clone(session)))

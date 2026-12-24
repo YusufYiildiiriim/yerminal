@@ -99,6 +99,25 @@ fn text_removed_again_leaves_the_program_waiting() {
     assert!(!attention.waiting(), "it was not waiting before");
 }
 
+#[test]
+fn a_program_that_ends_its_work_while_the_user_types_is_seen_waiting() {
+    let attention = SessionAttention::new(false);
+    attention.mark_started();
+    attention.queue_line("a1", "Sub-agent done.");
+    attention.observe_output("s1", "working");
+    for key in ["h", "\x7f"] {
+        attention.observe_input(key);
+    }
+    let start = Instant::now();
+    attention.settle(start + tracker::IDLE_AFTER - Duration::from_secs(1));
+    assert!(!attention.has_deliverable(), "it may still work");
+    attention.settle(start + tracker::IDLE_AFTER);
+    assert!(attention.has_deliverable());
+    attention.observe_input("\r");
+    attention.settle(start + tracker::IDLE_AFTER * 3);
+    assert!(!attention.has_deliverable(), "it got something to do");
+}
+
 fn keys(lines: Option<KeyedLines>) -> Vec<String> {
     lines.unwrap_or_default().into_iter().map(|(key, _)| key).collect()
 }
