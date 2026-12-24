@@ -8,7 +8,7 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
 /// One process; the start time tells it from a later one with the same id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,8 +63,13 @@ fn all_running(chain: &[AgentProcess]) -> bool {
     let pids: Vec<Pid> = chain.iter().map(|process| Pid::from(process.pid as usize)).collect();
     system.refresh_processes_specifics(ProcessesToUpdate::Some(&pids), true, ProcessRefreshKind::nothing());
     chain.iter().zip(&pids).all(|(process, pid)| {
-        system.process(*pid).is_some_and(|found| found.start_time() == process.start_time)
+        system.process(*pid).is_some_and(|found| found.start_time() == process.start_time && !has_ended(found.status()))
     })
+}
+
+/// On Unix an ended process stays in the process table until its parent waits for it.
+fn has_ended(status: ProcessStatus) -> bool {
+    matches!(status, ProcessStatus::Zombie | ProcessStatus::Dead)
 }
 
 #[cfg(test)]

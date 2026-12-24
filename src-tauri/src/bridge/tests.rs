@@ -21,7 +21,7 @@ fn custom_app() -> CustomApp {
     CustomApp {
         id: "custom-1".into(),
         name: "Notes".into(),
-        exe_path: r"C:\Tools\notes.exe".into(),
+        exe_path: "C:/Tools/notes.exe".into(),
         kind: "custom".into(),
         args: "--quiet".into(),
         url: String::new(),
@@ -272,7 +272,7 @@ fn list_apps_returns_ready_made_and_custom_apps_without_paths() {
         let own = apps.last().unwrap();
         assert_eq!(own["id"], "custom-1");
         assert_eq!(own["exe_name"], "notes.exe");
-        assert!(!reply.to_string().contains(r"C:\\Tools"), "no executable path is sent");
+        assert!(!reply.to_string().contains("Tools"), "no executable path is sent");
     });
 }
 
