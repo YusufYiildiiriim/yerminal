@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: opener.openUrl, revealIte
 
 import { isAllowedIssueUrl, issueUrl, openIssueUrl } from "../../src/features/releaseNotes/releaseNotes";
 
-const REPO_ISSUE_55 = "https://github.com/YusufYiildiiriim/yerminal/issues/55";
+const REPO_ISSUE_55 = "https://github.com/yerminal-dev/yerminal/issues/55";
 
 beforeEach(() => {
   opener.openUrl.mockClear();
@@ -31,12 +31,12 @@ describe("release notes issue links", () => {
 
   it("refuses URLs that are not issues of this repository", async () => {
     const refused = [
-      "https://example.com/YusufYiildiiriim/yerminal/issues/55",
+      "https://example.com/yerminal-dev/yerminal/issues/55",
       "https://github.com/someone-else/yerminal/issues/55",
-      "https://github.com/YusufYiildiiriim/yerminal/pulls/55",
-      "https://github.com/YusufYiildiiriim/yerminal/issues/abc",
-      "https://github.com/YusufYiildiiriim/yerminal/issues/55?x=1",
-      "http://github.com/YusufYiildiiriim/yerminal/issues/55",
+      "https://github.com/yerminal-dev/yerminal/pulls/55",
+      "https://github.com/yerminal-dev/yerminal/issues/abc",
+      "https://github.com/yerminal-dev/yerminal/issues/55?x=1",
+      "http://github.com/yerminal-dev/yerminal/issues/55",
       "file:///C:/Windows/system.ini",
       "javascript:alert(1)",
     ];

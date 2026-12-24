@@ -44,7 +44,7 @@ describe("ReleaseNotesDialog", () => {
     render(<ReleaseNotesDialog releases={releases} onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: /v0.1.3/ }));
     await user.click(screen.getByRole("button", { name: "Open issue #59" }));
-    expect(opener.openUrl).toHaveBeenCalledWith("https://github.com/YusufYiildiiriim/yerminal/issues/59");
+    expect(opener.openUrl).toHaveBeenCalledWith("https://github.com/yerminal-dev/yerminal/issues/59");
   });
 
   it("closes with the close button and with Escape", async () => {

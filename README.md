@@ -101,7 +101,7 @@ A profile can also list its models (`models`, up to 128 names without whitespace
 
 ## Install
 
-1. Download the latest build from [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest). On Windows, choose the setup executable (`.exe`) or the MSI installer (`.msi`). On Linux, choose the `.deb` or the `.AppImage`.
+1. Download the latest build from [GitHub Releases](https://github.com/yerminal-dev/yerminal/releases/latest). On Windows, choose the setup executable (`.exe`) or the MSI installer (`.msi`). On Linux, choose the `.deb` or the `.AppImage`.
 2. Open yerminal and select a project folder.
 3. Start a shell, or open an agent with the Claude Code or Codex CLI profile.
 

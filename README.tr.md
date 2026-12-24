@@ -101,7 +101,7 @@ Bir profil kendi modellerini (`models`, boşluksuz en çok 128 ad) ve model seç
 
 ## Kurulum
 
-1. Son sürümü [GitHub Releases](https://github.com/YusufYiildiiriim/yerminal/releases/latest) sayfasından indirin. Windows'ta kurulum dosyasını (`.exe`) ya da MSI dosyasını (`.msi`), Linux'ta `.deb` ya da `.AppImage` dosyasını seçin.
+1. Son sürümü [GitHub Releases](https://github.com/yerminal-dev/yerminal/releases/latest) sayfasından indirin. Windows'ta kurulum dosyasını (`.exe`) ya da MSI dosyasını (`.msi`), Linux'ta `.deb` ya da `.AppImage` dosyasını seçin.
 2. yerminal'i açın ve bir proje klasörü seçin.
 3. Bir kabuk başlatın ya da Claude Code veya Codex CLI profiliyle bir ajan açın.
 

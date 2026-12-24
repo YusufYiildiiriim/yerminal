@@ -34,7 +34,7 @@ describe("release notes data", () => {
 
   it("accepts an unreleased version whose date is null", () => {
     const data: ReleaseNotesData = {
-      repository: "https://github.com/YusufYiildiiriim/yerminal",
+      repository: "https://github.com/yerminal-dev/yerminal",
       releases: [{ version: "1.0.0", date: null, issues: [] }],
     };
     expect(validateReleaseData(data)).toEqual([]);
@@ -42,7 +42,7 @@ describe("release notes data", () => {
 
   it("rejects a date that is neither null nor YYYY-MM-DD", () => {
     const data: ReleaseNotesData = {
-      repository: "https://github.com/YusufYiildiiriim/yerminal",
+      repository: "https://github.com/yerminal-dev/yerminal",
       releases: [{ version: "1.0.0", date: "2026/01/01", issues: [] }],
     };
     expect(validateReleaseData(data).length).toBeGreaterThan(0);
@@ -50,7 +50,7 @@ describe("release notes data", () => {
 
   it("rejects an issue number that is not a positive integer", () => {
     const data: ReleaseNotesData = {
-      repository: "https://github.com/YusufYiildiiriim/yerminal",
+      repository: "https://github.com/yerminal-dev/yerminal",
       releases: [{ version: "1.0.0", date: "2026-01-01", issues: [{ number: 0, title: "x" }] }],
     };
     expect(validateReleaseData(data).length).toBeGreaterThan(0);
@@ -58,7 +58,7 @@ describe("release notes data", () => {
 
   it("rejects a version that is not x.y.z", () => {
     const data: ReleaseNotesData = {
-      repository: "https://github.com/YusufYiildiiriim/yerminal",
+      repository: "https://github.com/yerminal-dev/yerminal",
       releases: [{ version: "v1", date: "2026-01-01", issues: [] }],
     };
     expect(validateReleaseData(data).length).toBeGreaterThan(0);
@@ -66,7 +66,7 @@ describe("release notes data", () => {
 
   it("rejects the same version listed twice", () => {
     const release = { version: "1.0.0", date: "2026-01-01", issues: [] };
-    const data: ReleaseNotesData = { repository: "https://github.com/YusufYiildiiriim/yerminal", releases: [release, { ...release }] };
+    const data: ReleaseNotesData = { repository: "https://github.com/yerminal-dev/yerminal", releases: [release, { ...release }] };
     expect(validateReleaseData(data).length).toBeGreaterThan(0);
   });
 
