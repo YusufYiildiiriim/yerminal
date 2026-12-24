@@ -17,6 +17,8 @@ pub(super) const LINE_ENTER_DELAY: Duration = Duration::from_millis(300);
 pub enum LineError {
     /// No agent program runs in the terminal (any more): the line would reach a shell prompt.
     NotRunning,
+    /// The program shows a menu, where Enter would pick a choice.
+    Confirming,
     Failed(String),
 }
 
@@ -24,6 +26,7 @@ impl std::fmt::Display for LineError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotRunning => f.write_str("No agent program runs in the terminal"),
+            Self::Confirming => f.write_str("The agent program waits for a confirmation in the terminal"),
             Self::Failed(message) => f.write_str(message),
         }
     }

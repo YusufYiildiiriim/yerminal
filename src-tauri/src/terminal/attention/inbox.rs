@@ -9,10 +9,16 @@ use std::collections::VecDeque;
 /// Most lines kept per session; beyond this the oldest news line is dropped (a later reply still
 /// carries it), or the oldest line when there is none.
 const MAX_LINES: usize = 16;
-/// Start of the keys of news lines (see `agents::notices`).
+/// Start of the keys of news lines (see `agents::notices`): an opened sub-agent, and one that
+/// waits for a confirmation.
 pub(crate) const NEWS_KEY: &str = "spawn:";
+pub(crate) const CONFIRM_KEY: &str = "confirm:";
 /// Most keys of typed lines remembered per session.
 const MAX_TYPED: usize = 256;
+
+fn is_news(key: &str) -> bool {
+    key.starts_with(NEWS_KEY) || key.starts_with(CONFIRM_KEY)
+}
 
 /// Queued lines with their keys, oldest first.
 pub(crate) type KeyedLines = Vec<(String, String)>;
@@ -29,7 +35,7 @@ impl Inbox {
         self.withdraw(key);
         self.typed.retain(|k| k != key);
         if self.lines.len() >= MAX_LINES {
-            let oldest = self.lines.iter().position(|(k, _)| k.starts_with(NEWS_KEY)).unwrap_or(0);
+            let oldest = self.lines.iter().position(|(k, _)| is_news(k)).unwrap_or(0);
             self.lines.remove(oldest);
         }
         self.lines.push((key.to_owned(), line.to_owned()));

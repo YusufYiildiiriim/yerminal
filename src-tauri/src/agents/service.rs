@@ -209,6 +209,7 @@ pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Resul
     }
     host.write_line(id, text).map_err(|error| match error {
         LineError::NotRunning => AgentError::AgentEnded,
+        LineError::Confirming => AgentError::NeedsConfirmation,
         LineError::Failed(message) => AgentError::Internal(message),
     })?;
     Ok(json!({ "sent": true }))
@@ -245,7 +246,7 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
         }
         entries.remove(0);
         host.withdraw_line(&record.parent, &record.id);
-        notices::forget(host, caller, &record.id);
+        notices::forget(host, caller, &record);
         host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
         if index + 1 < total {
             let mut view = record.view();
@@ -264,7 +265,8 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
 }
 
 /// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes,
-/// a sub-agent further down opens (see [`notices`]) or `timeout` passes.
+/// a sub-agent further down opens, one of `parent` waits for a confirmation (see [`notices`]) or
+/// `timeout` passes.
 pub async fn wait<H: AgentHost>(
     host: &H,
     parent: &str,

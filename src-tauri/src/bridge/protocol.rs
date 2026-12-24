@@ -56,6 +56,8 @@ pub mod codes {
     pub const NO_WINDOW: &str = "no_window";
     /// An `agent_*` call came from a process that does not run inside a Yerminal terminal.
     pub const NOT_IN_TERMINAL: &str = "not_in_terminal";
+    /// The sub-agent's program shows a menu (folder trust, permission, a question); nothing was typed.
+    pub const NEEDS_CONFIRMATION: &str = "needs_confirmation";
     /// The calling terminal already has the most sub-agents it may run at once.
     pub const LIMIT_REACHED: &str = "limit_reached";
     /// The `agent_spawn` task does not fit on the command line of the agent program.

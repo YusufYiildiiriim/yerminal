@@ -31,6 +31,8 @@ pub enum AgentError {
     NotFound,
     /// The sub-agent's program is not running any more, so nothing can be typed for it.
     AgentEnded,
+    /// The sub-agent's program shows a menu, where typing could pick a choice.
+    NeedsConfirmation,
     LimitReached(String),
     TaskTooLong(String),
     NotASubAgent,

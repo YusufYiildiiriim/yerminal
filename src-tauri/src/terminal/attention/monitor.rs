@@ -1,5 +1,6 @@
 //! Background check for the idle heuristic: once a second, sessions whose busy
-//! output went silent are asked whether a program still runs in them.
+//! output went silent are asked whether a program still runs in them. Before that the screens
+//! that changed are checked for a menu, after it the queued lines are typed.
 
 use std::{
     collections::HashSet,
@@ -26,12 +27,27 @@ pub fn spawn_attention_monitor(app: AppHandle) {
                 thread::sleep(TICK);
                 // Always run: queued sub-agent lines need the waiting state even when the user
                 // turned idle notifications off; only the notice itself follows the setting.
+                check_menus(&app);
                 check_idle_sessions(&app, &mut system);
                 deliver_queued_lines(&app);
             }
         });
     if let Err(error) = spawned {
         eprintln!("Could not start terminal attention monitor: {error}");
+    }
+}
+
+/// Looks for a menu on the screens that changed, outside the manager lock.
+fn check_menus(app: &AppHandle) {
+    let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
+        return;
+    };
+    let due = match manager.lock() {
+        Ok(manager) => manager.menu_checks(Instant::now()),
+        Err(_) => return,
+    };
+    for input in due {
+        input.check_menu();
     }
 }
 

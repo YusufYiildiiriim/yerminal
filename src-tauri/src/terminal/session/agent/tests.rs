@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
+use crate::terminal::attention::SessionAttention;
 use crate::terminal::test_support::{fake_session_with, FakeChild, RecordingWriter};
 
 type Written = Arc<Mutex<Vec<u8>>>;
@@ -85,4 +86,73 @@ fn what_the_user_types_is_never_held_back() {
         assert!(std::time::Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+const MENU: &str = "Trust this folder?\r\n\r\n> Yes\r\n  No\r\n\r\nenter to confirm";
+
+/// An agent profile session `s1` that printed `screen`.
+fn program(screen: &str) -> (SessionManager, Written) {
+    let (mut manager, written) = shell(false);
+    let mut session = manager.sessions.remove("s1").unwrap();
+    Arc::get_mut(&mut session).unwrap().attention = Arc::new(SessionAttention::new(true));
+    manager.sessions.insert("s1".into(), session);
+    show(&manager, screen);
+    (manager, written)
+}
+
+fn show(manager: &SessionManager, text: &str) {
+    let session = &manager.sessions["s1"];
+    session.output.push(text.to_owned());
+    session.attention.observe_output("s1", text);
+}
+
+fn check_menus(manager: &SessionManager) {
+    for input in manager.menu_checks(Instant::now()) {
+        input.check_menu();
+    }
+}
+
+#[test]
+fn a_started_program_that_asks_first_waits_and_gets_no_line() {
+    let (manager, written) = program(MENU);
+    assert!(!manager.is_waiting("s1"));
+    check_menus(&manager);
+    assert!(manager.is_waiting("s1") && manager.is_confirming("s1"));
+    assert_eq!(manager.input("s1").unwrap().write_line("go"), Err(LineError::Confirming));
+    assert_eq!(text(&written), "");
+    show(&manager, "\x1b[2J\x1b[Hready");
+    check_menus(&manager);
+    assert!(!manager.is_waiting("s1") && !manager.is_confirming("s1"));
+}
+
+#[test]
+fn a_menu_the_monitor_did_not_see_yet_gets_no_line_either() {
+    let (manager, written) = program("");
+    manager.sessions["s1"].attention.mark_started();
+    queue_for_waiting(&manager);
+    show(&manager, MENU);
+    deliver(&manager);
+    assert_eq!(text(&written), "");
+    assert!(manager.is_confirming("s1") && !manager.line_typed("s1", "a1"));
+}
+
+#[test]
+fn a_line_for_a_starting_program_waits_for_its_first_screen() {
+    let (manager, written) = program("loading");
+    let input = manager.input("s1").unwrap();
+    let typing = std::thread::spawn(move || input.write_line("go"));
+    std::thread::sleep(Duration::from_millis(400));
+    show(&manager, MENU);
+    assert_eq!(typing.join().unwrap(), Err(LineError::Confirming));
+    assert_eq!(text(&written), "");
+}
+
+#[test]
+fn a_program_that_called_the_app_gets_a_line_at_once() {
+    let (manager, written) = program("ready");
+    manager.remember_agent("s1", &[]);
+    let started = Instant::now();
+    manager.input("s1").unwrap().write_line("go").unwrap();
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(text(&written), "go\r");
 }

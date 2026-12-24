@@ -68,7 +68,8 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     fn screen(&self, terminal: &str) -> Option<ScreenSource>;
     /// Closes the terminal the way the user closing it does: its process tree is killed.
     fn close(&self, terminal: &str) -> Result<(), String>;
-    /// Types `text` into the terminal and submits it with Enter, as long as its agent program runs.
+    /// Types `text` into the terminal and submits it with Enter, as long as its agent program runs
+    /// and shows no menu.
     fn write_line(&self, terminal: &str, text: &str) -> Result<(), LineError>;
     /// Queues a line to type into the terminal once its program waits for input.
     fn queue_line(&self, terminal: &str, key: &str, line: &str);
@@ -78,6 +79,8 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     /// `Some(running)` for an open terminal, `None` when it is gone.
     fn is_running(&self, terminal: &str) -> Option<bool>;
     fn is_waiting(&self, terminal: &str) -> bool;
+    /// Whether the program shows a menu (folder trust, permission, a question) that waits for a choice.
+    fn is_confirming(&self, terminal: &str) -> bool;
     fn emit(&self, event: &str, payload: Value);
 }
 
@@ -180,6 +183,10 @@ impl AgentHost for tauri::AppHandle {
 
     fn is_waiting(&self, terminal: &str) -> bool {
         with_manager(self, |m| m.is_waiting(terminal)).unwrap_or(false)
+    }
+
+    fn is_confirming(&self, terminal: &str) -> bool {
+        with_manager(self, |m| m.is_confirming(terminal)).unwrap_or(false)
     }
 
     fn emit(&self, event: &str, payload: Value) {

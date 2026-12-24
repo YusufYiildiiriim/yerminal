@@ -1,9 +1,11 @@
 //! Follows the running sub-agents: whether each still runs or waits for input. A status change
-//! emits `agent-status`; an exit without a report also queues a notice for the parent.
+//! emits `agent-status`; an exit without a report also queues a notice for the parent, and so
+//! does a program that waits for a confirmation.
 
 use std::time::Duration;
 
 use super::host::AgentHost;
+use super::notices;
 use super::screen::{last_lines, MAX_LINES};
 use super::service::{report_line, status_payload, STATUS_EVENT};
 
@@ -23,6 +25,7 @@ pub fn tick<H: AgentHost>(host: &H) {
     for id in registry.live_ids() {
         let running = host.is_running(&id).unwrap_or(false);
         let waiting = running && host.is_waiting(&id);
+        notices::confirm(host, &id, waiting && host.is_confirming(&id));
         let final_text = if running {
             None
         } else {

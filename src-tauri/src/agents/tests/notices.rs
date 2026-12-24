@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 use super::{block_on, chain, done, host, spawn, spawn_under, PARENT};
 use crate::agents::fake::FakeHost;
 use crate::agents::host::AgentHost;
-use crate::agents::notices::attach;
-use crate::agents::service;
+use crate::agents::notices::{attach, pending};
+use crate::agents::{service, watcher};
 
 /// The news `terminal` gets with its next reply.
 fn news(host: &FakeHost, terminal: &str) -> Value {
@@ -109,8 +109,65 @@ fn a_waiting_top_terminal_returns_when_a_grandchild_opens() {
 fn a_typed_line_does_not_end_the_next_wait() {
     let host = host();
     chain(&host, 2);
-    assert!(crate::agents::notices::pending(&host, PARENT));
+    assert!(pending(&host, PARENT));
     host.type_queued(PARENT);
-    assert!(!crate::agents::notices::pending(&host, PARENT));
+    assert!(!pending(&host, PARENT));
     assert!(host.registry().descendants(PARENT).len() == 2);
+}
+
+#[test]
+fn a_parent_hears_once_that_a_sub_agent_waits_for_a_confirmation() {
+    let host = host();
+    let id = spawn(&host, "t");
+    host.set_confirming(&id, true);
+    watcher::tick(&host);
+    assert_eq!(service::status(&host, PARENT, &id).unwrap()["status"], "waiting");
+    let line = format!(
+        "t waits for a confirmation in its terminal that only the user can give. See it with agent_read ({id})."
+    );
+    assert_eq!(host.queued_for(PARENT), [line]);
+    assert!(pending(&host, PARENT));
+    assert_eq!(news(&host, "term-other"), json!({}));
+    assert_eq!(news(&host, PARENT), json!({ "needs_confirmation": [{ "id": id, "name": "t" }] }));
+    assert!(host.queued_for(PARENT).is_empty() && !pending(&host, PARENT));
+    watcher::tick(&host);
+    assert_eq!(news(&host, PARENT), json!({}), "the same confirmation is told once");
+    host.set_confirming(&id, false);
+    watcher::tick(&host);
+    host.set_confirming(&id, true);
+    watcher::tick(&host);
+    assert_eq!(host.queued_for(PARENT).len(), 1, "a new confirmation");
+}
+
+#[test]
+fn an_answered_or_closed_confirmation_is_no_news() {
+    let host = host();
+    let (a, b) = (spawn(&host, "a"), spawn(&host, "b"));
+    host.set_confirming(&a, true);
+    host.set_confirming(&b, true);
+    watcher::tick(&host);
+    assert_eq!(host.queued_for(PARENT).len(), 2);
+    host.set_confirming(&a, false);
+    watcher::tick(&host);
+    service::close(&host, PARENT, &b).unwrap();
+    assert!(host.queued_for(PARENT).is_empty());
+    assert_eq!(news(&host, PARENT), json!({}));
+}
+
+#[test]
+fn a_confirmation_ends_the_wait_of_the_parent() {
+    let host = host();
+    let id = spawn(&host, "t");
+    let other = host.clone();
+    let child = id.clone();
+    let thread = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        other.set_confirming(&child, true);
+        watcher::tick(&other);
+    });
+    let started = Instant::now();
+    let reply = block_on(service::wait(&host, PARENT, None, Duration::from_secs(30))).unwrap();
+    thread.join().unwrap();
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(attach(&host, PARENT, reply)["needs_confirmation"][0]["id"], json!(id));
 }

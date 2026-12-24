@@ -13,7 +13,7 @@ mod session;
 #[cfg(test)]
 mod test_support;
 
-pub(crate) use attention::NEWS_KEY;
+pub(crate) use attention::{CONFIRM_KEY, NEWS_KEY};
 pub use attention::{
     configure_attention, register_attention_actions, show_attention_toast, spawn_attention_monitor,
 };

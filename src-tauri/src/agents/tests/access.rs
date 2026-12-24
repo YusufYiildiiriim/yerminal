@@ -105,3 +105,11 @@ fn read_renders_the_screen_or_the_kept_text() {
     host.registry().observe(&id, false, false, Some("a\nb\nc".into()));
     assert_eq!(service::read(&host, PARENT, &id, Some(2)).unwrap(), json!({ "text": "b\nc" }));
 }
+
+#[test]
+fn send_to_a_menu_is_refused() {
+    let host = host();
+    let id = spawn(&host, "t");
+    host.state().line_error = Some(LineError::Confirming);
+    assert_eq!(service::send(&host, PARENT, &id, "go on"), Err(AgentError::NeedsConfirmation));
+}

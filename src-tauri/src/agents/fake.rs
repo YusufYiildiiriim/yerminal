@@ -31,6 +31,7 @@ pub struct State {
     pub queued_late: Vec<String>,
     pub running: HashMap<String, bool>,
     pub waiting: HashSet<String>,
+    pub confirming: HashSet<String>,
     pub events: Vec<(String, Value)>,
     /// Folders that count as isolated besides those the real rule accepts (a `.temp` component).
     pub isolated: HashSet<String>,
@@ -104,6 +105,17 @@ impl FakeHost {
             state.waiting.insert(terminal.into());
         } else {
             state.waiting.remove(terminal);
+        }
+    }
+
+    /// The program in `terminal` shows a menu (then it also waits), or no longer does.
+    pub fn set_confirming(&self, terminal: &str, confirming: bool) {
+        self.set_waiting(terminal, confirming);
+        let mut state = self.state();
+        if confirming {
+            state.confirming.insert(terminal.into());
+        } else {
+            state.confirming.remove(terminal);
         }
     }
 
@@ -220,6 +232,10 @@ impl AgentHost for FakeHost {
 
     fn is_waiting(&self, terminal: &str) -> bool {
         self.state().waiting.contains(terminal)
+    }
+
+    fn is_confirming(&self, terminal: &str) -> bool {
+        self.state().confirming.contains(terminal)
     }
 
     fn emit(&self, event: &str, payload: Value) {

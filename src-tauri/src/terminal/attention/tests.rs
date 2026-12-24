@@ -68,3 +68,16 @@ fn a_withdrawn_line_is_never_typed() {
     assert_eq!(attention.take_deliverable(), None);
     assert!(attention.waiting(), "nothing was typed, so it still waits");
 }
+
+#[test]
+fn a_menu_counts_as_waiting_but_gets_no_queued_line() {
+    let attention = SessionAttention::new(true);
+    attention.queue_line("a1", "Sub-agent done.");
+    attention.observe_output("s1", "\x1b]9;pick one\x07");
+    attention.note_menu(Instant::now(), true);
+    assert!(attention.waiting() && attention.confirming());
+    assert!(!attention.has_deliverable());
+    assert_eq!(attention.take_deliverable(), None);
+    attention.note_menu(Instant::now(), false);
+    assert!(attention.has_deliverable());
+}

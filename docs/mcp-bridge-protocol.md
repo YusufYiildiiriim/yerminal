@@ -160,7 +160,8 @@ memory and are forgotten when the app restarts.
 
 An agent object is `{"id", "name", "tool", "status", "started_at", "depth", "parent", "report"?}`:
 `tool` is the agent profile id, `started_at` Unix time in milliseconds, `status` one of `running`,
-`waiting` (the program waits for input), `reported` and `exited`, `depth` is 1 for a sub-agent of a
+`waiting` (the program waits for input, or shows a question such as a folder trust menu in its
+terminal), `reported` and `exited`, `depth` is 1 for a sub-agent of a
 terminal and grows by one per level, `parent` is the id of the terminal that started it, and
 `report` is `{"status": "done" | "blocked" | "failed", "summary"}` once the sub-agent reported.
 
@@ -202,18 +203,29 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
   never taken from the bundled profile.
 - `agent_wait` returns as soon as a watched sub-agent that had not finished reports or exits, at
   once when none of them is unfinished, and otherwise after `timeout_ms`. In the terminal at the top
-  of a tree it also returns when a sub-agent further down opens, so `done` may be empty: read
-  `new_descendants` and wait again. `done` holds the watched sub-agents that reported or exited,
+  of a tree it also returns when a sub-agent further down opens, and in any parent when a direct
+  sub-agent begins to wait for a confirmation, so `done` may be empty: read `new_descendants` and
+  `needs_confirmation` and wait again. `done` holds the watched sub-agents that reported or exited,
   `running` the rest.
 - When a sub-agent opens an agent, the terminal at the top of the tree is told once: its next
   successful `agent_*` result has `new_descendants`, a list of `{"id", "name", "tool", "parent",
   "depth"}` (absent when there is nothing new), or, if its program waits for input first, the line
   `"<opener>" opened sub-agent "<name>" (<id>).` is typed into it. Its own direct sub-agents are not
   announced.
+- When the program of a sub-agent shows a menu (folder trust, a permission prompt, a question with
+  choices), its parent is told once per menu: its next successful `agent_*` result has
+  `needs_confirmation`, a list of `{"id", "name"}`, or the line `<name> waits for a confirmation in
+  its terminal that only the user can give. See it with agent_read (<id>).` is typed into it. Yerminal
+  never answers such a menu. It is recognized by its look (a marked choice above a key hint like
+  `enter to confirm`); a program that draws it another way counts as `waiting` after 12 seconds of
+  silence, but is not protected from typed lines.
 - `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
-- `agent_send` to a sub-agent whose program has ended fails with `not_found`; nothing is typed.
+- `agent_send` to a sub-agent whose program has ended fails with `not_found`, and one that
+  shows a menu with `needs_confirmation`; nothing is typed. For a program that just started it waits
+  until the first screen is complete (at most 15 seconds).
 - Lines are typed only while an agent program runs in the terminal; that is checked right before the
-  text and again right before Enter, so a line never becomes a shell command. In a shell the agent
+  text and again right before Enter, so a line never becomes a shell command. The screen is checked
+  for a menu at the same two moments, so Enter never picks a choice of a recognized menu. In a shell the agent
   is the program that last called an `agent_*` or `design_*` method from it. A line for a terminal
   whose agent ended stays queued until an agent calls from it again and waits for input; `agent_list`,
   `agent_status` and `agent_wait` keep answering. Characters of a sub-agent's name that a shell
@@ -276,6 +288,7 @@ approval, and a late click after the timeout cannot approve the request.
 | `rejected` | The user cancelled or closed the window, or nobody answered in time. | `reason`: `cancelled` or `timeout` |
 | `duplicate` | The same executable or the same address is already in the list. | |
 | `not_in_terminal` | An `agent_*` method from a process that does not run in a yerminal terminal. | |
+| `needs_confirmation` | `agent_send` to a sub-agent whose program shows a menu that waits for the user. Nothing was typed. | |
 | `limit_reached` | `agent_spawn` from a terminal that already runs `max_live_per_parent` sub-agents, or with `max_live_total` running in all (`[limits]`). | |
 | `task_too_long` | The `agent_spawn` task does not fit on the command line. | |
 | `not_a_sub_agent` | `agent_report` from a terminal that is not a sub-agent. | |

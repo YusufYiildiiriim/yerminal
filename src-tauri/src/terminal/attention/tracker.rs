@@ -29,6 +29,8 @@ pub(crate) struct AttentionTracker {
     /// The program is waiting for input: set by a busy-to-waiting transition (notified or not),
     /// cleared by user input, by a new busy stretch, or once a line was typed for it.
     waiting: bool,
+    /// The program was neither busy nor waiting yet.
+    starting: bool,
     burst_start: Option<Instant>,
     burst_bytes: usize,
     last_output: Option<Instant>,
@@ -42,6 +44,7 @@ impl Default for AttentionTracker {
             armed: true,
             busy: false,
             waiting: false,
+            starting: true,
             burst_start: None,
             burst_bytes: 0,
             last_output: None,
@@ -79,6 +82,7 @@ impl AttentionTracker {
             .map_or(Duration::ZERO, |start| now.saturating_duration_since(start));
         if !self.busy && self.burst_bytes >= BUSY_MIN_BYTES && span >= BUSY_MIN_SPAN {
             self.busy = true;
+            self.starting = false;
             self.waiting = false;
             self.armed = true;
         }
@@ -120,6 +124,35 @@ impl AttentionTracker {
         self.take_transition()
     }
 
+    pub(crate) fn starting(&self) -> bool {
+        self.starting
+    }
+
+    pub(crate) fn mark_started(&mut self) {
+        self.starting = false;
+    }
+
+    pub(crate) fn last_output(&self) -> Option<Instant> {
+        self.last_output
+    }
+
+    /// Whether there was output, and then neither output nor input for `silence`.
+    pub(crate) fn quiet_for(&self, now: Instant, silence: Duration) -> bool {
+        self.last_output.is_some_and(|output| {
+            let last = self.last_input.map_or(output, |input| input.max(output));
+            now.saturating_duration_since(last) >= silence
+        })
+    }
+
+    /// A program that never got busy and has been silent for [`IDLE_AFTER`] waits for input, too.
+    /// This does not notify.
+    pub(crate) fn settle_start(&mut self, now: Instant) {
+        if self.starting && !self.busy && self.quiet_for(now, IDLE_AFTER) {
+            self.waiting = true;
+            self.starting = false;
+        }
+    }
+
     /// Whether the program waits for input (see the `waiting` field).
     pub(crate) fn waiting(&self) -> bool {
         self.waiting
@@ -132,6 +165,7 @@ impl AttentionTracker {
 
     fn take_transition(&mut self) -> bool {
         self.waiting = true;
+        self.starting = false;
         let notify = self.armed;
         self.armed = false;
         self.busy = false;

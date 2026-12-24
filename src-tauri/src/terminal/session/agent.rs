@@ -1,12 +1,13 @@
 //! What the sub-agent feature reads from and queues on sessions, without reaching into them.
 
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
 use super::{validate_terminal_input, SessionManager, SpawnOptions, TerminalInfo, TerminalInput, TerminalSession};
 use crate::terminal::agent_chain::AgentProcess;
+use crate::terminal::attention::shows_menu;
 use crate::terminal::input::{Line, LineError};
 use crate::terminal::launch::{resolve_program, resolve_working_directory};
 use crate::terminal::profiles::find_agent_profile;
@@ -21,6 +22,9 @@ pub struct ScreenSource {
 /// Longest wait for a line to be written; one that is still queued then (a terminal that reads
 /// nothing) counts as accepted.
 const LINE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Longest wait for the first screen of a program before a line is typed into it.
+const START_TIMEOUT: Duration = Duration::from_secs(15);
+const START_POLL: Duration = Duration::from_millis(250);
 
 impl TerminalSession {
     /// Whether an agent program is there to read a line. A session that runs a program directly
@@ -33,19 +37,51 @@ impl TerminalSession {
             Err(LineError::NotRunning)
         }
     }
+
+    fn screen_source(&self) -> ScreenSource {
+        let size = self.master.lock().ok().and_then(|master| master.get_size().ok());
+        let (cols, rows) = size.map_or((120, 30), |size| (size.cols, size.rows));
+        ScreenSource { data: self.output.history_text(), cols, rows }
+    }
+
+    /// Whether the program shows a menu right now.
+    fn check_menu(&self) -> bool {
+        let now = Instant::now();
+        let source = self.screen_source();
+        let shown = shows_menu(source.data.as_bytes(), source.cols, source.rows);
+        self.attention.note_menu(now, shown);
+        shown
+    }
+
+    /// Whether a line can be typed now: an agent program is there and shows no menu.
+    fn line_ready(&self) -> Result<(), LineError> {
+        self.agent_ready()?;
+        if self.check_menu() { Err(LineError::Confirming) } else { Ok(()) }
+    }
+
+    /// Waits until the first screen of a started program is there: it may be a question.
+    fn wait_for_start(&self) {
+        let deadline = Instant::now() + START_TIMEOUT;
+        while !self.attention.start_settled(Instant::now()) && Instant::now() < deadline && self.agent_ready().is_ok() {
+            std::thread::sleep(START_POLL);
+        }
+    }
 }
 
 impl TerminalInput {
     /// Types `text` and submits it: Enter follows as its own write after a short pause (see
     /// `InputQueue::enqueue_line`). Every line the app types for an agent goes through here. The
-    /// agent program is checked right before the text and again right before Enter, so the line
-    /// never runs as a shell command. Blocks until the line is written.
+    /// agent program and its screen are checked right before the text and again right before Enter,
+    /// so the line never runs as a shell command or picks a choice of a menu. Blocks until the line
+    /// is written; for a program that still starts, until its first screen is there.
     pub fn write_line(&self, text: &str) -> Result<(), LineError> {
         validate_terminal_input(text)?;
         self.0.agent_ready()?;
+        self.0.wait_for_start();
+        self.0.line_ready()?;
         self.0.attention.observe_input(text);
         let session = Arc::downgrade(&self.0);
-        let guard = move |_| session.upgrade().map_or(Err(LineError::NotRunning), |session| session.agent_ready());
+        let guard = move |_| session.upgrade().map_or(Err(LineError::NotRunning), |session| session.line_ready());
         let (done, outcome) = mpsc::channel();
         self.0.pty_input.enqueue_line(Line::guarded(text, guard, done))?;
         match outcome.recv_timeout(LINE_TIMEOUT) {
@@ -57,9 +93,18 @@ impl TerminalInput {
         }
     }
 
+    /// Notes whether the program shows a menu.
+    pub(in crate::terminal) fn check_menu(&self) {
+        if self.0.agent_ready().is_ok() {
+            self.0.check_menu();
+        } else {
+            self.0.attention.note_menu(Instant::now(), false);
+        }
+    }
+
     /// Types the queued lines as one line. What could not be submitted stays queued.
     pub(in crate::terminal) fn deliver_queued(&self) {
-        if self.0.agent_ready().is_err() {
+        if self.0.line_ready().is_err() {
             return;
         }
         let Some(lines) = self.0.attention.take_deliverable() else { return };
@@ -99,14 +144,7 @@ impl SessionManager {
 
     /// The kept output of the session and its current size; `None` when there is no such session.
     pub fn screen_source(&self, id: &str) -> Option<ScreenSource> {
-        let session = self.sessions.get(id)?;
-        let (cols, rows) = session
-            .master
-            .lock()
-            .ok()
-            .and_then(|master| master.get_size().ok())
-            .map_or((120, 30), |size| (size.cols, size.rows));
-        Some(ScreenSource { data: session.output.history_text(), cols, rows })
+        self.sessions.get(id).map(|session| session.screen_source())
     }
 
     /// Whether the session's process still runs; `None` when there is no such session.
@@ -117,6 +155,11 @@ impl SessionManager {
     /// Whether the program in the session waits for input.
     pub fn is_waiting(&self, id: &str) -> bool {
         self.sessions.get(id).is_some_and(|session| session.attention.waiting())
+    }
+
+    /// Whether the program in the session shows a menu that waits for a choice.
+    pub fn is_confirming(&self, id: &str) -> bool {
+        self.sessions.get(id).is_some_and(|session| session.attention.confirming())
     }
 
     /// Queues `line` (under `key`) to be typed into the session once its program waits for input.
@@ -138,6 +181,15 @@ impl SessionManager {
         self.sessions.get(id).is_some_and(|session| session.attention.line_typed(key))
     }
 
+    /// Sessions whose screen should be checked for a menu.
+    pub(in crate::terminal) fn menu_checks(&self, now: Instant) -> Vec<TerminalInput> {
+        let sessions = self.sessions.values().inspect(|session| session.attention.settle_start(now));
+        sessions
+            .filter(|session| session.attention.menu_due(now))
+            .map(|session| TerminalInput(Arc::clone(session)))
+            .collect()
+    }
+
     /// Sessions whose program waits for input and has queued lines.
     pub(in crate::terminal) fn deliverable(&self) -> Vec<TerminalInput> {
         self.sessions
@@ -151,6 +203,7 @@ impl SessionManager {
     pub fn remember_agent(&self, id: &str, agent: &[AgentProcess]) {
         if let Some(session) = self.sessions.get(id) {
             session.attention.agent.learn(agent);
+            session.attention.mark_started();
         }
     }
 }

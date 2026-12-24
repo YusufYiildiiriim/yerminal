@@ -170,3 +170,27 @@ fn a_bare_prompt_without_a_program_is_not_waiting() {
     assert!(!tracker.poll(end + IDLE_AFTER, || false));
     assert!(!tracker.waiting());
 }
+
+#[test]
+fn a_program_that_only_drew_its_first_screen_waits_after_a_silence() {
+    let mut tracker = AttentionTracker::default();
+    let start = Instant::now();
+    tracker.settle_start(start + 2 * IDLE_AFTER);
+    assert!(!tracker.waiting(), "no output yet");
+    tracker.on_output(start, 500);
+    tracker.settle_start(start + IDLE_AFTER - SECOND);
+    assert!(!tracker.waiting());
+    assert!(!tracker.idle_due(start + IDLE_AFTER), "it does not notify");
+    tracker.settle_start(start + IDLE_AFTER);
+    assert!(tracker.waiting() && !tracker.starting());
+}
+
+#[test]
+fn only_the_first_silence_counts_as_the_start() {
+    let mut tracker = AttentionTracker::default();
+    let end = burst(&mut tracker, Instant::now(), 3 * SECOND, 8 * 1024);
+    assert!(!tracker.starting());
+    tracker.on_input(end);
+    tracker.settle_start(end + 2 * IDLE_AFTER);
+    assert!(!tracker.waiting());
+}

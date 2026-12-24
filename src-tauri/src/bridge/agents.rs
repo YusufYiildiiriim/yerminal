@@ -23,14 +23,14 @@
 //! - `agent_read {id, lines?: 40}` -> `{text}`: the last `lines` (at most 200) lines of the screen,
 //!   as plain text.
 //! - `agent_send {id, text}` -> `{sent: true}`: types `text`, then Enter, while its program runs
-//!   (`not_found` when it has ended).
+//!   (`not_found` when it has ended, `needs_confirmation` when it shows a menu).
 //! - `agent_close {id}` -> `{closed: true}`: closes the sub-agent's terminal (running or finished)
 //!   and removes its row (`agent-closed`); afterwards the id is `not_found`. Its subtree closes
 //!   too by default; the reply then lists the closed descendants under `agents` (each with its
 //!   `final_text` when it had one).
 //! - `agent_wait {ids?, timeout_ms?: 55000}` -> `{done: [agent], running: [agent]}`: returns when a
 //!   watched sub-agent that had not finished reports or exits, when a sub-agent further down
-//!   opens (then `done` may be empty), at once when none is unfinished, or after `timeout_ms` (at
+//!   opens or a direct one waits for a confirmation (then `done` may be empty), at once when none is unfinished, or after `timeout_ms` (at
 //!   most 55000).
 //! - `agent_report {status: done|blocked|failed, summary, to?}` -> `{accepted: true}`; called by the
 //!   sub-agent itself (others: `not_a_sub_agent`). `summary` holds at most 8000 characters. The
@@ -38,7 +38,9 @@
 //!   fails with `bad_request`.
 //!
 //! Every reply to the terminal at the top of a tree also has `new_descendants: [{id, name, tool,
-//! parent, depth}]` when its sub-agents opened agents it was not told of yet.
+//! parent, depth}]` when its sub-agents opened agents it was not told of yet. Every reply to a
+//! parent has `needs_confirmation: [{id, name}]` when one of its sub-agents began to wait for a
+//! confirmation in its terminal.
 
 use std::time::Duration;
 
@@ -90,6 +92,11 @@ impl From<AgentError> for BridgeError {
             AgentError::AgentEnded => BridgeError::new(
                 codes::NOT_FOUND,
                 "The program of this sub-agent has ended, so nothing was typed; read its last screen with agent_read",
+            ),
+            AgentError::NeedsConfirmation => BridgeError::new(
+                codes::NEEDS_CONFIRMATION,
+                "The sub-agent is waiting for a confirmation in its terminal, so nothing was typed; the user must \
+                 answer it there (agent_read shows it)",
             ),
             AgentError::LimitReached(m) => BridgeError::new(codes::LIMIT_REACHED, m),
             AgentError::TaskTooLong(m) => BridgeError::new(codes::TASK_TOO_LONG, m),
