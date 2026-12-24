@@ -8,5 +8,10 @@ fn main() {
         yerminal_lib::app_panel_rescue::run_watchdog(owner_pid, &file);
         return;
     }
+    // Hidden status line mode of the Claude sessions yerminal starts (see `agent_usage`).
+    if let Some(folder) = yerminal_lib::agent_usage::parse_capture_args(&args) {
+        yerminal_lib::agent_usage::run_capture(&folder);
+        return;
+    }
     yerminal_lib::run();
 }

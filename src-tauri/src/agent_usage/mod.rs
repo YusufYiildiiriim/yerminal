@@ -3,8 +3,9 @@
 //! Reads only the agents' local JSONL logs. Each file keeps a byte offset in
 //! memory so later calls parse just the new complete lines. Only numeric
 //! summaries leave this module: no message text, working directories, session
-//! or message ids, or project names. Nothing is persisted and nothing is sent
-//! over the network.
+//! or message ids, or project names. Nothing is sent over the network, and only
+//! the Claude rate limits are kept in a file (see `claude_limits`): Claude does
+//! not log them, it only hands them to its status line command.
 //!
 //! The on/off gate is the `enabled` flag the frontend passes with each call. The
 //! setting itself lives in the webview's localStorage, so this module does not
@@ -16,16 +17,20 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 mod cache;
+mod claude_limits;
 mod discover;
 mod parse;
 mod report;
+mod status_line;
 mod sync;
 mod tail;
 mod types;
 
 pub use cache::{AgentUsageCache, CodexFileUsage, TrackedFile, UsageRoots};
+pub use claude_limits::{parse_capture_args, run_capture};
 pub use parse::{parse_claude_line, parse_codex_line};
 pub use report::{AgentUsage, AgentUsageSnapshot, LimitSnapshot, LimitWindow, ModelUsage};
+pub use status_line::{configure, data_folder, with_status_line};
 pub use sync::sync_file;
 pub use tail::last_rate_in_file;
 pub use types::{ClaudeEntry, ClaudeEvent, CodexEvent, CodexRate, CodexRateWindow, CodexTotals, Source, TokenTotals};
@@ -121,7 +126,10 @@ pub fn collect<Tz: TimeZone>(
 
     // Claude: dedupe by message id across files, then sum the window.
     let mut claude = empty_agent("claude", "Claude Code", true);
-    claude.available = roots.claude.is_dir();
+    claude.limits_supported = true;
+    claude.limits =
+        roots.claude_limits.as_deref().and_then(|path| claude_limits::stored_limits(path, now.timestamp_millis()));
+    claude.available = roots.claude.is_dir() || claude.limits.is_some();
     let mut merged: HashMap<&str, ClaudeEntry> = HashMap::new();
     let mut anonymous: Vec<&ClaudeEntry> = Vec::new();
     for candidate in &claude_files {

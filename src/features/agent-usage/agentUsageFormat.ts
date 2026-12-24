@@ -18,6 +18,14 @@ export type AgentUsage = {
 };
 export type AgentUsageSnapshot = { status: "ok" | "disabled"; generatedAtMs: number; agents: AgentUsage[] };
 
+/** Why an agent, or its limits, shows no data. Nothing is guessed: the text says where the data would come from. */
+export function unavailableNote(agent: Pick<AgentUsage, "id" | "supported">): string {
+  if (agent.id === "agy") return "Not available: Antigravity keeps no usage data that yerminal can read.";
+  if (!agent.supported) return "Not available for this tool.";
+  if (agent.id === "claude") return "Not available yet. Limits appear after the first reply in a Claude session started from yerminal (Pro or Max plan, no status line of your own).";
+  return "Not available yet. Data appears after the next run.";
+}
+
 /** Compact token count: 500, 1.5K, 45K, 1.2M, 12M. */
 export function formatTokens(value: number): string {
   if (value < 1000) return String(Math.round(value));

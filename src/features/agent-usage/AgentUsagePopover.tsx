@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { resetClockLabel, resetsInLabel, type AgentUsage, type LimitWindow, type ModelUsage } from "./agentUsageFormat";
+import { resetClockLabel, resetsInLabel, unavailableNote, type AgentUsage, type LimitWindow, type ModelUsage } from "./agentUsageFormat";
 import type { UsageState } from "./useAgentUsagePoll";
 import "./agent-usage-popover.css";
 
@@ -13,7 +13,7 @@ const WEEK_MINUTES = 10080;
  */
 export function AgentUsagePopover({ usage, busiestId }: { usage: UsageState; busiestId: string | null }) {
   const { snapshot, error } = usage;
-  const agents = snapshot?.status === "ok" ? snapshot.agents.filter((agent) => agent.supported) : [];
+  const agents = snapshot?.status === "ok" ? snapshot.agents.filter((agent) => agent.supported || agent.id === "agy") : [];
   const [chosen, setChosen] = useState<string | null>(null);
   const selected = agents.find((agent) => agent.id === (chosen ?? busiestId)) ?? agents[0] ?? null;
 
@@ -29,7 +29,7 @@ export function AgentUsagePopover({ usage, busiestId }: { usage: UsageState; bus
     <header className="usage-pop-head">
       <div className="usage-pop-heading">
         <h2 className="usage-pop-title">Agent usage</h2>
-        <p className="usage-pop-sub">Read from local CLI logs · updated {ago}</p>
+        <p className="usage-pop-sub">Read from local CLI data · updated {ago}</p>
       </div>
     </header>
 
@@ -52,7 +52,7 @@ export function AgentUsagePopover({ usage, busiestId }: { usage: UsageState; bus
 
 function AgentBody({ agent }: { agent: AgentUsage }) {
   if (!agent.available) {
-    return <div className="usage-pop-body" role="region" aria-label={`${agent.name} usage`}><p className="usage-pop-empty">No usage data</p></div>;
+    return <div className="usage-pop-body" role="region" aria-label={`${agent.name} usage`}><p className="usage-pop-empty">{unavailableNote(agent)}</p></div>;
   }
   const windows = agent.limits ? [agent.limits.primary, agent.limits.secondary] : [];
   const fiveHour = windows.find((window) => window?.windowMinutes === FIVE_HOUR_MINUTES) ?? null;
@@ -60,6 +60,7 @@ function AgentBody({ agent }: { agent: AgentUsage }) {
   const topModel = agent.models.reduce<ModelUsage | null>((best, model) => (!best || model.total > best.total ? model : best), null)?.model ?? null;
 
   return <div className="usage-pop-body" role="region" aria-label={`${agent.name} usage`}>
+    {agent.limitsSupported && !agent.limits && <p className="usage-pop-empty">{unavailableNote(agent)}</p>}
     <LimitCard title="5-hour window" window={fiveHour} limitsSupported={agent.limitsSupported} />
     <LimitCard title="Weekly" window={weekly} limitsSupported={agent.limitsSupported} />
     <div className="usage-pop-card usage-pop-model">
@@ -72,7 +73,7 @@ function AgentBody({ agent }: { agent: AgentUsage }) {
 function LimitCard({ title, window, limitsSupported }: { title: string; window: LimitWindow | null; limitsSupported: boolean }) {
   const label = <span className="usage-pop-card-title">{title}</span>;
   if (!limitsSupported) return <div className="usage-pop-card">{label}<p className="usage-pop-empty">Not readable locally for this tool</p></div>;
-  if (!window) return <div className="usage-pop-card">{label}<p className="usage-pop-empty">No limit data yet</p></div>;
+  if (!window) return <div className="usage-pop-card">{label}<p className="usage-pop-empty">Not available</p></div>;
   if (window.ended || window.remainingPercent === null) {
     return <div className="usage-pop-card">{label}<p className="usage-pop-empty">Window ended · waiting for next run</p></div>;
   }
