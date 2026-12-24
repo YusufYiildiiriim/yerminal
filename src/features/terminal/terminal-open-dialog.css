@@ -68,7 +68,7 @@
 .terminal-open-group .terminal-open-name { width: 100%; }
 .terminal-open-match { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: var(--fs-md); cursor: pointer; }
 .terminal-open-match:hover, .terminal-open-match.is-active { background: var(--theme-hover); }
-.terminal-open-match.is-selected { background: var(--theme-selected); }
+.terminal-open-match.is-selected { background: var(--theme-selected, color-mix(in srgb, var(--theme-text) 12%, var(--theme-surface))); }
 .terminal-open-match.is-active { box-shadow: inset 0 0 0 1px var(--theme-accent); }
 .terminal-open-match svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--text-muted); stroke-width: 1.2; stroke-linejoin: round; }
 .terminal-open-match-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
