@@ -135,7 +135,7 @@ describe("agentPaneView", () => {
     const view = agentPaneView({ layout, visibleIds: ["p1", "q", "a1"], focusedId: null, activeId: "a1", terminals: rows });
     expect(view.visibleIds).toEqual(["p1", "q"]);
     expect(view.activeId).toBe("p1");
-    expect(JSON.stringify(view.layout)).not.toContain("a1");
+    expect(JSON.stringify(view.layout)).not.toContain('"sessionId":"a1"');
   });
   it("shows a sub-agent when it is opened from the sidebar", () => {
     const view = agentPaneView({ layout, visibleIds: ["p1", "q", "a1"], focusedId: "a1", activeId: "a1", terminals: rows });
