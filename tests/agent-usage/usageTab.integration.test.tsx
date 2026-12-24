@@ -79,6 +79,7 @@ describe("title bar agent usage", () => {
     await screen.findByRole("button", { name: / group actions$/ });
     expect(screen.queryByRole("button", { name: /Agent usage/ })).toBeNull();
     expect(usageCalls()).toHaveLength(0);
+    expect(tauri.invoke).toHaveBeenCalledWith("configure_agent_usage", { enabled: false });
   });
 
   it("shows the busiest 5-hour limit in the title bar and opens the usage list on click", async () => {
@@ -86,6 +87,7 @@ describe("title bar agent usage", () => {
     const user = userEvent.setup(); render(<App />);
     await user.click(await screen.findByRole("button", { name: /Agent usage/ }));
     expect(await screen.findByRole("region", { name: "Codex CLI usage" })).toBeInTheDocument();
+    expect(tauri.invoke).toHaveBeenCalledWith("configure_agent_usage", { enabled: true });
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Codex CLI usage" })).not.toBeInTheDocument();
   });

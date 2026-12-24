@@ -4,6 +4,7 @@ import {
   formatPercentLeft,
   formatTokens,
   limitResetLabel,
+  unavailableNote,
   windowLabel,
   type AgentUsage,
   type LimitSnapshot,
@@ -38,9 +39,9 @@ function AgentRow({ agent }: { agent: AgentUsage }) {
       <span className="agent-usage-name">{agent.name}</span>
       {agent.planType && <span className="agent-usage-plan">{agent.planType}</span>}
     </div>
-    {!hasData ? <div className="agent-usage-empty">No usage data</div> : <>
+    {!hasData ? <div className="agent-usage-empty">{unavailableNote(agent)}</div> : <>
       {agent.limitsSupported
-        ? agent.limits ? <LimitBars limits={agent.limits} /> : <div className="agent-usage-empty">No limit data yet</div>
+        ? agent.limits ? <LimitBars limits={agent.limits} /> : <div className="agent-usage-empty">{unavailableNote(agent)}</div>
         : <div className="agent-usage-note">Limit percentage can&apos;t be read locally for this tool.</div>}
       <div className="agent-usage-group">
         <div className="agent-usage-group-title">Tokens</div>
@@ -84,7 +85,7 @@ function LimitBars({ limits }: { limits: LimitSnapshot }) {
         ? <div className="agent-usage-limit is-ended" key={window.windowMinutes}>
           <span className="agent-usage-window">{windowLabel(window.windowMinutes)}</span>
           <span className="agent-usage-value">Window ended</span>
-          <span className="agent-usage-reset">Waiting for next Codex run</span>
+          <span className="agent-usage-reset">Waiting for next run</span>
         </div>
         : <div className="agent-usage-limit" key={window.windowMinutes}>
           <span className="agent-usage-window">{windowLabel(window.windowMinutes)}</span>

@@ -92,6 +92,8 @@ pub struct AgentUsageCache {
 pub struct UsageRoots {
     pub codex: Vec<PathBuf>,
     pub claude: PathBuf,
+    /// File with the last known Claude limits (see `claude_limits`).
+    pub claude_limits: Option<PathBuf>,
 }
 
 impl UsageRoots {
@@ -102,6 +104,13 @@ impl UsageRoots {
                 home.join(".codex").join("archived_sessions"),
             ],
             claude: home.join(".claude").join("projects"),
+            claude_limits: None,
         }
+    }
+
+    /// Also reads the Claude limits stored in `folder`.
+    pub fn with_data_folder(mut self, folder: Option<PathBuf>) -> Self {
+        self.claude_limits = folder.map(|folder| folder.join(super::claude_limits::LIMITS_FILE));
+        self
     }
 }

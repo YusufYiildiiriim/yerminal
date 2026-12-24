@@ -38,7 +38,7 @@ const okSnapshot = {
       name: "Claude Code",
       supported: true,
       available: true,
-      limitsSupported: false,
+      limitsSupported: true,
       limits: null,
       planType: null,
       today: { ...zero, total: 15 },
@@ -112,18 +112,18 @@ describe("AgentUsagePanel", () => {
 
     const codex = screen.getByRole("region", { name: "Codex CLI usage" });
     expect(within(codex).getByText("Window ended")).toBeInTheDocument();
-    expect(within(codex).getByText("Waiting for next Codex run")).toBeInTheDocument();
+    expect(within(codex).getByText("Waiting for next run")).toBeInTheDocument();
     // Only the open secondary window still reports a percentage.
     expect(within(codex).getAllByText(/% left/)).toHaveLength(1);
   });
 
-  it("states that Claude limit percentages are not readable locally and lists the model split", async () => {
+  it("says when Claude limits will appear and lists the model split", async () => {
     tauri.invoke.mockResolvedValue(okSnapshot);
     render(<AgentUsagePanel enabled />);
     await flush();
 
     const claude = screen.getByRole("region", { name: "Claude Code usage" });
-    expect(within(claude).getByText("Limit percentage can't be read locally for this tool.")).toBeInTheDocument();
+    expect(within(claude).getByText(/^Not available yet\. Limits appear after the first reply/)).toBeInTheDocument();
     expect(within(claude).getByText("Today")).toBeInTheDocument();
     expect(claude.querySelector(".agent-usage-stat dd")).toHaveTextContent("15");
     expect(within(claude).getByText("opus")).toBeInTheDocument();
@@ -135,8 +135,8 @@ describe("AgentUsagePanel", () => {
     render(<AgentUsagePanel enabled />);
     await flush();
 
-    expect(screen.getByRole("region", { name: "Antigravity (agy) usage" })).toHaveTextContent("No usage data");
-    expect(screen.getByRole("region", { name: "Custom agents (agents.toml) usage" })).toHaveTextContent("No usage data");
+    expect(screen.getByRole("region", { name: "Antigravity (agy) usage" })).toHaveTextContent("Not available: Antigravity keeps no usage data");
+    expect(screen.getByRole("region", { name: "Custom agents (agents.toml) usage" })).toHaveTextContent("Not available for this tool.");
   });
 
   it("shows the loading state until the first snapshot arrives", async () => {
