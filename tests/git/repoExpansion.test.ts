@@ -23,8 +23,8 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
 
 describe("repo expansion", () => {
   it("normalises repo roots so the same repository always maps to one key", () => {
-    expect(repoExpansionKey("C:\\Users\\Yusuf\\Repo\\")).toBe("c:/users/yusuf/repo");
-    expect(repoExpansionKey("c:/users/yusuf/repo")).toBe(repoExpansionKey("C:\\Users\\Yusuf\\Repo"));
+    expect(repoExpansionKey("C:\\Users\\User\\Repo\\")).toBe("c:/users/user/repo");
+    expect(repoExpansionKey("c:/users/user/repo")).toBe(repoExpansionKey("C:\\Users\\User\\Repo"));
   });
 
   it("ignores malformed persisted values", () => {
