@@ -26,6 +26,10 @@ pub struct ResolvedProfile {
     pub permission_args: PermissionArgs,
     /// Highest permission level a sub-agent of this profile may get.
     pub max_permission: Level,
+    /// Flag that selects a model (`--model`).
+    pub model_flag: Option<String>,
+    /// CLI arguments that pre-approve the sub-agent tools.
+    pub approve_args: Vec<String>,
     pub executable: String,
 }
 
@@ -107,6 +111,8 @@ impl AgentHost for tauri::AppHandle {
             prompt_flag: profile.prompt_flag,
             permission_args: profile.permission_args.unwrap_or_default(),
             max_permission: profile.max_permission.unwrap_or(super::permission::DEFAULT_MAX),
+            model_flag: profile.model_flag,
+            approve_args: profile.approve_args,
             executable,
         }))
     }

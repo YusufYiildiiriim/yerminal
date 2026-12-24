@@ -58,6 +58,8 @@ fn a_prompt_flag_passes_the_task_as_its_value_after_the_profile_arguments() {
         prompt_flag: Some("--prompt".into()),
         permission_args: PermissionArgs::default(),
         max_permission: DEFAULT_MAX,
+        model_flag: None,
+        approve_args: Vec::new(),
         executable: "flagged.cmd".into(),
     });
     let request = SpawnRequest { tool: Some("flagged".into()), ..task("Fix \"it\" 100%") };

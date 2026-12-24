@@ -37,6 +37,8 @@ fn permission_flags_go_before_the_prompt_flag_and_the_task() {
         prompt_flag: Some("--prompt".into()),
         permission_args: PermissionArgs { edits: Some(vec!["--mode".into(), "accept".into()]), full: None },
         max_permission: DEFAULT_MAX,
+        model_flag: None,
+        approve_args: Vec::new(),
         executable: "flagged.exe".into(),
     });
     service::spawn(&host, PARENT, with_level(Level::Edits, "flagged", "/work/repo")).unwrap();
