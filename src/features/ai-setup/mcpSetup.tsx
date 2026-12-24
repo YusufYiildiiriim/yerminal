@@ -68,7 +68,7 @@ export function AgentsMcpSetup({ agent }: { agent: Agent }) {
     <div className="add-ai-card">
       <h3>Sub-agent terminals</h3>
       <CopyCode text={mcpAddCommand(agent, AGENTS_MCP_NAME, AGENTS_MCP_PACKAGE)} label="Copy agents MCP install command" />
-      <p>Then ask the agent to start sub-agents; each opens in its own terminal under the Agents group.</p>
+      <p>Then ask the agent to start sub-agents; each opens in its own terminal, nested under its parent in the sidebar.</p>
     </div>
   );
 }
