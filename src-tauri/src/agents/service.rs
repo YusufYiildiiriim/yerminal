@@ -7,11 +7,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use super::host::{AgentHost, ResolvedProfile, StartSpec};
-use super::permission::{self, Level, NotAllowed, PermissionError};
-use super::registry::{AgentRecord, AgentStatus, RegistryError, Report};
+use super::command;
+use super::host::{AgentHost, StartSpec};
+use super::notices;
+use super::permission::{Level, NotAllowed};
+use super::registry::{AgentRecord, AgentStatus, RegistryError, Report, ReportStatus};
 use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
-use super::spawn::{display_name, task_args, TaskError};
+use super::spawn::display_name;
 use super::AgentError;
 
 /// Event: a sub-agent terminal was started; the page lists it under its parent terminal.
@@ -46,6 +48,8 @@ pub struct SpawnRequest {
     pub tool: Option<String>,
     pub cwd: Option<String>,
     pub name: Option<String>,
+    /// Model for the program, passed through the profile's `model_flag` (default: the program's).
+    pub model: Option<String>,
     /// How much the sub-agent may do without asking (default `ask`).
     pub permission: Level,
 }
@@ -69,45 +73,34 @@ pub fn status_payload(record: &AgentRecord) -> Value {
     payload
 }
 
-/// The flags that give a sub-agent of `profile` in `cwd` the level `level`; refused, never
-/// lowered, when the profile cannot or may not.
-fn permission_args<H: AgentHost>(
-    host: &H,
-    profile: &ResolvedProfile,
-    level: Level,
-    cwd: &str,
-) -> Result<Vec<String>, AgentError> {
-    let name = level.as_str();
-    permission::args_for(level, &profile.permission_args, profile.max_permission, || host.is_isolated_dir(cwd)).map_err(
-        |error| match error {
-            PermissionError::Unsupported => AgentError::PermissionUnsupported(format!(
-                "The agent profile `{}` has no flags for the permission level `{name}`",
-                profile.id
-            )),
-            PermissionError::NotAllowed(NotAllowed::Ceiling) => AgentError::PermissionNotAllowed(
-                NotAllowed::Ceiling,
-                format!(
-                    "The agent profile `{}` allows at most the permission level `{}`; set `max_permission` to raise it",
-                    profile.id,
-                    profile.max_permission.as_str()
-                ),
+/// Refuses a level above the one `parent` has, when `parent` is a sub-agent itself: a sub-agent
+/// cannot get around its own limits through a child.
+fn check_parent_level<H: AgentHost>(host: &H, parent: &str, level: Level) -> Result<(), AgentError> {
+    match host.registry().find(parent) {
+        Some(own) if level > own.permission => Err(AgentError::PermissionNotAllowed(
+            NotAllowed::AboveParent,
+            format!(
+                "This agent runs with the permission level `{}` and cannot start a sub-agent with `{}`",
+                own.permission.as_str(),
+                level.as_str()
             ),
-            PermissionError::NotAllowed(NotAllowed::NotIsolated) => AgentError::PermissionNotAllowed(
-                NotAllowed::NotIsolated,
-                format!("The permission level `{name}` needs a folder under `.temp` or a linked Git worktree; `{cwd}` is neither"),
-            ),
-        },
-    )
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Starts a sub-agent of `parent` running `request.task`; emits `agent-spawned`.
 pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Result<AgentRecord, AgentError> {
     let registry = host.registry();
+    check_parent_level(host, parent, request.permission)?;
     let tool = request.tool.as_deref().unwrap_or(DEFAULT_TOOL).to_owned();
     let profile = host
         .resolve_profile(&tool)
         .map_err(AgentError::Internal)?
         .ok_or_else(|| AgentError::UnknownProfile(tool.clone()))?;
+    if let Some(model) = &request.model {
+        command::check_model(&profile, model)?;
+    }
     let base = host.working_directory(parent).unwrap_or_default();
     let wanted = match request.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
         Some(cwd) if std::path::Path::new(cwd).is_absolute() || base.is_empty() => cwd.to_owned(),
@@ -115,24 +108,17 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         None => base,
     };
     let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
-    let permission_args = permission_args(host, &profile, request.permission, &cwd)?;
-    // Permission flags, then the prompt flag (when the profile has one), then the task; all of
-    // them count toward the length.
-    let flag: Vec<String> = permission_args.into_iter().chain(profile.prompt_flag.iter().cloned()).collect();
-    let checked: Vec<String> = profile.args.iter().chain(&flag).cloned().collect();
-    let task_arg = task_args(&profile.executable, &checked, &request.task).map_err(|error| match error {
-        TaskError::Empty => AgentError::BadRequest("The task is empty".to_owned()),
-        TaskError::TooLong { length, limit } => {
-            AgentError::TaskTooLong(format!("The command line would be {length} characters; at most {limit} fit"))
-        }
-    })?;
-    let args: Vec<String> = flag.into_iter().chain(task_arg).collect();
+    let flags = command::permission_flags(host, &profile, request.permission, &cwd)?;
+    let args = command::arguments(&profile, request.model.as_deref(), flags, &request.task)?;
+    let mut env = command::permission_env(&profile, request.permission);
+    env.push((PARENT_ENV.to_owned(), parent.to_owned()));
     let record = AgentRecord {
         id: new_id(),
         parent: parent.to_owned(),
         name: display_name(request.name.as_deref(), &request.task),
         tool: profile.id.clone(),
         cwd: cwd.clone(),
+        permission: request.permission,
         started_at: now_ms(),
         status: AgentStatus::Running,
         report: None,
@@ -143,7 +129,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         id: record.id.clone(),
         profile_id: profile.id,
         cwd,
-        env: vec![(PARENT_ENV.to_owned(), parent.to_owned())],
+        env,
         args,
     };
     if let Err(error) = host.start(&spec) {
@@ -160,12 +146,13 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
             "workingDirectory": record.cwd,
         }),
     );
+    notices::announce(host, &record);
     Ok(record)
 }
 
-/// The views of `records`; their reports count as read, so their queued notices are withdrawn.
+/// The views of `records`; how they finished counts as read, so their queued notices are withdrawn.
 pub fn views_read<H: AgentHost>(host: &H, parent: &str, records: &[AgentRecord]) -> Vec<Value> {
-    for record in records.iter().filter(|r| r.report.is_some()) {
+    for record in records.iter().filter(|r| r.finished()) {
         host.withdraw_line(parent, &record.id);
     }
     let registry = host.registry();
@@ -180,9 +167,9 @@ pub fn views_read<H: AgentHost>(host: &H, parent: &str, records: &[AgentRecord])
         .collect()
 }
 
-/// The direct sub-agents of `parent`.
+/// The sub-agents of `parent` when a request does not say how deep: every descendant.
 pub fn list<H: AgentHost>(host: &H, parent: &str) -> Value {
-    list_with(host, parent, false)
+    list_with(host, parent, true)
 }
 
 /// The sub-agents of `parent`: the direct ones, or every descendant when `recursive`.
@@ -212,14 +199,13 @@ pub fn read<H: AgentHost>(host: &H, parent: &str, id: &str, lines: Option<usize>
     Ok(json!({ "text": text }))
 }
 
-/// Types `text` into the sub-agent's terminal, then Enter as a separate write.
+/// Types `text` into the sub-agent's terminal and submits it.
 pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Result<Value, AgentError> {
     let record = host.registry().owned(parent, id)?;
     if record.status == AgentStatus::Exited || host.is_running(id) != Some(true) {
         return Err(AgentError::NotFound);
     }
-    host.write(id, text).map_err(AgentError::Internal)?;
-    host.write(id, "\r").map_err(AgentError::Internal)?;
+    host.write_line(id, text).map_err(AgentError::Internal)?;
     Ok(json!({ "sent": true }))
 }
 
@@ -249,11 +235,12 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
         let text = last_text(host, &record);
         if let Err(error) = host.close(&record.id) {
             registry.restore(entries, &reparented);
-            registry.closed();
+            registry.wake();
             return Err(AgentError::Internal(format!("Could not close the sub-agent: {error}")));
         }
         entries.remove(0);
         host.withdraw_line(&record.parent, &record.id);
+        notices::forget(host, caller, &record.id);
         host.emit(CLOSED_EVENT, json!({ "id": record.id, "parentId": record.parent }));
         if index + 1 < total {
             let mut view = record.view();
@@ -263,7 +250,7 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
             closed_below.push(view);
         }
     }
-    registry.closed();
+    registry.wake();
     let mut reply = json!({ "closed": true });
     if !closed_below.is_empty() {
         reply["agents"] = json!(closed_below);
@@ -271,8 +258,8 @@ pub fn close<H: AgentHost>(host: &H, caller: &str, id: &str) -> Result<Value, Ag
     Ok(reply)
 }
 
-/// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes or
-/// `timeout` passes.
+/// `agent_wait`: `{done: [agent], running: [agent]}` once a watched sub-agent finishes,
+/// a sub-agent further down opens (see [`notices`]) or `timeout` passes.
 pub async fn wait<H: AgentHost>(
     host: &H,
     parent: &str,
@@ -280,21 +267,20 @@ pub async fn wait<H: AgentHost>(
     timeout: Duration,
 ) -> Result<Value, AgentError> {
     let registry = host.registry();
-    let (done, running) = registry.wait(parent, ids.as_deref(), timeout).await?;
+    let (done, running) = registry.wait(parent, ids.as_deref(), timeout, || notices::pending(host, parent)).await?;
     Ok(json!({ "done": views_read(host, parent, &done), "running": views_read(host, parent, &running) }))
 }
 
-/// The line typed into the parent's terminal when a sub-agent reports (English, one line).
+/// The line typed into the parent's terminal when a sub-agent finished (English, one line).
 pub fn report_line(record: &AgentRecord) -> String {
-    match &record.report {
-        Some(report) => format!(
-            "Sub-agent \"{}\" ({}) reported {}. Call agent_status or agent_wait to read the report.",
-            record.name,
-            record.id,
-            report.status.as_str()
-        ),
-        None => format!("Sub-agent \"{}\" ({}) exited without a report. Call agent_read to see its output.", record.name, record.id),
-    }
+    let AgentRecord { id, name, .. } = record;
+    let outcome = match record.report.as_ref().map(|report| report.status) {
+        Some(ReportStatus::Done) => "finished",
+        Some(ReportStatus::Blocked) => "is blocked",
+        Some(ReportStatus::Failed) => "could not finish",
+        None => return format!("{name} closed without a report. Read its screen with agent_read ({id})."),
+    };
+    format!("{name} {outcome}. Read its report with agent_status ({id}).")
 }
 
 /// `agent_report` from the sub-agent terminal `child` to its parent; see [`report_to`].
@@ -302,8 +288,9 @@ pub fn report<H: AgentHost>(host: &H, child: &str, report: Report) -> Result<Val
     report_to(host, child, report, None)
 }
 
-/// `agent_report` from the sub-agent terminal `child`: stores it, wakes the waiters, emits
-/// `agent-status` and queues the notice for the parent, or for the ancestor `to` when given.
+/// `agent_report` from the sub-agent terminal `child`: queues the notice for the parent, or for
+/// the ancestor `to` when given, stores the report, wakes the waiters and emits `agent-status`.
+/// The notice comes first: a waiter that reads the report at once then withdraws it.
 pub fn report_to<H: AgentHost>(host: &H, child: &str, report: Report, to: Option<&str>) -> Result<Value, AgentError> {
     if report.summary.chars().count() > MAX_SUMMARY_CHARS {
         return Err(AgentError::BadRequest(format!("The summary is longer than {MAX_SUMMARY_CHARS} characters")));
@@ -317,8 +304,11 @@ pub fn report_to<H: AgentHost>(host: &H, child: &str, report: Report, to: Option
             return Err(AgentError::BadRequest(format!("`{to}` is not an ancestor of this agent")));
         }
     }
-    let record = registry.report(child, report)?;
+    let mut announced = registry.find(child).ok_or(AgentError::NotASubAgent)?;
+    announced.report = Some(report.clone());
+    let reader = to.unwrap_or(&announced.parent);
+    host.queue_line(reader, child, &report_line(&announced));
+    let record = registry.report(child, report).inspect_err(|_| host.withdraw_line(reader, child))?;
     host.emit(STATUS_EVENT, status_payload(&record));
-    host.queue_line(to.unwrap_or(&record.parent), &record.id, &report_line(&record));
     Ok(json!({ "accepted": true }))
 }

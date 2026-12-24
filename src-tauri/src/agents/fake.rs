@@ -23,6 +23,10 @@ pub struct State {
     pub close_error: Option<String>,
     /// `(terminal, key, line)`.
     pub queued: Vec<(String, String, String)>,
+    /// `(terminal, key)` of the lines [`FakeHost::type_queued`] typed.
+    pub typed: Vec<(String, String)>,
+    /// Keys queued when their sub-agent was already recorded as finished (a waiter may have read it).
+    pub queued_late: Vec<String>,
     pub running: HashMap<String, bool>,
     pub waiting: HashSet<String>,
     pub events: Vec<(String, Value)>,
@@ -58,6 +62,10 @@ impl FakeHost {
             prompt_flag: None,
             permission_args: PermissionArgs::default(),
             max_permission: DEFAULT_MAX,
+            model_flag: None,
+            approve_args: Vec::new(),
+            model_args: Vec::new(),
+            permission_env: Default::default(),
             executable: executable.into(),
         };
         self.state().profiles.push(profile);
@@ -103,6 +111,14 @@ impl FakeHost {
 
     pub fn events_named(&self, name: &str) -> Vec<Value> {
         self.state().events.iter().filter(|(n, _)| n == name).map(|(_, p)| p.clone()).collect()
+    }
+
+    /// Types every line queued for `terminal`, as the attention monitor does.
+    pub fn type_queued(&self, terminal: &str) {
+        let mut state = self.state();
+        let keys: Vec<_> = state.queued.iter().filter(|(t, _, _)| t == terminal).map(|(t, k, _)| (t.clone(), k.clone())).collect();
+        state.typed.extend(keys);
+        state.queued.retain(|(t, _, _)| t != terminal);
     }
 
     pub fn queued_for(&self, terminal: &str) -> Vec<String> {
@@ -170,19 +186,27 @@ impl AgentHost for FakeHost {
         Ok(())
     }
 
-    fn write(&self, terminal: &str, data: &str) -> Result<(), String> {
-        self.state().writes.push((terminal.into(), data.into()));
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String> {
+        self.state().writes.push((terminal.into(), text.into()));
         Ok(())
     }
 
     fn queue_line(&self, terminal: &str, key: &str, line: &str) {
+        let late = self.registry.find(key).is_some_and(|agent| agent.finished());
         let mut state = self.state();
+        if late {
+            state.queued_late.push(key.into());
+        }
         state.queued.retain(|(t, k, _)| !(t == terminal && k == key));
         state.queued.push((terminal.into(), key.into(), line.into()));
     }
 
     fn withdraw_line(&self, terminal: &str, key: &str) {
         self.state().queued.retain(|(t, k, _)| !(t == terminal && k == key));
+    }
+
+    fn line_typed(&self, terminal: &str, key: &str) -> bool {
+        self.state().typed.iter().any(|(t, k)| t == terminal && k == key)
     }
 
     fn is_running(&self, terminal: &str) -> Option<bool> {

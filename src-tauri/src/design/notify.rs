@@ -18,9 +18,9 @@ pub fn message(n: u32) -> String {
     format!("Design round #{n} is ready: call design_get_round and apply it.")
 }
 
-/// Tells the terminal of `session` that round `n` is ready. The text and the Enter (`\r`) are two
-/// separate writes: some agent TUIs treat text and Enter arriving together as a paste and do not
-/// submit. The text goes in as it is, never wrapped in bracketed-paste markers: this is a plain
+/// Tells the terminal of `session` that round `n` is ready. Enter follows the text after a
+/// short pause: agent TUIs treat text and Enter arriving together as a paste and do not submit.
+/// The text goes in as it is, never wrapped in bracketed-paste markers: this is a plain
 /// write to the PTY (the page's paste wrapper is added by the terminal widget, not here), so it
 /// behaves the same whether or not the program turned bracketed paste on.
 ///
@@ -29,7 +29,7 @@ pub fn notify_round<H: DesignHost>(host: &H, session: &Session, n: u32) -> Notif
     let Some(terminal) = session.terminal_id.as_deref() else {
         return NotifyOutcome { notified: false, reason: "no_session" };
     };
-    if host.terminal_write(terminal, &message(n)).is_err() || host.terminal_write(terminal, "\r").is_err() {
+    if host.terminal_write_line(terminal, &message(n)).is_err() {
         return NotifyOutcome { notified: false, reason: "write_failed" };
     }
     NotifyOutcome { notified: true, reason: "sent" }
@@ -56,11 +56,11 @@ mod tests {
         fn app_exists(&self, _: &str) -> bool {
             false
         }
-        fn terminal_write(&self, id: &str, data: &str) -> Result<(), String> {
+        fn terminal_write_line(&self, id: &str, text: &str) -> Result<(), String> {
             if self.fail {
                 return Err("gone".into());
             }
-            self.writes.lock().unwrap().push((id.into(), data.into()));
+            self.writes.lock().unwrap().push((id.into(), text.into()));
             Ok(())
         }
     }
@@ -77,17 +77,14 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_text_then_enter_as_two_writes_without_paste_markers() {
+    fn types_one_line_without_paste_markers() {
         let host = Terms::default();
         let out = notify_round(&host, &session(Some("t1")), 3);
         assert_eq!((out.notified, out.reason), (true, "sent"));
         let w = host.writes.lock().unwrap().clone();
         assert_eq!(
             w,
-            vec![
-                ("t1".to_owned(), "Design round #3 is ready: call design_get_round and apply it.".to_owned()),
-                ("t1".to_owned(), "\r".to_owned()),
-            ]
+            vec![("t1".to_owned(), "Design round #3 is ready: call design_get_round and apply it.".to_owned())]
         );
         assert!(!w[0].1.contains('\x1b'), "no bracketed paste wrapper");
     }

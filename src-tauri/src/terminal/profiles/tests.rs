@@ -381,3 +381,19 @@ fn invalid_limits_fall_back_to_the_defaults() {
 fn the_bundled_file_has_the_default_limits() {
     assert_eq!(parse_limits(include_str!("../../../agents.toml")), (crate::agents::registry::Limits::default(), vec![]));
 }
+
+#[test]
+fn approve_args_parse_default_to_empty_and_are_bounded() {
+    let many = vec!["\"a\""; 33].join(", ");
+    let user = format!(
+        "[[agents]]\nid = \"with\"\nname = \"W\"\ncommand = \"x\"\napprove_args = [\"--allow\", \"tool\"]\n\n\
+         [[agents]]\nid = \"without\"\nname = \"N\"\ncommand = \"x\"\n\n\
+         [[agents]]\nid = \"over\"\nname = \"O\"\ncommand = \"x\"\napprove_args = [{many}]\n"
+    );
+    let (parsed, warnings) = parse_user_profiles(&user);
+    assert_eq!(parsed.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["with", "without"]);
+    assert_eq!(parsed[0].approve_args, ["--allow", "tool"]);
+    assert!(parsed[1].approve_args.is_empty());
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].contains("approve_args"), "{}", warnings[0]);
+}

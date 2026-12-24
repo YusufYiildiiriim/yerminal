@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use tauri::{Emitter, Manager};
 
-use super::permission::{Level, PermissionArgs};
+use super::permission::{Level, PermissionArgs, PermissionEnv};
 use super::registry::{AgentRegistry, Limits};
 use crate::terminal::caller::{terminal_for_pid, TerminalRoot};
 use crate::terminal::{ScreenSource, SessionManager, SpawnOptions};
@@ -20,12 +20,20 @@ pub const START_ROWS: u16 = 30;
 pub struct ResolvedProfile {
     pub id: String,
     pub args: Vec<String>,
+    /// Put first on the command line when a model is chosen.
+    pub model_args: Vec<String>,
     /// Flag that takes the task as its value; sub-agent starts only.
     pub prompt_flag: Option<String>,
     /// Flags per permission level.
     pub permission_args: PermissionArgs,
     /// Highest permission level a sub-agent of this profile may get.
     pub max_permission: Level,
+    /// Flag that selects a model (`--model`).
+    pub model_flag: Option<String>,
+    /// Environment variables per permission level.
+    pub permission_env: PermissionEnv,
+    /// CLI arguments that pre-approve the sub-agent tools.
+    pub approve_args: Vec<String>,
     pub executable: String,
 }
 
@@ -36,7 +44,7 @@ pub struct StartSpec {
     pub profile_id: String,
     pub cwd: String,
     pub env: Vec<(String, String)>,
-    /// Added after the profile's own arguments.
+    /// Every argument after the executable, the profile's own included.
     pub args: Vec<String>,
 }
 
@@ -60,11 +68,13 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     fn screen(&self, terminal: &str) -> Option<ScreenSource>;
     /// Closes the terminal the way the user closing it does: its process tree is killed.
     fn close(&self, terminal: &str) -> Result<(), String>;
-    /// Writes `data` to the terminal as typed input.
-    fn write(&self, terminal: &str, data: &str) -> Result<(), String>;
+    /// Types `text` into the terminal and submits it with Enter.
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String>;
     /// Queues a line to type into the terminal once its program waits for input.
     fn queue_line(&self, terminal: &str, key: &str, line: &str);
     fn withdraw_line(&self, terminal: &str, key: &str);
+    /// Whether the line last queued under `key` was typed into the terminal.
+    fn line_typed(&self, terminal: &str, key: &str) -> bool;
     /// `Some(running)` for an open terminal, `None` when it is gone.
     fn is_running(&self, terminal: &str) -> Option<bool>;
     fn is_waiting(&self, terminal: &str) -> bool;
@@ -104,9 +114,13 @@ impl AgentHost for tauri::AppHandle {
         Ok(Some(ResolvedProfile {
             id: profile.id,
             args: profile.args,
+            model_args: profile.model_args,
             prompt_flag: profile.prompt_flag,
             permission_args: profile.permission_args.unwrap_or_default(),
             max_permission: profile.max_permission.unwrap_or(super::permission::DEFAULT_MAX),
+            model_flag: profile.model_flag,
+            permission_env: profile.permission_env,
+            approve_args: profile.approve_args,
             executable,
         }))
     }
@@ -127,7 +141,7 @@ impl AgentHost for tauri::AppHandle {
         let options = SpawnOptions { env: spec.env.clone(), args: spec.args.clone() };
         let app = self.clone();
         with_manager(self, move |m| {
-            m.create_agent_with(app, spec.id.clone(), &spec.profile_id, Some(spec.cwd.clone()), START_COLS, START_ROWS, options)
+            m.create_sub_agent(app, spec.id.clone(), &spec.profile_id, &spec.cwd, START_COLS, START_ROWS, options)
         })
         .ok_or_else(|| "Terminal manager is unavailable".to_owned())?
         .map(|_| ())
@@ -142,9 +156,8 @@ impl AgentHost for tauri::AppHandle {
         crate::terminal::close_session(&manager, terminal)
     }
 
-    fn write(&self, terminal: &str, data: &str) -> Result<(), String> {
-        let manager = self.try_state::<Mutex<SessionManager>>().ok_or("Terminal manager is unavailable")?;
-        crate::terminal::write_to_session(&manager, terminal, data)
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String> {
+        with_manager(self, |m| m.input(terminal)).ok_or("Terminal manager is unavailable")??.write_line(text)
     }
 
     fn queue_line(&self, terminal: &str, key: &str, line: &str) {
@@ -153,6 +166,10 @@ impl AgentHost for tauri::AppHandle {
 
     fn withdraw_line(&self, terminal: &str, key: &str) {
         with_manager(self, |m| m.withdraw_line(terminal, key));
+    }
+
+    fn line_typed(&self, terminal: &str, key: &str) -> bool {
+        with_manager(self, |m| m.line_typed(terminal, key)).unwrap_or(false)
     }
 
     fn is_running(&self, terminal: &str) -> Option<bool> {

@@ -151,7 +151,7 @@ fn status_read_and_send_reach_only_own_sub_agents() {
         let reply = rig.call("agent_send", json!({ "id": id, "text": "next" })).await;
         assert_eq!(reply["result"], json!({ "sent": true }));
         let writes = rig.host.state().writes.clone();
-        assert_eq!(writes, vec![(id.clone(), "next".to_owned()), (id.clone(), "\r".to_owned())]);
+        assert_eq!(writes, vec![(id.clone(), "next".to_owned())]);
         let reply = rig.call("agent_status", json!({ "id": id })).await;
         assert_eq!(reply["result"]["status"], "running");
     })
@@ -259,6 +259,27 @@ fn spawn_echoes_the_permission_level_and_maps_its_errors() {
         let reply = rig.call("agent_spawn", json!({ "task": "t", "permission": "full", "cwd": "/w/.temp/x" })).await;
         assert_eq!(reply["result"]["permission"], "full", "{reply}");
         assert_eq!(rig.host.state().starts.len(), 3);
+        // A sub-agent that runs with `ask` cannot start one with more.
+        rig.spawn(200).await;
+        let raised = json!({ "task": "t", "permission": "full", "cwd": "/w/.temp/x" });
+        let reply = rig.call_from(Some(200), "agent_spawn", raised).await;
+        assert_eq!(code(&reply), "permission_not_allowed");
+        assert_eq!(reply["error"]["reason"], "above_parent");
+    })
+}
+
+#[test]
+fn spawn_takes_a_model_and_names_it_in_the_reply() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let reply = rig.call("agent_spawn", json!({ "task": "t" })).await;
+        assert!(reply["result"].get("model").is_none(), "{reply}");
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "model": "opus" })).await;
+        assert_eq!(code(&reply), "bad_request", "the profile has no model flag");
+        rig.host.state().profiles[0].model_flag = Some("--model".into());
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "model": "opus" })).await;
+        assert_eq!(reply["result"]["model"], "opus", "{reply}");
+        assert_eq!(rig.host.state().starts[1].args[1..3], ["--model", "opus"]);
     })
 }
 
@@ -276,20 +297,20 @@ fn list_recursive_round_trips_and_status_has_depth_and_parent() {
         let mut rig = Rig::new().await;
         let a = rig.spawn(300).await;
         let b = spawn_from(&mut rig, 300, 301).await;
-        let reply = rig.call("agent_list", json!({})).await;
+        let reply = rig.call("agent_list", json!({ "recursive": false })).await;
         let direct = reply["result"]["agents"].as_array().unwrap();
         assert_eq!(direct.len(), 1, "{reply}");
         assert_eq!(direct[0]["id"], a);
         assert_eq!(direct[0]["depth"], 1);
         assert_eq!(direct[0]["parent"], PARENT);
-        let reply = rig.call("agent_list", json!({ "recursive": true })).await;
+        let reply = rig.call("agent_list", json!({})).await;
         let all = reply["result"]["agents"].as_array().unwrap();
         assert_eq!(all.len(), 2, "{reply}");
         assert_eq!(all[1]["id"], b);
         assert_eq!(all[1]["depth"], 2);
         assert_eq!(all[1]["parent"], a);
-        let reply = rig.call("agent_list", json!({ "recursive": false })).await;
-        assert_eq!(reply["result"]["agents"].as_array().unwrap().len(), 1);
+        let reply = rig.call("agent_list", json!({ "recursive": true })).await;
+        assert_eq!(reply["result"]["agents"].as_array().unwrap().len(), 2);
         let reply = rig.call("agent_list", json!({ "recursive": "yes" })).await;
         assert_eq!(code(&reply), "bad_request");
         let reply = rig.call_from(Some(300), "agent_status", json!({ "id": b })).await;
@@ -297,6 +318,32 @@ fn list_recursive_round_trips_and_status_has_depth_and_parent() {
         assert_eq!(reply["result"]["parent"], a);
         let reply = rig.call_from(Some(300), "agent_list", json!({ "recursive": true })).await;
         assert_eq!(reply["result"]["agents"][0]["id"], b, "{reply}");
+    })
+}
+
+#[test]
+fn any_reply_to_the_top_terminal_carries_new_descendants_once() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let a = rig.spawn(300).await;
+        let b = spawn_from(&mut rig, 300, 301).await;
+        let bad = rig.call("agent_status", json!({ "id": "agent-x" })).await;
+        assert_eq!(code(&bad), "not_found", "an error carries no news and does not use it up");
+        let reply = rig.call("agent_send", json!({ "id": a, "text": "go" })).await;
+        assert_eq!(
+            reply["result"],
+            json!({
+                "sent": true,
+                "new_descendants": [{ "id": b, "name": "nested", "tool": "claude", "parent": a, "depth": 2 }],
+            })
+        );
+        let reply = rig.call("agent_send", json!({ "id": a, "text": "go" })).await;
+        assert_eq!(reply["result"], json!({ "sent": true }));
+        let c = spawn_from(&mut rig, 301, 302).await;
+        let reply = rig.call("agent_wait", json!({ "timeout_ms": 20_000 })).await;
+        assert_eq!(reply["result"]["done"], json!([]));
+        assert_eq!(reply["result"]["new_descendants"][0]["id"], c, "{reply}");
+        assert_eq!(reply["result"]["new_descendants"][0]["depth"], 3);
     })
 }
 

@@ -3,8 +3,13 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::agents::permission::{Level, PermissionArgs, DEFAULT_MAX};
-use crate::agents::registry::Limits;
+use crate::agents::permission::{Level, PermissionArgs, PermissionEnv, DEFAULT_MAX};
+
+mod limits;
+
+pub use limits::load_agent_limits;
+#[cfg(test)]
+pub(crate) use limits::parse_limits;
 
 #[derive(Clone, Deserialize)]
 pub struct AgentProfile {
@@ -13,6 +18,9 @@ pub struct AgentProfile {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Arguments put first on the command line, only when a model is chosen (a subcommand).
+    #[serde(default)]
+    pub model_args: Vec<String>,
     /// Flag that takes a sub-agent's task as its value (`--prompt`). Without it the task is the
     /// last positional argument. Only sub-agent starts pass it; the profile's own start does not.
     #[serde(default)]
@@ -21,6 +29,12 @@ pub struct AgentProfile {
     /// them inherits the bundled profile's flags of the same id.
     #[serde(default)]
     pub permission_args: Option<PermissionArgs>,
+    /// Environment variables a sub-agent start sets per permission level.
+    #[serde(default)]
+    pub permission_env: PermissionEnv,
+    /// CLI arguments that pre-approve the sub-agent tools. Empty when the file has none.
+    #[serde(default)]
+    pub approve_args: Vec<String>,
     /// Highest permission level a sub-agent of this profile may get (default `edits`). Never
     /// inherited from a bundled profile.
     #[serde(default)]
@@ -164,55 +178,6 @@ pub(crate) fn load_agent_profiles_from(
     Ok(profiles)
 }
 
-/// The agent-tree limits of the user's `agents.toml`; defaults when it cannot be read.
-pub fn load_agent_limits(app: &AppHandle) -> Limits {
-    let Ok(config_directory) = app.path().app_config_dir() else {
-        return Limits::default();
-    };
-    match read_agents_content(&config_directory) {
-        Ok(content) => {
-            let (limits, warnings) = parse_limits(&content);
-            for warning in &warnings {
-                eprintln!("[agent-profiles] {warning}");
-            }
-            limits
-        }
-        Err(_) => Limits::default(),
-    }
-}
-
-/// The `[limits]` table of an `agents.toml` text. A missing table, or a value that is not an
-/// integer of at least 1 (a boolean for `close_cascade`), leaves the default for that value.
-pub(crate) fn parse_limits(content: &str) -> (Limits, Vec<String>) {
-    let mut limits = Limits::default();
-    let mut warnings = Vec::new();
-    let Ok(table) = content.parse::<toml::Table>() else {
-        return (limits, warnings);
-    };
-    let Some(section) = table.get("limits") else {
-        return (limits, warnings);
-    };
-    let Some(section) = section.as_table() else {
-        warnings.push("`limits` must be a table; using default limits".to_owned());
-        return (limits, warnings);
-    };
-    let mut count = |name: &str, target: &mut usize| match section.get(name) {
-        None => {}
-        Some(toml::Value::Integer(value)) if *value >= 1 => *target = *value as usize,
-        Some(_) => warnings.push(format!("`limits.{name}` must be an integer of at least 1; using the default")),
-    };
-    count("max_depth", &mut limits.max_depth);
-    count("max_live_per_parent", &mut limits.max_live_per_parent);
-    count("max_live_total", &mut limits.max_live_total);
-    count("max_ended_per_parent", &mut limits.max_ended_per_parent);
-    match section.get("close_cascade") {
-        None => {}
-        Some(toml::Value::Boolean(value)) => limits.close_cascade = *value,
-        Some(_) => warnings.push("`limits.close_cascade` must be true or false; using the default".to_owned()),
-    }
-    (limits, warnings)
-}
-
 /// The text of `agents.toml` (guarded; the bundled file is written when none exists).
 fn read_agents_content(config_directory: &std::path::Path) -> Result<String, String> {
     use crate::settings_guard::{guarded_write, last_good_if_changed};
@@ -292,6 +257,15 @@ fn profile_problem(profile: &AgentProfile) -> Option<String> {
         if lists.iter().any(|list| list.as_ref().is_some_and(|list| list.len() > 32)) {
             return Some("`permission_args` lists may hold at most 32 items".to_owned());
         }
+    }
+    if profile.model_args.len() > 32 {
+        return Some("`model_args` may hold at most 32 items".to_owned());
+    }
+    if let Some(problem) = profile.permission_env.problem() {
+        return Some(problem);
+    }
+    if profile.approve_args.len() > 32 {
+        return Some("`approve_args` may hold at most 32 items".to_owned());
     }
     if profile.models.len() > 32 {
         return Some("`models` may hold at most 32 items".to_owned());
@@ -401,5 +375,7 @@ pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, Stri
     })
 }
 
+#[cfg(test)]
+mod env_tests;
 #[cfg(test)]
 mod tests;
