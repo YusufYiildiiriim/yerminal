@@ -63,10 +63,30 @@ fn written_values_are_kept_level_by_level() {
     assert!(args.full.is_some_and(|full| !full.is_empty()));
     assert!(own.permission_env.edits.is_empty());
     assert!(!own.permission_env.full.is_empty());
+    assert_eq!(own.model_args, ["mini"]);
     let env = find(&profiles, "env");
     assert!(env.permission_env.full.is_empty());
     assert!(!env.permission_env.edits.is_empty());
     assert!(env.model_args.is_empty());
     assert!(find(&profiles, "claude").approve_args.is_empty());
     assert!(find(&profiles, "subcommand").model_args.is_empty());
+}
+
+#[test]
+fn bundled_data_loads_whole_and_a_model_list_may_hold_51_entries() {
+    let text = include_str!("../../../agents.toml");
+    let (parsed, warnings) = super::parse_user_profiles(text);
+    assert_eq!((parsed.len(), warnings.len()), (5, 0), "{warnings:?}");
+    let bundled = load("");
+    let opencode = find(&bundled, "opencode");
+    assert_eq!(opencode.model_args, ["mini"]);
+    assert!(opencode.models.iter().all(|m| m.starts_with("opencode/") || m.starts_with("opencode-go/")));
+    assert_eq!(find(&bundled, "antigravity").approve_args[0], "--settings");
+
+    let models = |count: usize| {
+        let names: Vec<String> = (0..count).map(|i| format!("\"made-up-{i}\"")).collect();
+        entry("many", "tool", &format!("models = [{}]", names.join(", ")))
+    };
+    assert_eq!(find(&load(&models(51)), "many").models.len(), 51);
+    assert!(load(&models(129)).iter().all(|p| p.id != "many"));
 }

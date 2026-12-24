@@ -37,7 +37,7 @@ pub struct AgentProfile {
     /// CLI arguments that pre-approve the sub-agent tools. Empty when the file has none.
     #[serde(default)]
     pub approve_args: Vec<String>,
-    /// Highest permission level a sub-agent of this profile may get (default `edits`). Never
+    /// Highest permission level a sub-agent of this profile may get. Never
     /// inherited from a bundled profile.
     #[serde(default)]
     pub max_permission: Option<Level>,
@@ -242,8 +242,8 @@ fn profile_problem(profile: &AgentProfile) -> Option<String> {
     if profile.approve_args.len() > 32 {
         return Some("`approve_args` may hold at most 32 items".to_owned());
     }
-    if profile.models.len() > 32 {
-        return Some("`models` may hold at most 32 items".to_owned());
+    if profile.models.len() > 128 {
+        return Some("`models` may hold at most 128 items".to_owned());
     }
     if profile.models.iter().any(|model| {
         model.is_empty() || model.len() > 64 || model.chars().any(char::is_whitespace)
