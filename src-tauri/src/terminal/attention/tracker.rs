@@ -64,6 +64,14 @@ impl AttentionTracker {
         self.burst_bytes = 0;
     }
 
+    /// The app typed a line for the program. A busy one takes it up when it can and stays busy, so
+    /// the end of its work is still noticed.
+    pub(crate) fn on_line(&mut self, now: Instant) {
+        if !self.busy {
+            self.on_input(now);
+        }
+    }
+
     pub(crate) fn on_output(&mut self, now: Instant, bytes: usize) {
         if bytes == 0 {
             return;

@@ -100,8 +100,8 @@ fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
     }
 }
 
-/// Types and submits the queued lines of every session whose agent program runs and waits for
-/// input, outside the manager lock.
+/// Types and submits the queued lines of every session whose agent program runs and can take
+/// them, outside the manager lock.
 fn deliver_queued_lines(app: &AppHandle) {
     let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
         return;

@@ -209,7 +209,7 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
   `running` the rest.
 - When a sub-agent opens an agent, the terminal at the top of the tree is told once: its next
   successful `agent_*` result has `new_descendants`, a list of `{"id", "name", "tool", "parent",
-  "depth"}` (absent when there is nothing new), or, if its program waits for input first, the line
+  "depth"}` (absent when there is nothing new), or, within a second or two even while it is busy, the line
   `"<opener>" opened sub-agent "<name>" (<id>).` is typed into it. Its own direct sub-agents are not
   announced.
 - When the program of a sub-agent shows a menu (folder trust, a permission prompt, a question with
@@ -223,11 +223,13 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
 - `agent_send` to a sub-agent whose program has ended fails with `not_found`, and one that
   shows a menu with `needs_confirmation`; nothing is typed. For a program that just started it waits
   until the first screen is complete (at most 15 seconds).
+- Lines typed without a call (reports, opened sub-agents, confirmations) also wait while the user has
+  unsent text in the terminal, judged from the keys typed since the last Enter.
 - Lines are typed only while an agent program runs in the terminal; that is checked right before the
   text and again right before Enter, so a line never becomes a shell command. The screen is checked
   for a menu at the same two moments, so Enter never picks a choice of a recognized menu. In a shell the agent
   is the program that last called an `agent_*` or `design_*` method from it. A line for a terminal
-  whose agent ended stays queued until an agent calls from it again and waits for input; `agent_list`,
+  whose agent ended stays queued until an agent calls from it again; `agent_list`,
   `agent_status` and `agent_wait` keep answering. Characters of a sub-agent's name that a shell
   could act on are left out of typed lines.
 - `agent_close` closes the terminal of an own sub-agent and, by default, its whole subtree

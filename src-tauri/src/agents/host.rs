@@ -71,7 +71,7 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     /// Types `text` into the terminal and submits it with Enter, as long as its agent program runs
     /// and shows no menu.
     fn write_line(&self, terminal: &str, text: &str) -> Result<(), LineError>;
-    /// Queues a line to type into the terminal once its program waits for input.
+    /// Queues a line to type into the terminal once its program can take it (see `terminal::attention`).
     fn queue_line(&self, terminal: &str, key: &str, line: &str);
     fn withdraw_line(&self, terminal: &str, key: &str);
     /// Whether the line last queued under `key` was typed into the terminal.

@@ -1,6 +1,7 @@
 //! "Needs attention" detection for terminal sessions. Works only from PTY
 //! output and input; no AI tool configuration is read or changed.
 
+mod draft;
 mod inbox;
 mod menu;
 mod monitor;
@@ -22,6 +23,7 @@ pub use monitor::spawn_attention_monitor;
 pub use toast::{register_attention_actions, show_attention_toast};
 
 use super::agent_chain::AgentProcesses;
+use draft::Draft;
 use inbox::{Inbox, KeyedLines};
 pub(crate) use inbox::{CONFIRM_KEY, NEWS_KEY};
 use menu::MenuWatch;
@@ -65,6 +67,14 @@ struct AttentionState {
     tracker: AttentionTracker,
     inbox: Inbox,
     menu: MenuWatch,
+    draft: Draft,
+}
+
+impl AttentionState {
+    /// Whether a line can be typed without picking a menu choice or submitting the user's draft.
+    fn takes_lines(&self) -> bool {
+        !self.tracker.starting() && !self.menu.shown() && self.draft.is_empty()
+    }
 }
 
 /// Per-session detector shared by the output reader, the input path and the monitor.
@@ -87,6 +97,7 @@ impl SessionAttention {
                 tracker: AttentionTracker::default(),
                 inbox: Inbox::default(),
                 menu: MenuWatch::default(),
+                draft: Draft::default(),
             }),
         }
     }
@@ -119,10 +130,20 @@ impl SessionAttention {
         notice
     }
 
+    /// The user wrote to the session. Keys pressed in a menu pick a choice and are no draft.
     pub(super) fn observe_input(&self, data: &str) {
         if is_user_input(data) {
-            self.state().tracker.on_input(Instant::now());
+            let mut state = self.state();
+            state.tracker.on_input(Instant::now());
+            if !state.menu.shown() {
+                state.draft.observe(data);
+            }
         }
+    }
+
+    /// The app types a line into the session.
+    pub(super) fn observe_line(&self) {
+        self.state().tracker.on_line(Instant::now());
     }
 
     pub(super) fn idle_due(&self, now: Instant) -> bool {
@@ -173,7 +194,7 @@ impl SessionAttention {
         self.state().tracker.mark_started();
     }
 
-    /// Queues a line to type once the program waits for input (see [`inbox`]).
+    /// Queues a line to type once the program can take it (see [`inbox`]).
     pub(super) fn queue_line(&self, key: &str, line: &str) {
         self.state().inbox.queue(key, line);
     }
@@ -189,14 +210,18 @@ impl SessionAttention {
     /// Whether [`Self::take_deliverable`] would return lines.
     pub(super) fn has_deliverable(&self) -> bool {
         let state = self.state();
-        state.tracker.waiting() && !state.menu.shown() && !state.inbox.is_empty()
+        state.takes_lines() && if state.tracker.waiting() { !state.inbox.is_empty() } else { state.inbox.has_news() }
     }
 
-    /// The queued lines when the program waits for input and shows no menu; it then counts as busy.
+    /// The queued lines the program can take now: all of them when it waits for input (it then
+    /// counts as busy), else only news. None while it shows a menu or the user is typing.
     pub(super) fn take_deliverable(&self) -> Option<KeyedLines> {
         let mut state = self.state();
-        if !state.tracker.waiting() || state.menu.shown() {
+        if !state.takes_lines() {
             return None;
+        }
+        if !state.tracker.waiting() {
+            return state.inbox.take_news();
         }
         let lines = state.inbox.take()?;
         state.tracker.clear_waiting();

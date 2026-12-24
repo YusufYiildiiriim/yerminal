@@ -79,7 +79,7 @@ impl TerminalInput {
         self.0.agent_ready()?;
         self.0.wait_for_start();
         self.0.line_ready()?;
-        self.0.attention.observe_input(text);
+        self.0.attention.observe_line();
         let session = Arc::downgrade(&self.0);
         let guard = move |_| session.upgrade().map_or(Err(LineError::NotRunning), |session| session.line_ready());
         let (done, outcome) = mpsc::channel();
@@ -162,7 +162,7 @@ impl SessionManager {
         self.sessions.get(id).is_some_and(|session| session.attention.confirming())
     }
 
-    /// Queues `line` (under `key`) to be typed into the session once its program waits for input.
+    /// Queues `line` (under `key`) to be typed into the session once its program can take it.
     pub fn queue_line(&self, id: &str, key: &str, line: &str) -> bool {
         let Some(session) = self.sessions.get(id) else { return false };
         session.attention.queue_line(key, line);
@@ -190,7 +190,7 @@ impl SessionManager {
             .collect()
     }
 
-    /// Sessions whose program waits for input and has queued lines.
+    /// Sessions whose program can take queued lines now.
     pub(in crate::terminal) fn deliverable(&self) -> Vec<TerminalInput> {
         self.sessions
             .values()

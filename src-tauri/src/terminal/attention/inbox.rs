@@ -1,7 +1,7 @@
 //! Lines waiting to be typed into a session (a sub-agent's report notice for its parent, news of a
-//! sub-agent opened further down). They are
-//! typed only while the program in the session waits for input, never into a busy one; until then
-//! they are queued. Each line has a key (from the sub-agent id), so a newer line replaces an older one
+//! sub-agent opened further down). A report is typed only while the program in the session waits for
+//! input. News is typed into a busy program, too: agent programs keep a line entered during their
+//! work and take it up on their own. Until then lines are queued. Each line has a key (from the sub-agent id), so a newer line replaces an older one
 //! and a line the parent no longer needs can be withdrawn.
 
 use std::collections::VecDeque;
@@ -55,12 +55,27 @@ impl Inbox {
         self.lines.is_empty()
     }
 
+    pub(crate) fn has_news(&self) -> bool {
+        self.lines.iter().any(|(key, _)| is_news(key))
+    }
+
     /// Takes every queued line; `None` when nothing is queued.
     pub(crate) fn take(&mut self) -> Option<KeyedLines> {
-        if self.lines.is_empty() {
+        let lines = std::mem::take(&mut self.lines);
+        self.note_typed(lines)
+    }
+
+    /// Takes the queued news lines only.
+    pub(crate) fn take_news(&mut self) -> Option<KeyedLines> {
+        let (news, rest) = std::mem::take(&mut self.lines).into_iter().partition(|(key, _)| is_news(key));
+        self.lines = rest;
+        self.note_typed(news)
+    }
+
+    fn note_typed(&mut self, lines: KeyedLines) -> Option<KeyedLines> {
+        if lines.is_empty() {
             return None;
         }
-        let lines = std::mem::take(&mut self.lines);
         self.typed.extend(lines.iter().map(|(key, _)| key.clone()));
         let excess = self.typed.len().saturating_sub(MAX_TYPED);
         self.typed.drain(..excess);

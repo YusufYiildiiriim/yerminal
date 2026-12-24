@@ -1,6 +1,6 @@
 //! News of sub-agents opened further down the tree. The terminal at the top hears of each one it
 //! did not open itself once: in its next `agent_*` reply (`new_descendants`), or as a line typed
-//! into it while it waits for input, whichever comes first. The parent of a sub-agent that waits
+//! into it (even while it is busy), whichever comes first. The parent of a sub-agent that waits
 //! for a confirmation in its terminal hears of it the same way (`needs_confirmation`).
 
 use std::collections::HashMap;

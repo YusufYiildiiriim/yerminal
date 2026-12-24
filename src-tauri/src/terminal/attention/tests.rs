@@ -81,3 +81,46 @@ fn a_menu_counts_as_waiting_but_gets_no_queued_line() {
     attention.note_menu(Instant::now(), false);
     assert!(attention.has_deliverable());
 }
+
+fn keys(lines: Option<KeyedLines>) -> Vec<String> {
+    lines.unwrap_or_default().into_iter().map(|(key, _)| key).collect()
+}
+
+#[test]
+fn news_is_typed_into_a_busy_program_and_a_report_waits() {
+    let attention = SessionAttention::new(false);
+    attention.queue_line("a1", "Sub-agent done.");
+    attention.queue_line("spawn:a2", "Opened a2.");
+    assert_eq!(attention.take_deliverable(), None, "the program still starts");
+    attention.mark_started();
+    assert!(attention.has_deliverable());
+    assert_eq!(keys(attention.take_deliverable()), ["spawn:a2"]);
+    assert!(!attention.has_deliverable());
+    attention.observe_output("s1", "\x1b]9;ready\x07");
+    assert_eq!(keys(attention.take_deliverable()), ["a1"]);
+}
+
+#[test]
+fn queued_lines_wait_while_the_user_has_unsent_text() {
+    let attention = SessionAttention::new(false);
+    attention.mark_started();
+    attention.queue_line("spawn:a2", "Opened a2.");
+    attention.observe_input("h");
+    attention.observe_input("i");
+    assert!(!attention.has_deliverable());
+    attention.observe_output("s1", &"x".repeat(10));
+    assert_eq!(attention.take_deliverable(), None);
+    attention.observe_input("\r");
+    assert_eq!(keys(attention.take_deliverable()), ["spawn:a2"]);
+}
+
+#[test]
+fn a_key_that_answers_a_menu_is_no_unsent_text() {
+    let attention = SessionAttention::new(false);
+    attention.mark_started();
+    attention.queue_line("spawn:a2", "Opened a2.");
+    attention.note_menu(Instant::now(), true);
+    attention.observe_input("1");
+    attention.note_menu(Instant::now(), false);
+    assert_eq!(keys(attention.take_deliverable()), ["spawn:a2"]);
+}

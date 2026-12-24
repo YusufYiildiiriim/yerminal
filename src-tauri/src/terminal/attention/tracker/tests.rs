@@ -15,6 +15,19 @@ fn burst(tracker: &mut AttentionTracker, start: Instant, span: Duration, total: 
 }
 
 #[test]
+fn a_line_typed_while_busy_does_not_hide_or_repeat_the_end_of_the_work() {
+    let mut tracker = AttentionTracker::default();
+    let start = Instant::now();
+    tracker.on_output(start, 3000);
+    tracker.on_output(start + Duration::from_secs(2), 3000);
+    tracker.on_line(start + Duration::from_secs(2));
+    let quiet = start + Duration::from_secs(2) + IDLE_AFTER;
+    assert!(!tracker.poll(quiet - Duration::from_millis(1), || true));
+    assert!(tracker.poll(quiet, || true));
+    assert!(!tracker.poll(quiet + IDLE_AFTER, || true));
+}
+
+#[test]
 fn burst_then_silence_with_running_process_notifies_once() {
     let mut tracker = AttentionTracker::default();
     let start = Instant::now();
