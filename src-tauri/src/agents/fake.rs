@@ -60,6 +60,8 @@ impl FakeHost {
             max_permission: DEFAULT_MAX,
             model_flag: None,
             approve_args: Vec::new(),
+            model_args: Vec::new(),
+            permission_env: Default::default(),
             executable: executable.into(),
         };
         self.state().profiles.push(profile);

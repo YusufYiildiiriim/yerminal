@@ -3,7 +3,7 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::agents::permission::{Level, PermissionArgs, DEFAULT_MAX};
+use crate::agents::permission::{Level, PermissionArgs, PermissionEnv, DEFAULT_MAX};
 
 mod limits;
 
@@ -18,6 +18,9 @@ pub struct AgentProfile {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Arguments put first on the command line, only when a model is chosen (a subcommand).
+    #[serde(default)]
+    pub model_args: Vec<String>,
     /// Flag that takes a sub-agent's task as its value (`--prompt`). Without it the task is the
     /// last positional argument. Only sub-agent starts pass it; the profile's own start does not.
     #[serde(default)]
@@ -26,6 +29,9 @@ pub struct AgentProfile {
     /// them inherits the bundled profile's flags of the same id.
     #[serde(default)]
     pub permission_args: Option<PermissionArgs>,
+    /// Environment variables a sub-agent start sets per permission level.
+    #[serde(default)]
+    pub permission_env: PermissionEnv,
     /// CLI arguments that pre-approve the sub-agent tools. Empty when the file has none.
     #[serde(default)]
     pub approve_args: Vec<String>,
@@ -252,6 +258,12 @@ fn profile_problem(profile: &AgentProfile) -> Option<String> {
             return Some("`permission_args` lists may hold at most 32 items".to_owned());
         }
     }
+    if profile.model_args.len() > 32 {
+        return Some("`model_args` may hold at most 32 items".to_owned());
+    }
+    if let Some(problem) = profile.permission_env.problem() {
+        return Some(problem);
+    }
     if profile.approve_args.len() > 32 {
         return Some("`approve_args` may hold at most 32 items".to_owned());
     }
@@ -363,5 +375,7 @@ pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, Stri
     })
 }
 
+#[cfg(test)]
+mod env_tests;
 #[cfg(test)]
 mod tests;

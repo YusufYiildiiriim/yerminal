@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// A permission level, lowest first.
@@ -42,6 +44,39 @@ pub struct PermissionArgs {
     pub edits: Option<Vec<String>>,
     #[serde(default)]
     pub full: Option<Vec<String>>,
+}
+
+/// Environment variables a sub-agent start sets per permission level.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionEnv {
+    #[serde(default)]
+    pub edits: BTreeMap<String, String>,
+    #[serde(default)]
+    pub full: BTreeMap<String, String>,
+}
+
+impl PermissionEnv {
+    /// Why these variables are unusable, or `None`.
+    pub fn problem(&self) -> Option<String> {
+        for level in [&self.edits, &self.full] {
+            if level.len() > 8 {
+                return Some("`permission_env` levels may hold at most 8 variables".to_owned());
+            }
+            for (name, value) in level {
+                let well_formed = name.len() <= 64
+                    && name.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
+                    && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+                if !well_formed || name == "PATH" || name.starts_with("YERMINAL_") {
+                    return Some(format!("`permission_env` name \"{name}\" is not allowed"));
+                }
+                if value.len() > 1024 {
+                    return Some(format!("`permission_env` value of \"{name}\" is longer than 1024 bytes"));
+                }
+            }
+        }
+        None
+    }
 }
 
 /// Why a level is not allowed.

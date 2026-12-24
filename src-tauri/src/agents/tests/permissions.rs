@@ -39,6 +39,8 @@ fn permission_flags_go_before_the_prompt_flag_and_the_task() {
         max_permission: DEFAULT_MAX,
         model_flag: None,
         approve_args: Vec::new(),
+        model_args: Vec::new(),
+        permission_env: Default::default(),
         executable: "flagged.exe".into(),
     });
     service::spawn(&host, PARENT, with_level(Level::Edits, "flagged", "/work/repo")).unwrap();

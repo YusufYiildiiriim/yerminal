@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use tauri::{Emitter, Manager};
 
-use super::permission::{Level, PermissionArgs};
+use super::permission::{Level, PermissionArgs, PermissionEnv};
 use super::registry::{AgentRegistry, Limits};
 use crate::terminal::caller::{terminal_for_pid, TerminalRoot};
 use crate::terminal::{ScreenSource, SessionManager, SpawnOptions};
@@ -20,6 +20,8 @@ pub const START_ROWS: u16 = 30;
 pub struct ResolvedProfile {
     pub id: String,
     pub args: Vec<String>,
+    /// Put first on the command line when a model is chosen.
+    pub model_args: Vec<String>,
     /// Flag that takes the task as its value; sub-agent starts only.
     pub prompt_flag: Option<String>,
     /// Flags per permission level.
@@ -28,6 +30,8 @@ pub struct ResolvedProfile {
     pub max_permission: Level,
     /// Flag that selects a model (`--model`).
     pub model_flag: Option<String>,
+    /// Environment variables per permission level.
+    pub permission_env: PermissionEnv,
     /// CLI arguments that pre-approve the sub-agent tools.
     pub approve_args: Vec<String>,
     pub executable: String,
@@ -108,10 +112,12 @@ impl AgentHost for tauri::AppHandle {
         Ok(Some(ResolvedProfile {
             id: profile.id,
             args: profile.args,
+            model_args: profile.model_args,
             prompt_flag: profile.prompt_flag,
             permission_args: profile.permission_args.unwrap_or_default(),
             max_permission: profile.max_permission.unwrap_or(super::permission::DEFAULT_MAX),
             model_flag: profile.model_flag,
+            permission_env: profile.permission_env,
             approve_args: profile.approve_args,
             executable,
         }))
