@@ -15,8 +15,6 @@
 
 yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı anda çalıştıran geliştiriciler için bir Windows masaüstü uygulamasıdır. Her ajan ya da kabuk kendi PTY tabanlı terminaline sahiptir. Bu terminaller; bir dosya gezgini, Monaco kod editörü, Git araçları ve çalışırken açık tuttuğunuz web uygulamalarıyla aynı pencerede durur. Bir klasör açın, terminallerinizi düzenleyin ve ajanlar çalışırken kodu ve farkları görünür tutun.
 
-![Üç ajan terminalinin serbest düzende açık olduğu ve sağda Apps panelinin açık olduğu yerminal](docs/images/hero.webp)
-
 ## Özellikler
 
 - **Terminal çalışma alanı**: Her biri kendi bölmesinde çalışan PowerShell, Bash veya Zsh oturumları. **Split** düzeniyle yan yana dizebilir ya da **Free** düzeniyle bir tuval üzerinde serbestçe yerleştirebilirsiniz. Bir terminali kapattığınızda, o terminalin başlattığı işlemler de durdurulur.
@@ -35,41 +33,27 @@ yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı 
 
 Terminaller kenar çubuğunda gruplar altında durur. Bir grubun `+` düğmesiyle o gruba yeni terminal ekleyin. **Split** düzeni terminalleri çalışma alanında yan yana dizer; tek bir terminal varsa tüm alanı kaplar. **Free** düzeni her terminali tuval üzerinde sürükleyip boyutlandırmanıza izin verir. Bir bölmenin menüsündeki **Split right** seçeneğiyle onun yanına yeni bir terminal açabilirsiniz. Terminal açarken, çalışma alanı klasörünün bir alt klasörünü o terminalin çalışma dizini olarak seçebilirsiniz. Başka bir gruptaki bir terminali seçtiğinizde o terminal odağa gelir.
 
-![Free düzeninde agents ve runs terminal gruplarının göründüğü kenar çubuğu](docs/images/terminal-groups.webp)
-
-![Split düzeninde tek bir terminalin çalışma alanını doldurduğu görünüm](docs/images/split-focus.webp)
-
 ### Hızlı açma
 
 Dosyaları ada göre aramak ve editörde açmak için **Ctrl+P** tuşuna basın. Arama, **Settings → Editor → Quick Open scope** seçeneğine bağlı olarak etkin çalışma alanında ya da tüm çalışma alanlarında yapılır.
-
-![Quick open penceresinde "readme" araması](docs/images/quick-open.webp)
 
 ### Editör
 
 Sol taraftaki dosya gezgini çalışma alanının klasörlerini listeler. Daha fazla klasör eklemek için başlığındaki **Add folders** düğmesini kullanın. Uzun klasör yolları birden fazla satıra sarılır. **New File** ve **New Folder** gezginin içinde bir ad alanı açar. Bir dosyaya tıkladığınızda editörde bir sekmede açılır. Free düzeninde her editör bölmesi taşınabilir ve boyutlandırılabilir. **Move file…** menüsü bir dosyayı başka bir bölmeye taşır. **Auto Save** açıkken değişiklikler yazmayı bıraktıktan bir saniye sonra kaydedilir. **Ctrl+S** ise hemen kaydeder.
 
-![Gezgin ve üç editör bölmesi](docs/images/editor.webp)
-
 ### Git Changes
 
 **Git Changes** sekmesi her deponun hazırlanmış ve hazırlanmamış değişikliklerini gösterir. Dosyaları hazırlayıp hazırlığını geri alabilir, ya da bir liste başlığındaki **+** ve **−** düğmeleriyle hepsini topluca hazırlayıp hazırlığını kaldırabilirsiniz. Bir dosyanın değişikliklerini geri alabilir (discard), bir klasör ya da liste başlığındaki **↶** düğmesiyle o klasördeki ya da tüm değişikliklerdeki değişiklikleri geri alabilirsiniz. Commit mesajı yazıp hazırlanmış dosyaları commit edebilirsiniz. Bir dosya seçtiğinizde farkını yan yana görürsünüz. Uzak sunucusu olmayan bir dal için **Publish** bir pencere açar. Bu pencere GitHub CLI ile yeni bir GitHub deposu oluşturur ya da girdiğiniz bir uzak adresi kullanır.
 
-![Hazırlanmış ve hazırlanmamış dosyalar ile yan yana fark görünümü](docs/images/git-changes.webp)
-
 ### Git Graph
 
 **Git Graph** sekmesi seçili dalın commit'lerini yazarı, tarihi ve commit kimliğiyle listeler. Bir commit seçtiğinizde o commit'te değişen dosyaları ve farklarını görürsünüz. Bir dosyayı o commit'teki haliyle de açabilirsiniz. Bu anlık görüntüler salt okunurdur.
-
-![Commit listesi, commit ayrıntıları ve bir farkın göründüğü Git Graph](docs/images/git-graph.webp)
 
 ### Apps paneli
 
 Apps paneli pencerenin sağında duran bir dock'tur. Açık her uygulama için bir sekmesi vardır. YouTube Music, YouTube ve X hazır gelir. Her biri Brave'de, Brave yüklü değilse Microsoft Edge'de bir uygulama penceresi olarak açılır. Dock'taki **Add app** (+) düğmesiyle bir uygulama açabilir ya da kendi `.exe` dosyanızı bir ad ve isteğe bağlı başlatma argümanlarıyla (örneğin Android emülatörünün `-avd` seçeneği) ekleyebilirsiniz. Kendi uygulamalarınızı aynı menüden düzenleyebilir ya da kaldırabilirsiniz. yerminal'i uygulamalar açıkken kapatırsanız, uygulamaları da kapatmak, açık bırakmak ya da işlemi iptal etmek isteyip istemediğiniz sorulur.
 
 Varsayılan olarak bir uygulama penceresi **dock'a kilitlidir** ve dock'u doldurur. Dock araç çubuğundaki **Free window** düğmesiyle etkin uygulamayı, dock içinde taşınıp boyutlandırılabilen serbest bir pencereye çevirebilirsiniz. yerminal bu tercihi her uygulama için hatırlar. Kendi en-boy oranını koruyan bir uygulama, dock'a bu oranı bozulmadan sığdırılır ve esnetilmez.
-
-![Bir terminalin yanında Character Map barındıran Apps paneli](docs/images/app-panel.webp)
 
 ### Tasarım modu
 
@@ -87,8 +71,6 @@ Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşır
 - **Explorer**: Gezgin ayarları.
 - **Terminal**: Yeni terminaller için varsayılan klasör ve grup, başlangıçta terminallerin geri yüklenip yüklenmeyeceği, scrollback uzunluğu ve GPU (WebGL) işleme. Metin ekran kartınızda bozuk görünüyorsa GPU işlemeyi kapatın.
 - **Keyboard shortcuts**: Kısayolların listesi.
-
-![Appearance bölümünde açık Ayarlar penceresi](docs/images/settings.webp)
 
 ## Desteklenen ajanlar
 

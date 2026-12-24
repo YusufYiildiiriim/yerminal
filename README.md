@@ -15,8 +15,6 @@ English | [Türkçe](README.tr.md)
 
 yerminal is a Windows desktop app for developers who run several AI coding agents, such as Claude Code and Codex CLI, at the same time. Each agent or shell gets its own PTY-backed terminal. They sit in one window next to a file explorer, a Monaco code editor, Git tools, and the web apps you keep open while you work. Open a folder, arrange your terminals, and keep the code and the diffs in view while the agents work.
 
-![yerminal with three agent terminals in a free layout and the Apps panel on the right](docs/images/hero.webp)
-
 ## Features
 
 - **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout. Closing a terminal also stops the processes it started.
@@ -35,41 +33,27 @@ yerminal is a Windows desktop app for developers who run several AI coding agent
 
 Terminals live in groups in the sidebar. Use a group's `+` button to add a terminal to it. The **Split** layout tiles the terminals in the workspace, and a single terminal fills the whole area. The **Free** layout lets you drag and resize each terminal on a canvas. Use **Split right** in a pane's menu to create a new terminal beside it. When you open a terminal, you can pick a subfolder of a workspace folder as its working directory. Selecting a terminal in another group focuses that terminal.
 
-![Sidebar with the agents and runs terminal groups in the Free layout](docs/images/terminal-groups.webp)
-
-![Split layout with one terminal filling the workspace](docs/images/split-focus.webp)
-
 ### Quick open
 
 Press **Ctrl+P** to search for files by name and open one in the editor. The search covers the active workspace or all workspaces, depending on **Settings → Editor → Quick Open scope**.
-
-![Quick open popup searching for "readme"](docs/images/quick-open.webp)
 
 ### Editor
 
 The file explorer on the left lists the folders of the workspace. Use the **Add folders** button in its header to add more. Long folder paths wrap onto several lines. **New File** and **New Folder** open a name field inside the explorer. Click a file to open it in an editor tab. In the Free layout, each editor pane can be moved and resized, and the **Move file…** menu moves a file to another pane. With **Auto Save** on, edits are saved one second after you stop typing. **Ctrl+S** saves immediately.
 
-![Explorer with three editor panes](docs/images/editor.webp)
-
 ### Git Changes
 
 The **Git Changes** tab shows the staged and unstaged changes of each repository. Stage or unstage files, or use the **+** and **−** buttons in a list header to stage or unstage all of them. Discard a file's changes, or use the **↶** button on a folder or list header to discard the changes in that folder or in all changes. Write a commit message, and commit the staged files. Select a file to see its diff side by side. For a branch without a remote, **Publish** opens a dialog that creates a GitHub repository with the GitHub CLI, or uses a remote URL you enter.
 
-![Git Changes with staged and unstaged files and a side-by-side diff](docs/images/git-changes.webp)
-
 ### Git Graph
 
 The **Git Graph** tab lists the commits of the selected branch with the author, date, and commit ID. Select a commit to see the files it changed and their diffs. You can also open a file as it was at that commit. Snapshots are read-only.
-
-![Git Graph with the commit list, commit details, and a diff](docs/images/git-graph.webp)
 
 ### Apps panel
 
 The Apps panel is a dock on the right side of the window. It has one tab for each open app. YouTube Music, YouTube, and X are built in. Each one opens as an app window in Brave, or in Microsoft Edge when Brave is not installed. Use the **Add app** (+) button in the dock to open an app or add your own `.exe` with a name and optional launch arguments, such as the Android emulator's `-avd` option. You can edit or remove your own apps from the same menu. When you close yerminal while apps are open, it asks whether to close the apps too, keep them open, or cancel.
 
 By default, an app window is **locked to the dock** and fills it. Use the **Free window** button in the dock toolbar to switch the active app to a free window that you can move and resize inside the dock. yerminal remembers this choice for each app. An app that keeps its own aspect ratio is fitted into the dock with its ratio intact instead of being stretched.
-
-![Apps panel hosting Character Map next to a terminal](docs/images/app-panel.webp)
 
 ### Design mode
 
@@ -87,8 +71,6 @@ Open settings from the **Help & Settings** button at the bottom of the sidebar. 
 - **Explorer**: explorer settings.
 - **Terminal**: the default folder and group for new terminals, whether terminals are restored on startup, scrollback length, and GPU (WebGL) rendering. Turn GPU rendering off if text looks wrong on your graphics card.
 - **Keyboard shortcuts**: the list of shortcuts.
-
-![Settings dialog on the Appearance section](docs/images/settings.webp)
 
 ## Supported agents
 
