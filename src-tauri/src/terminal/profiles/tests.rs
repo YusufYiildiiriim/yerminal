@@ -1,5 +1,5 @@
 use super::*;
-use crate::agents::permission::Level;
+use crate::agents::permission::{Level, DEFAULT_MAX};
 
 #[test]
 fn bundled_agent_config_parses_with_valid_profiles() {
@@ -177,8 +177,8 @@ fn bundled_profiles_map_each_permission_level_to_their_flags() {
     let expected = [
         ("claude", strings(&["--permission-mode", "acceptEdits"]), strings(&["--permission-mode", "bypassPermissions"])),
         ("antigravity", strings(&["--mode", "accept-edits"]), strings(&["--dangerously-skip-permissions"])),
-        ("codex", unsupported.clone(), strings(&["--dangerously-bypass-approvals-and-sandbox"])),
-        ("opencode", unsupported.clone(), strings(&["--auto"])),
+        ("codex", strings(&["--ask-for-approval", "on-request", "--sandbox", "workspace-write"]), strings(&["--dangerously-bypass-approvals-and-sandbox"])),
+        ("opencode", strings(&["--standalone"]), strings(&["--standalone"])),
         ("kimi", unsupported.clone(), unsupported.clone()),
     ];
     let profiles = bundled();
@@ -213,7 +213,7 @@ fn a_user_profile_without_permission_args_inherits_them_but_not_the_ceiling() {
     // Own `permission_args` are kept as they are.
     let codex = find("codex").permission_args.clone().unwrap();
     assert_eq!(codex.edits, Some(vec!["--mine".to_owned()]));
-    assert_eq!(codex.full, None);
+    assert_eq!(codex.full, bundled_of("codex").unwrap().full);
     assert_eq!(find("mine").permission_args, None);
 }
 
@@ -239,17 +239,17 @@ fn details_of_bundled_profiles_report_flags_and_capabilities() {
     assert_eq!(claude.permission_args.full, ["--permission-mode", "bypassPermissions"]);
     assert_eq!(claude.supported, [Level::Ask, Level::Edits, Level::Full]);
     assert!(claude.can_main && claude.can_sub);
-    assert_eq!(claude.max_permission, Level::Edits);
+    assert_eq!(claude.max_permission, DEFAULT_MAX);
     assert_eq!(claude.config_path, "cfg/agents.toml");
     let codex = detail(&details, "codex");
-    assert!(codex.permission_args.edits.is_empty());
+    assert_eq!(codex.permission_args.edits, ["--ask-for-approval", "on-request", "--sandbox", "workspace-write"]);
     assert_eq!(codex.permission_args.full, ["--dangerously-bypass-approvals-and-sandbox"]);
-    assert_eq!(codex.supported, [Level::Ask, Level::Full]);
+    assert_eq!(codex.supported, [Level::Ask, Level::Edits, Level::Full]);
     assert!(codex.can_sub);
     let kimi = detail(&details, "kimi");
     assert_eq!(kimi.supported, [Level::Ask]);
     assert!(kimi.can_main && !kimi.can_sub);
-    assert!(details.iter().all(|d| d.max_permission == Level::Edits));
+    assert!(details.iter().all(|d| d.max_permission == DEFAULT_MAX));
 }
 
 #[test]
@@ -269,14 +269,14 @@ fn details_reflect_a_user_max_permission_and_skip_broken_profiles() {
     assert_eq!(agy.permission_args.edits, ["--mode", "accept-edits"]);
     assert_eq!(agy.permission_args.full, ["--dangerously-skip-permissions"]);
     assert!(agy.can_sub);
-    assert_eq!(agy.max_permission, Level::Edits);
+    assert_eq!(agy.max_permission, DEFAULT_MAX);
 }
 
 #[test]
 fn details_include_models_and_flag() {
     let details = details_from(&bundled(), "cfg/agents.toml");
     let claude = detail(&details, "claude");
-    assert_eq!(claude.models, ["opus", "sonnet", "haiku"]);
+    assert_eq!(claude.models[..4], ["opus", "sonnet", "haiku", "fable"]);
     assert_eq!(claude.model_flag.as_deref(), Some("--model"));
     let notes = claude.level_notes.clone().expect("claude has level notes");
     assert_eq!(notes.edits.as_deref(), Some("file edits auto-approved, shell commands still ask"));
@@ -289,13 +289,13 @@ fn details_include_models_and_flag() {
     // The help panel receives camelCase keys.
     let json = serde_json::to_value(claude).expect("detail serializes");
     assert_eq!(json["modelFlag"], "--model");
-    assert_eq!(json["models"], serde_json::json!(["opus", "sonnet", "haiku"]));
+    assert_eq!(json["models"], serde_json::json!(claude.models));
     assert_eq!(json["levelNotes"]["full"], "all prompts skipped");
 }
 
 #[test]
 fn invalid_models_skip_profile() {
-    let too_many: Vec<String> = (0..33).map(|i| format!("\"m{i}\"")).collect();
+    let too_many: Vec<String> = (0..129).map(|i| format!("\"m{i}\"")).collect();
     let user = format!(
         "[[agents]]\nid = \"many\"\nname = \"Many\"\ncommand = \"x\"\nmodels = [{}]\n\n\
          [[agents]]\nid = \"empty\"\nname = \"Empty\"\ncommand = \"x\"\nmodels = [\"\"]\n\n\
@@ -343,10 +343,10 @@ fn inherits_models_when_empty() {
     assert_eq!(find("claude").models, bundled_of("claude").models);
     assert_eq!(find("claude").model_flag, bundled_of("claude").model_flag);
     assert_eq!(find("claude").level_notes, bundled_of("claude").level_notes);
-    // The alias `agy` follows `antigravity` for notes; its empty list stays empty.
-    assert!(find("agy").models.is_empty());
+    // The alias `agy` follows `antigravity`, for models too.
+    assert_eq!(find("agy").models, bundled_of("antigravity").models);
     assert_eq!(find("agy").level_notes, bundled_of("antigravity").level_notes);
-    assert_eq!(find("agy").model_flag, None);
+    assert_eq!(find("agy").model_flag, bundled_of("antigravity").model_flag);
 }
 
 #[test]

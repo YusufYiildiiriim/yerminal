@@ -9,6 +9,8 @@ export type AgentProfileDetail = {
   promptFlag?: string | null;
   models?: string[];
   modelFlag?: string | null;
+  /** Arguments that go right after the command when a model is chosen (a subcommand). */
+  modelArgs?: string[];
   levelNotes?: Partial<Record<Level, string>>;
   maxPermission: Level;
   permissionArgs: Record<Level, string[]>;
@@ -93,7 +95,8 @@ function buildGroup(command: string, members: AgentProfileDetail[]): ProviderGro
 
 /** Launch command for one model entry at one permission level. */
 export function commandLine(entry: ModelEntry, level: Level): string {
-  const parts = [entry.owner.command, ...entry.args];
+  const modelArgs = entry.model === null ? [] : entry.owner.modelArgs ?? [];
+  const parts = [entry.owner.command, ...modelArgs, ...entry.args];
   if (entry.model !== null && entry.flag) parts.push(entry.flag, entry.model);
   parts.push(...(entry.owner.permissionArgs[level] ?? []));
   return parts.join(" ");

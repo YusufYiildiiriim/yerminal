@@ -1,11 +1,16 @@
 # `permission_args` are the flags a sub-agent start adds for a permission level (`edits`, `full`);
-# a level without flags is unsupported for that tool. `max_permission` (default "edits") is the
-# highest level a sub-agent of the profile may get; "full" also needs an isolated folder.
+# a level without flags is unsupported for that tool. `permission_env` sets environment variables
+# per level. `max_permission` is the highest level a sub-agent of the profile may get (default
+# "full" when not given); "full" also needs an isolated folder.
 #
-# `models` lists the model names the tool accepts (max 32, each 1 to 64 bytes, no whitespace).
-# `model_flag` is the flag that selects one (max 64 bytes), e.g. "--model". Empty `models` or a
-# missing `model_flag` in a user profile is filled from the bundled profile with the same id.
+# `models` lists the model names the tool accepts (max 128, each 1 to 64 bytes, no whitespace).
+# `model_flag` is the flag that selects one (max 64 bytes), e.g. "--model". `model_args` go first on
+# the command line, only when a model is chosen (a subcommand). `prompt_flag` takes the task as its
+# value. `approve_args` pre-approve the sub-agent tools.
 # `level_notes` (optional) has `ask`, `edits` and `full` text that describes each permission level.
+#
+# A user profile takes what it does not write itself from the bundled profile with the same id, or
+# else with the same `command` (`models` only by id). `max_permission` is never taken over.
 
 # `[limits]` bounds the agent tree (sub-agents may start sub-agents). Each value must be at least
 # 1; an invalid value falls back to its default. `close_cascade` true closes an agent's whole
@@ -24,8 +29,8 @@ command = "claude"
 args = []
 permission_args = { edits = ["--permission-mode", "acceptEdits"], full = ["--permission-mode", "bypassPermissions"] }
 model_flag = "--model"
-# Unverified: fable
-models = ["opus", "sonnet", "haiku"]
+models = ["opus", "sonnet", "haiku", "fable", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"]
+approve_args = ["--allowedTools=mcp__yerminal-agents"]
 level_notes = { edits = "file edits auto-approved, shell commands still ask", full = "all prompts skipped" }
 
 [[agents]]
@@ -33,10 +38,11 @@ id = "codex"
 name = "Codex CLI"
 command = "codex"
 args = []
-permission_args = { full = ["--dangerously-bypass-approvals-and-sandbox"] }
-# Unverified: model list; add models in your agents.toml
-models = []
-level_notes = { full = "approvals and sandbox bypassed" }
+permission_args = { edits = ["--ask-for-approval", "on-request", "--sandbox", "workspace-write"], full = ["--dangerously-bypass-approvals-and-sandbox"] }
+model_flag = "--model"
+# Some models are rejected with a ChatGPT sign-in.
+models = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra"]
+level_notes = { edits = "work inside the workspace sandbox runs, leaving it asks", full = "approvals and sandbox bypassed" }
 
 [[agents]]
 id = "antigravity"
@@ -45,8 +51,33 @@ command = "agy"
 args = []
 prompt_flag = "--prompt-interactive"
 permission_args = { edits = ["--mode", "accept-edits"], full = ["--dangerously-skip-permissions"] }
-# Unverified: model list; add models in your agents.toml
-models = []
+model_flag = "--model"
+models = [
+  "gemini-4-neon-high",
+  "gemini-4-neon-xhigh",
+  "gemini-4-neon-medium",
+  "gemini-4-neon-low",
+  "gemini-4-carbon-medium",
+  "gemini-4-carbon-high",
+  "gemini-4-carbon-low",
+  "gemini-helium-high",
+  "gemini-helium-xhigh",
+  "gemini-helium-medium",
+  "gemini-helium-low",
+  "gemini-4-hydrogen-high",
+  "gemini-4-hydrogen-xhigh",
+  "gemini-4-hydrogen-medium",
+  "gemini-4-hydrogen-low",
+  "gemini-pro-orchestrator-neon",
+  "gemini-pro-orchestrator",
+  "claude-opus-5-5-low",
+  "claude-opus-5-5-medium",
+  "claude-opus-5-5-high",
+  "claude-sonnet-5-5-low",
+  "claude-sonnet-5-5-medium",
+  "claude-sonnet-5-5-high",
+]
+approve_args = ["--settings", '{"permissions":{"allow":["mcp(yerminal-agents/agent_list)","mcp(yerminal-agents/agent_spawn)","mcp(yerminal-agents/agent_status)","mcp(yerminal-agents/agent_wait)","mcp(yerminal-agents/agent_read)","mcp(yerminal-agents/agent_send)","mcp(yerminal-agents/agent_report)","mcp(yerminal-agents/agent_close)"]}}']
 level_notes = { edits = "file edits auto-approved", full = "all prompts skipped" }
 
 [[agents]]
@@ -63,6 +94,53 @@ name = "OpenCode"
 command = "opencode"
 args = []
 prompt_flag = "--prompt"
-permission_args = { full = ["--auto"] }
-# Unverified: model list; add models in your agents.toml
-models = []
+model_args = ["mini"]
+model_flag = "--model"
+permission_args = { edits = ["--standalone"], full = ["--standalone"] }
+permission_env = { edits = { OPENCODE_CONFIG_CONTENT = '{"permission":{"edit":"allow"}}' }, full = { OPENCODE_CONFIG_CONTENT = '{"permission":{"*":"allow"}}' } }
+models = [
+  "opencode-go/beam-contributor",
+  "opencode-go/claude-haiku-5-5",
+  "opencode-go/deepseek-v4-pro",
+  "opencode-go/deepseek-v4.1-flash",
+  "opencode-go/deepseek-v4.1-flash-fast",
+  "opencode-go/gemini-4-argon",
+  "opencode-go/glm-5.3",
+  "opencode-go/glm-5.3-fast",
+  "opencode-go/glm-5.3-flash",
+  "opencode-go/glm-5.4",
+  "opencode-go/gpt-5.6-luna",
+  "opencode-go/gpt-6-luna",
+  "opencode-go/grok-4.7",
+  "opencode-go/hy4",
+  "opencode-go/hy4-flash",
+  "opencode-go/iceman-contributor-free",
+  "opencode-go/kimi-k3",
+  "opencode-go/kimi-k3.1-pro",
+  "opencode-go/kimi-k3.1-pro-fast",
+  "opencode-go/kimi-k3.2-flash",
+  "opencode-go/longcat-2.5",
+  "opencode-go/mimo-v2.6-flash",
+  "opencode-go/mimo-v2.6-pro",
+  "opencode-go/minimax-m3",
+  "opencode-go/minimax-m3.1-flash",
+  "opencode-go/minimax-m4",
+  "opencode-go/muse-ember-1.1",
+  "opencode-go/qwen3.7-plus",
+  "opencode-go/qwen3.8-flash",
+  "opencode-go/qwen3.8-max",
+  "opencode-go/qwen4-max",
+  "opencode-go/step-5",
+  "opencode-go/subq-savant-1.4",
+  "opencode-go/subq-savant-1.5",
+  "opencode/big-pickle",
+  "opencode/deepseek-v4.1-flash-free",
+  "opencode/flint-v1.1-free",
+  "opencode/hy4-flash-free",
+  "opencode/iceman-free",
+  "opencode/mimo-v2.6-flash-free",
+  "opencode/muse-ember-1.1-free",
+  "opencode/nemotron-3.5-lightning-free",
+  "opencode/nemotron-3.5-super-vl-free",
+]
+level_notes = { edits = "file edits auto-approved (set through OPENCODE_CONFIG_CONTENT)", full = "all permissions allowed (set through OPENCODE_CONFIG_CONTENT)" }
