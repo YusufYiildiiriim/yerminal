@@ -1,13 +1,14 @@
-# `permission_args` are the flags a sub-agent start adds for a permission level (`edits`, `full`);
-# a level without flags is unsupported for that tool. `permission_env` sets environment variables
-# per level. `max_permission` is the highest level a sub-agent of the profile may get (default
-# "full" when not given); "full" also needs an isolated folder.
+# `permission_args` are the flags a sub-agent start adds for a permission level (`edits`,
+# `auto`, `full`); a level without flags is unsupported for that tool, except that a missing `auto`
+# runs as `edits` (never as `full`). In `auto` the tool itself decides what it asks about.
+# `permission_env` sets environment variables per level. `max_permission` is the highest
+# level a sub-agent of the profile may get (default "full" when not given).
 #
 # `models` lists the model names the tool accepts (max 128, each 1 to 64 bytes, no whitespace).
 # `model_flag` is the flag that selects one (max 64 bytes), e.g. "--model". `model_args` go first on
 # the command line, only when a model is chosen (a subcommand). `prompt_flag` takes the task as its
 # value. `approve_args` pre-approve the sub-agent tools.
-# `level_notes` (optional) has `ask`, `edits` and `full` text that describes each permission level.
+# `level_notes` (optional) has `ask`, `edits`, `auto` and `full` text that describes each permission level.
 #
 # A user profile takes what it does not write itself from the bundled profile with the same id, or
 # else with the same `command` (`models` only by id). `max_permission` is never taken over.
@@ -27,22 +28,22 @@ id = "claude"
 name = "Claude Code"
 command = "claude"
 args = []
-permission_args = { edits = ["--permission-mode", "acceptEdits"], full = ["--permission-mode", "bypassPermissions"] }
+permission_args = { edits = ["--permission-mode", "acceptEdits"], auto = ["--permission-mode", "auto"], full = ["--permission-mode", "bypassPermissions"] }
 model_flag = "--model"
 models = ["opus", "sonnet", "haiku", "fable", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"]
 approve_args = ["--allowedTools=mcp__yerminal-agents"]
-level_notes = { edits = "file edits auto-approved, shell commands still ask", full = "all prompts skipped" }
+level_notes = { edits = "file edits auto-approved, shell commands still ask", auto = "Claude Code reviews each action itself and blocks risky ones", full = "all prompts skipped" }
 
 [[agents]]
 id = "codex"
 name = "Codex CLI"
 command = "codex"
 args = []
-permission_args = { edits = ["--ask-for-approval", "on-request", "--sandbox", "workspace-write"], full = ["--dangerously-bypass-approvals-and-sandbox"] }
+permission_args = { edits = ["--ask-for-approval", "on-request", "--sandbox", "workspace-write"], auto = ["--approve-for-me"], full = ["--dangerously-bypass-approvals-and-sandbox"] }
 model_flag = "--model"
 # Some models are rejected with a ChatGPT sign-in.
 models = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra"]
-level_notes = { edits = "work inside the workspace sandbox runs, leaving it asks", full = "approvals and sandbox bypassed" }
+level_notes = { edits = "work inside the workspace sandbox runs, leaving it asks", auto = "workspace sandbox, requests to leave it go through automatic review", full = "approvals and sandbox bypassed" }
 
 [[agents]]
 id = "antigravity"
@@ -50,7 +51,7 @@ name = "Antigravity CLI"
 command = "agy"
 args = []
 prompt_flag = "--prompt-interactive"
-permission_args = { edits = ["--mode", "accept-edits"], full = ["--dangerously-skip-permissions"] }
+permission_args = { edits = ["--mode", "accept-edits"], auto = ["--mode", "auto"], full = ["--dangerously-skip-permissions"] }
 model_flag = "--model"
 models = [
   "gemini-4-neon-high",
@@ -78,7 +79,7 @@ models = [
   "claude-sonnet-5-5-high",
 ]
 approve_args = ["--settings", '{"permissions":{"allow":["mcp(yerminal-agents/agent_list)","mcp(yerminal-agents/agent_spawn)","mcp(yerminal-agents/agent_status)","mcp(yerminal-agents/agent_wait)","mcp(yerminal-agents/agent_read)","mcp(yerminal-agents/agent_send)","mcp(yerminal-agents/agent_report)","mcp(yerminal-agents/agent_close)"]}}']
-level_notes = { edits = "file edits auto-approved", full = "all prompts skipped" }
+level_notes = { edits = "file edits auto-approved", auto = "edits and safe commands run, the rest is reviewed; not available on every system", full = "all prompts skipped" }
 
 [[agents]]
 id = "kimi"
@@ -96,6 +97,7 @@ args = []
 prompt_flag = "--prompt"
 model_args = ["mini"]
 model_flag = "--model"
+# No `auto` here: `--auto` of OpenCode approves everything that is not denied, which is `full`.
 permission_args = { edits = ["--standalone"], full = ["--standalone"] }
 permission_env = { edits = { OPENCODE_CONFIG_CONTENT = '{"permission":{"edit":"allow"}}' }, full = { OPENCODE_CONFIG_CONTENT = '{"permission":{"*":"allow"}}' } }
 models = [

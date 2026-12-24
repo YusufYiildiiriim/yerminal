@@ -1,5 +1,6 @@
-export type Level = "ask" | "edits" | "full";
-export const LEVELS: Level[] = ["ask", "edits", "full"];
+export type Level = "ask" | "edits" | "auto" | "full";
+/** Lowest first. */
+export const LEVELS: Level[] = ["ask", "edits", "auto", "full"];
 
 export type AgentProfileDetail = {
   id: string;

@@ -62,8 +62,6 @@ pub trait AgentHost: Clone + Send + Sync + 'static {
     fn working_directory(&self, terminal: &str) -> Option<String>;
     /// `path` as an existing, canonical folder.
     fn resolve_directory(&self, path: &str) -> Result<String, String>;
-    /// Whether the canonical folder `dir` is isolated enough for the `full` permission level.
-    fn is_isolated_dir(&self, dir: &str) -> bool;
     fn start(&self, spec: &StartSpec) -> Result<(), String>;
     fn screen(&self, terminal: &str) -> Option<ScreenSource>;
     /// Closes the terminal the way the user closing it does: its process tree is killed.
@@ -136,10 +134,6 @@ impl AgentHost for tauri::AppHandle {
 
     fn resolve_directory(&self, path: &str) -> Result<String, String> {
         crate::terminal::resolve_agent_directory(path)
-    }
-
-    fn is_isolated_dir(&self, dir: &str) -> bool {
-        super::permission::is_isolated(std::path::Path::new(dir))
     }
 
     fn start(&self, spec: &StartSpec) -> Result<(), String> {

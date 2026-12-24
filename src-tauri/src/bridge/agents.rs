@@ -4,16 +4,17 @@
 //! `not_found`). The work is in [`crate::agents`].
 //!
 //! - `agent_spawn {task, tool?: "claude", cwd?, name?, model?, permission?: "ask"}` ->
-//!   `{id, name, cwd, permission, model?}`; starts the agent profile `tool` in a new terminal with `task` as
+//!   `{id, name, cwd, permission, permission_note?, model?}`; starts the agent profile `tool` in a new terminal with `task` as
 //!   its first prompt (`agent-spawned`). `cwd` is absolute or relative to the caller's folder
-//!   (default: the caller's folder). `permission` is `ask`, `edits` or `full`.
+//!   (default: the caller's folder). `permission` is `ask`, `edits`, `auto` or `full`; the
+//!   reply names the level the sub-agent got, with a `permission_note` when `auto` runs as `edits`.
 //!   `model` (1 to 64 of `A-Z a-z 0-9 . _ : / @ -`, no leading `-`) goes to the program through the
 //!   profile's `model_flag`; `bad_request` when the profile has none or fixes its model. Errors:
 //!   `unknown_profile`, `task_too_long`, `limit_reached` (too many running, see `[limits]`),
 //!   `depth_limit` (the caller's agent tree is already `max_depth` deep), `permission_unsupported`
 //!   (the profile has no flags for the level), `permission_not_allowed` with `reason`
-//!   `above_parent` (above the level of the sub-agent that asks), `ceiling` (above the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked
-//!   worktree).
+//!   `above_parent` (above the level of the sub-agent that asks) or `ceiling` (above the profile's
+//!   `max_permission`).
 //! - `agent_list {recursive?: true}` -> `{agents: [agent]}`: every descendant of the caller, or only
 //!   the direct sub-agents when `recursive` is false.
 //! - `agent_status {id}` -> agent.
@@ -52,7 +53,7 @@ use super::protocol::{codes, BridgeError};
 use super::{MethodRegistry, MethodResult};
 use crate::agents::host::AgentHost;
 use crate::agents::notices;
-use crate::agents::permission::Level;
+use crate::agents::permission::{Level, AUTO_AS_EDITS_NOTE};
 use crate::agents::registry::{Report, ReportStatus};
 use crate::agents::service::{self, SpawnRequest};
 use crate::agents::AgentError;
@@ -175,8 +176,11 @@ async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
             "id": record.id,
             "name": record.name,
             "cwd": record.cwd,
-            "permission": permission.as_str(),
+            "permission": record.permission.as_str(),
         });
+        if record.permission != permission {
+            reply["permission_note"] = AUTO_AS_EDITS_NOTE.into();
+        }
         if let Some(model) = model {
             reply["model"] = model.into();
         }

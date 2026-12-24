@@ -167,7 +167,7 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `model` (default the program's own), `permission` (`ask`, `edits` or `full`; default `ask`) | `{"id", "name", "cwd", "permission", "model"?}` |
+| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `model` (default the program's own), `permission` (`ask`, `edits`, `auto` or `full`; default `ask`) | `{"id", "name", "cwd", "permission", "permission_note"?, "model"?}` |
 | `agent_list` | `recursive` (boolean, default `true`: every descendant; `false`: only the direct sub-agents) | `{"agents": [agent]}`, oldest first |
 | `agent_status` | `id` | agent |
 | `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
@@ -190,15 +190,18 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
   `args`, `model_flag` and the model, `approve_args` (at every level), the permission flags,
   `prompt_flag` and the task.
 - `permission` sets how much the sub-agent may do without asking: `ask` is the program's default
-  (no flags added), `edits` accepts file edits, `full` accepts everything. The level becomes the
+  (no flags added), `edits` accepts file edits, `auto` lets the program decide what it asks about,
+  `full` accepts everything; they rank in this order. The level becomes the
   profile's `permission_args` flags (in `agents.toml`) and sets its `permission_env` variables for
   that level. A sub-agent that asks for a level above its own gets `permission_not_allowed` with
   `reason` `above_parent`; a terminal the user opened has no such bound. A level the
-  profile has no flags for fails with `permission_unsupported`.
+  profile has no flags for fails with `permission_unsupported`, with one exception: a profile that
+  does not define `auto` runs it as `edits`. The result then has `permission` `edits` and a
+  `permission_note` that says so, and the sub-agent can give its own children at most `edits`.
   A level above the profile's `max_permission` (default `full`) fails with
-  `permission_not_allowed` and `reason` `ceiling`; `full` in a folder that is neither under a
-  `.temp` folder nor a linked Git worktree fails with `reason` `not_isolated`. The level is never
-  lowered silently; the result echoes the level the sub-agent got. A user profile without
+  `permission_not_allowed` and `reason` `ceiling`. The level does not depend on the folder: every
+  level opens in the caller's folder unless `cwd` names another. The level is never
+  lowered silently; the result names the level the sub-agent got. A user profile without
   `permission_args` uses those of the bundled profile with the same id; `max_permission` is
   never taken from the bundled profile.
 - `agent_wait` returns as soon as a watched sub-agent that had not finished reports or exits, at
@@ -300,7 +303,7 @@ approval, and a late click after the timeout cannot approve the request.
 | `depth_limit` | `agent_spawn` from a sub-agent already at `max_depth` (`[limits]` of `agents.toml`). | |
 | `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
 | `permission_unsupported` | The `agent_spawn` profile has no flags for the asked `permission`. | |
-| `permission_not_allowed` | The asked `permission` is above the level of the sub-agent that asks, above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `above_parent`, `ceiling` or `not_isolated` |
+| `permission_not_allowed` | The asked `permission` is above the level of the sub-agent that asks or above the profile's `max_permission`. | `reason`: `above_parent` or `ceiling` |
 
 Clients should treat an unknown `code` as a generic failure.
 

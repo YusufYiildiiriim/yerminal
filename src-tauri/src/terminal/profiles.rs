@@ -3,7 +3,7 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::agents::permission::{Level, PermissionArgs, PermissionEnv, DEFAULT_MAX};
+use crate::agents::permission::{Level, PermissionArgs, PermissionEnv, AUTO_AS_EDITS_NOTE, DEFAULT_MAX};
 
 mod inherit;
 mod limits;
@@ -27,7 +27,7 @@ pub struct AgentProfile {
     /// last positional argument. Only sub-agent starts pass it; the profile's own start does not.
     #[serde(default)]
     pub prompt_flag: Option<String>,
-    /// Flags a sub-agent start adds per permission level (`edits`, `full`). A user profile without
+    /// Flags a sub-agent start adds per permission level (`edits`, `auto`, `full`). A user profile without
     /// them inherits the bundled profile's flags of the same id.
     #[serde(default)]
     pub permission_args: Option<PermissionArgs>,
@@ -61,6 +61,7 @@ pub struct AgentProfile {
 pub struct LevelNotes {
     pub ask: Option<String>,
     pub edits: Option<String>,
+    pub auto: Option<String>,
     pub full: Option<String>,
 }
 
@@ -81,6 +82,7 @@ pub struct AgentProfileInfo {
 pub struct PermissionFlags {
     pub ask: Vec<String>,
     pub edits: Vec<String>,
+    pub auto: Vec<String>,
     pub full: Vec<String>,
 }
 
@@ -106,21 +108,21 @@ pub struct AgentProfileDetail {
 }
 
 /// Pure mapping of profiles to their details. `ask` needs no flags, so it is always supported;
-/// `edits` and `full` are supported only with non-empty flags.
+/// the other levels are supported only with non-empty flags. An `auto` that runs as `edits` shows
+/// those flags and says so in its note.
 pub fn details_from(profiles: &[AgentProfile], config_path: &str) -> Vec<AgentProfileDetail> {
     profiles
         .iter()
         .map(|profile| {
-            let flags = |list: Option<&Vec<String>>| list.cloned().unwrap_or_default();
-            let permission = profile.permission_args.as_ref();
-            let edits = flags(permission.and_then(|p| p.edits.as_ref()));
-            let full = flags(permission.and_then(|p| p.full.as_ref()));
+            let permission = profile.permission_args.clone().unwrap_or_default();
+            let flags = |level| permission.flags(level).cloned().unwrap_or_default();
             let mut supported = vec![Level::Ask];
-            if !edits.is_empty() {
-                supported.push(Level::Edits);
-            }
-            if !full.is_empty() {
-                supported.push(Level::Full);
+            supported.extend(
+                [Level::Edits, Level::Auto, Level::Full].into_iter().filter(|level| permission.flags(*level).is_some()),
+            );
+            let mut level_notes = profile.level_notes.clone();
+            if supported.contains(&Level::Auto) && permission.effective(Level::Auto) != Level::Auto {
+                level_notes.get_or_insert_default().auto = Some(AUTO_AS_EDITS_NOTE.to_owned());
             }
             AgentProfileDetail {
                 id: profile.id.clone(),
@@ -130,14 +132,19 @@ pub fn details_from(profiles: &[AgentProfile], config_path: &str) -> Vec<AgentPr
                 prompt_flag: profile.prompt_flag.clone(),
                 max_permission: profile.max_permission.unwrap_or(DEFAULT_MAX),
                 can_sub: supported.len() > 1,
-                permission_args: PermissionFlags { ask: Vec::new(), edits, full },
+                permission_args: PermissionFlags {
+                    ask: Vec::new(),
+                    edits: flags(Level::Edits),
+                    auto: flags(Level::Auto),
+                    full: flags(Level::Full),
+                },
                 supported,
                 can_main: true,
                 config_path: config_path.to_owned(),
                 models: profile.models.clone(),
                 model_flag: profile.model_flag.clone(),
                 model_args: profile.model_args.clone(),
-                level_notes: profile.level_notes.clone(),
+                level_notes,
             }
         })
         .collect()
@@ -230,7 +237,7 @@ fn profile_problem(profile: &AgentProfile) -> Option<String> {
         return Some("`prompt_flag` must be 1 to 64 bytes long".to_owned());
     }
     if let Some(permission) = &profile.permission_args {
-        let lists = [&permission.edits, &permission.full];
+        let lists = [&permission.edits, &permission.auto, &permission.full];
         if lists.iter().any(|list| list.as_ref().is_some_and(|list| list.len() > 32)) {
             return Some("`permission_args` lists may hold at most 32 items".to_owned());
         }

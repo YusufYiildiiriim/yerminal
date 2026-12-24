@@ -110,7 +110,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         None => base,
     };
     let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
-    let flags = command::permission_flags(host, &profile, request.permission, &cwd)?;
+    let flags = command::permission_flags(&profile, request.permission)?;
     let args = command::arguments(&profile, request.model.as_deref(), flags, &request.task)?;
     let mut env = command::permission_env(&profile, request.permission);
     env.push((PARENT_ENV.to_owned(), parent.to_owned()));
@@ -120,7 +120,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         name: display_name(request.name.as_deref(), &request.task),
         tool: profile.id.clone(),
         cwd: cwd.clone(),
-        permission: request.permission,
+        permission: profile.permission_args.effective(request.permission),
         started_at: now_ms(),
         status: AgentStatus::Running,
         report: None,

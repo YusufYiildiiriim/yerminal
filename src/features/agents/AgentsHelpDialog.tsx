@@ -115,7 +115,6 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="add-ai-footer agents-help-footer">
           <ul className="agents-help-notes">
-            <li>full runs only inside .temp/ or a linked git worktree.</li>
             <li>
               Profiles may use full by default; lower one with max_permission in agents.toml.
               {configPath && <CopyCode text={configPath} label="Copy agents.toml path" />}

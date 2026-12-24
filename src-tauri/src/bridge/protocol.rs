@@ -71,9 +71,9 @@ pub mod codes {
     pub const UNKNOWN_PROFILE: &str = "unknown_profile";
     /// The `agent_spawn` profile has no flags for the asked `permission` level.
     pub const PERMISSION_UNSUPPORTED: &str = "permission_unsupported";
-    /// The `agent_spawn` `permission` level is not allowed. Extra field `reason`: `ceiling` (above
-    /// the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked Git
-    /// worktree). The level is never lowered silently.
+    /// The `agent_spawn` `permission` level is not allowed. Extra field `reason`: `above_parent`
+    /// (above the level of the sub-agent that asks) or `ceiling` (above the profile's
+    /// `max_permission`). The level is never lowered silently.
     pub const PERMISSION_NOT_ALLOWED: &str = "permission_not_allowed";
 }
 

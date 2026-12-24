@@ -17,11 +17,16 @@ fn full_profile(executable: &str) -> ResolvedProfile {
         args: strings(&["--own"]),
         model_args: strings(&["mini"]),
         prompt_flag: Some("--prompt".into()),
-        permission_args: PermissionArgs { edits: Some(strings(&["--edits"])), full: Some(strings(&["--full"])) },
+        permission_args: PermissionArgs {
+            edits: Some(strings(&["--edits"])),
+            auto: None,
+            full: Some(strings(&["--full"])),
+        },
         max_permission: Level::Full,
         model_flag: Some("--model".into()),
         permission_env: PermissionEnv {
             edits: [("AGENT_CONFIG".to_owned(), r#"{"edit":"allow"}"#.to_owned())].into(),
+            auto: [("AGENT_CONFIG".to_owned(), r#"{"auto":"allow"}"#.to_owned())].into(),
             full: [("AGENT_CONFIG".to_owned(), r#"{"*":"allow"}"#.to_owned())].into(),
         },
         approve_args: strings(&["--allow", r#"{"allow":["mcp(yerminal-agents/agent_list)"]}"#]),
@@ -51,6 +56,15 @@ fn a_model_is_passed_on_even_when_it_is_not_listed() {
     let request = SpawnRequest { model: Some("vendor/new-1.5:x@y_z".into()), ..with_level(Level::Ask, "all", "/work/repo") };
     service::spawn(&host, PARENT, request).unwrap();
     assert_eq!(host.state().starts[0].args[..4], strings(&["mini", "--own", "--model", "vendor/new-1.5:x@y_z"]));
+}
+
+#[test]
+fn the_environment_follows_the_level_that_auto_gets() {
+    let mut profile = full_profile("all.exe");
+    let value = |profile: &ResolvedProfile| command::permission_env(profile, Level::Auto)[0].1.clone();
+    assert_eq!(value(&profile), r#"{"edit":"allow"}"#);
+    profile.permission_args.auto = Some(strings(&["--auto"]));
+    assert_eq!(value(&profile), r#"{"auto":"allow"}"#);
 }
 
 #[test]
@@ -91,7 +105,7 @@ fn approve_arguments_go_to_every_level_and_the_environment_follows_the_level() {
     host.state().profiles.push(full_profile("all.exe"));
     let expected = [(Level::Ask, None), (Level::Edits, Some(r#"{"edit":"allow"}"#)), (Level::Full, Some(r#"{"*":"allow"}"#))];
     for (level, config) in expected {
-        service::spawn(&host, PARENT, with_level(level, "all", "/work/.temp/a")).unwrap();
+        service::spawn(&host, PARENT, with_level(level, "all", "/work/repo")).unwrap();
         let start = host.state().starts.last().unwrap().clone();
         assert!(start.args.contains(&"--allow".to_owned()), "{level:?}: {:?}", start.args);
         let mut env: Vec<(String, String)> =

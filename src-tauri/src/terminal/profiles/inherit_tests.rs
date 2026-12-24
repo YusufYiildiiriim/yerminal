@@ -2,7 +2,8 @@
 
 use std::fs;
 
-use super::{load_agent_profiles_from, AgentProfile};
+use super::{details_from, load_agent_profiles_from, parse_user_profiles, AgentProfile, AgentProfileDetail};
+use crate::agents::permission::{Level, AUTO_AS_EDITS_NOTE};
 
 fn load(user: &str) -> Vec<AgentProfile> {
     let dir = tempfile::tempdir().unwrap();
@@ -70,6 +71,54 @@ fn written_values_are_kept_level_by_level() {
     assert!(env.model_args.is_empty());
     assert!(find(&profiles, "claude").approve_args.is_empty());
     assert!(find(&profiles, "subcommand").model_args.is_empty());
+}
+
+#[test]
+fn bundled_profiles_offer_auto_and_say_when_it_runs_as_edits() {
+    let details = details_from(&load(""), "p");
+    let detail = |id: &str| -> &AgentProfileDetail { details.iter().find(|d| d.id == id).unwrap() };
+    for (id, flags) in [
+        ("claude", vec!["--permission-mode", "auto"]),
+        ("codex", vec!["--approve-for-me"]),
+        ("antigravity", vec!["--mode", "auto"]),
+    ] {
+        assert_eq!(detail(id).permission_args.auto, flags, "{id}");
+        assert!(detail(id).supported.contains(&Level::Auto), "{id}");
+        let note = detail(id).level_notes.clone().unwrap().auto.unwrap();
+        assert_ne!(note, AUTO_AS_EDITS_NOTE, "{id}");
+    }
+    let opencode = detail("opencode");
+    assert_eq!(opencode.permission_args.auto, opencode.permission_args.edits);
+    assert_eq!(opencode.level_notes.clone().unwrap().auto.as_deref(), Some(AUTO_AS_EDITS_NOTE));
+    assert!(!detail("kimi").supported.contains(&Level::Auto));
+    assert_eq!(detail("kimi").level_notes, None);
+}
+
+#[test]
+fn files_written_before_auto_still_parse_and_take_it_from_the_bundled_profile() {
+    let old = "permission_args = { edits = [\"--mine\"], full = [\"--all\"] }\n\
+               level_notes = { edits = \"e\", full = \"f\" }\nmax_permission = \"full\"";
+    let user = entry("claude", "claude", old) + &entry("own", "tool", old);
+    let (parsed, warnings) = parse_user_profiles(&user);
+    assert_eq!((parsed.len(), warnings.len()), (2, 0), "{warnings:?}");
+    let profiles = load(&user);
+    let claude = find(&profiles, "claude").permission_args.clone().unwrap();
+    assert_eq!(claude.edits, Some(vec!["--mine".to_owned()]));
+    assert_eq!(claude.auto, Some(vec!["--permission-mode".to_owned(), "auto".to_owned()]));
+    // A tool without a bundled profile runs `auto` as its `edits`.
+    let own = find(&profiles, "own").permission_args.clone().unwrap();
+    assert_eq!(own.auto, None);
+    assert_eq!(own.flags(Level::Auto), Some(&vec!["--mine".to_owned()]));
+}
+
+#[test]
+fn an_own_auto_level_is_kept_with_its_environment() {
+    let own = "permission_args = { auto = [\"--mine\"] }\npermission_env = { auto = { A = \"1\" } }";
+    let profiles = load(&entry("opencode", "opencode", own));
+    let opencode = find(&profiles, "opencode");
+    assert_eq!(opencode.permission_args.clone().unwrap().auto, Some(vec!["--mine".to_owned()]));
+    assert_eq!(opencode.permission_env.auto["A"], "1");
+    assert!(!opencode.permission_env.edits.is_empty());
 }
 
 #[test]
