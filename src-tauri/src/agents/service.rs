@@ -120,7 +120,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         name: display_name(request.name.as_deref(), &request.task),
         tool: profile.id.clone(),
         cwd: cwd.clone(),
-        permission: request.permission,
+        permission: profile.permission_args.effective(request.permission),
         started_at: now_ms(),
         status: AgentStatus::Running,
         report: None,

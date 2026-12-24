@@ -266,6 +266,23 @@ fn spawn_echoes_the_permission_level_and_maps_its_errors() {
 }
 
 #[test]
+fn spawn_names_the_level_an_auto_request_got() {
+    use crate::agents::permission::{Level, AUTO_AS_EDITS_NOTE};
+    block_on(async {
+        let mut rig = Rig::new().await;
+        rig.host.set_permissions("claude", &["--edits"], &["--full"], Level::Full);
+        let auto = json!({ "task": "t", "permission": "auto" });
+        let reply = rig.call("agent_spawn", auto.clone()).await;
+        assert_eq!(reply["result"]["permission"], "edits", "{reply}");
+        assert_eq!(reply["result"]["permission_note"], AUTO_AS_EDITS_NOTE);
+        rig.host.set_auto("claude", "--auto");
+        let reply = rig.call("agent_spawn", auto).await;
+        assert_eq!(reply["result"]["permission"], "auto", "{reply}");
+        assert!(reply["result"].get("permission_note").is_none());
+    })
+}
+
+#[test]
 fn spawn_takes_a_model_and_names_it_in_the_reply() {
     block_on(async {
         let mut rig = Rig::new().await;

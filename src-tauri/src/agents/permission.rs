@@ -1,9 +1,11 @@
 //! Permission level of a sub-agent: how much its agent program may do without asking. The level
 //! becomes the profile's own flags for it (`permission_args`); a level is never lowered or raised
-//! silently, a request that cannot be met is refused.
+//! silently: a request that cannot be met is refused, and the one fallback below is reported.
 //!
 //! - `ask`: the program's default; no flags are added.
 //! - `edits`: file edits are accepted without asking.
+//! - `auto`: the program itself decides what it may do and what it asks about. A profile without
+//!   flags for it runs as `edits`, never as `full`; the sub-agent then has the level `edits`.
 //! - `full`: everything is accepted without asking.
 //!
 //! A sub-agent never gives a child a higher level than its own; a terminal the user opened has no
@@ -20,6 +22,7 @@ pub enum Level {
     #[default]
     Ask,
     Edits,
+    Auto,
     Full,
 }
 
@@ -28,6 +31,7 @@ impl Level {
         match self {
             Level::Ask => "ask",
             Level::Edits => "edits",
+            Level::Auto => "auto",
             Level::Full => "full",
         }
     }
@@ -37,14 +41,41 @@ impl Level {
 /// still binds.
 pub const DEFAULT_MAX: Level = Level::Full;
 
-/// A profile's flags per level. A level without flags (missing or empty) is unsupported.
+/// Says that a profile runs `auto` as `edits`; shown in the help panel and the start's reply.
+pub const AUTO_AS_EDITS_NOTE: &str = "this tool has no auto mode here, so auto runs as edits";
+
+/// A profile's flags per level. A level without flags (missing or empty) is unsupported, except
+/// that a missing `auto` falls back to `edits`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionArgs {
     #[serde(default)]
     pub edits: Option<Vec<String>>,
     #[serde(default)]
+    pub auto: Option<Vec<String>>,
+    #[serde(default)]
     pub full: Option<Vec<String>>,
+}
+
+impl PermissionArgs {
+    /// The level a start with `level` really gets: `edits` for `auto` when it is missing here.
+    pub fn effective(&self, level: Level) -> Level {
+        match level {
+            Level::Auto if self.auto.is_none() => Level::Edits,
+            level => level,
+        }
+    }
+
+    /// The flags of `level` after the fallback; `None` when it is unsupported or `ask`.
+    pub fn flags(&self, level: Level) -> Option<&Vec<String>> {
+        let flags = match self.effective(level) {
+            Level::Ask => None,
+            Level::Edits => self.edits.as_ref(),
+            Level::Auto => self.auto.as_ref(),
+            Level::Full => self.full.as_ref(),
+        };
+        flags.filter(|flags| !flags.is_empty())
+    }
 }
 
 /// Environment variables a sub-agent start sets per permission level.
@@ -54,13 +85,15 @@ pub struct PermissionEnv {
     #[serde(default)]
     pub edits: BTreeMap<String, String>,
     #[serde(default)]
+    pub auto: BTreeMap<String, String>,
+    #[serde(default)]
     pub full: BTreeMap<String, String>,
 }
 
 impl PermissionEnv {
     /// Why these variables are unusable, or `None`.
     pub fn problem(&self) -> Option<String> {
-        for level in [&self.edits, &self.full] {
+        for level in [&self.edits, &self.auto, &self.full] {
             if level.len() > 8 {
                 return Some("`permission_env` levels may hold at most 8 variables".to_owned());
             }
@@ -108,12 +141,10 @@ pub enum PermissionError {
 
 /// The flags for `level`. Checked in order: the tool supports it, it is within `max`.
 pub fn args_for(level: Level, args: &PermissionArgs, max: Level) -> Result<Vec<String>, PermissionError> {
-    let flags = match level {
-        Level::Ask => return Ok(Vec::new()),
-        Level::Edits => args.edits.as_ref(),
-        Level::Full => args.full.as_ref(),
-    };
-    let flags = flags.filter(|flags| !flags.is_empty()).ok_or(PermissionError::Unsupported)?;
+    if level == Level::Ask {
+        return Ok(Vec::new());
+    }
+    let flags = args.flags(level).ok_or(PermissionError::Unsupported)?;
     if level > max {
         return Err(PermissionError::AboveCeiling);
     }
@@ -125,7 +156,7 @@ mod tests {
     use super::*;
 
     fn both() -> PermissionArgs {
-        PermissionArgs { edits: Some(vec!["--e".into()]), full: Some(vec!["--f".into()]) }
+        PermissionArgs { edits: Some(vec!["--e".into()]), auto: None, full: Some(vec!["--f".into()]) }
     }
 
     #[test]
@@ -135,9 +166,24 @@ mod tests {
 
     #[test]
     fn a_level_without_flags_is_unsupported() {
-        let none = PermissionArgs { edits: Some(vec![]), full: None };
+        let none = PermissionArgs { edits: Some(vec![]), auto: None, full: None };
         assert_eq!(args_for(Level::Edits, &none, Level::Full), Err(PermissionError::Unsupported));
+        assert_eq!(args_for(Level::Auto, &none, Level::Full), Err(PermissionError::Unsupported));
         assert_eq!(args_for(Level::Full, &none, Level::Full), Err(PermissionError::Unsupported));
+    }
+
+    #[test]
+    fn a_missing_auto_runs_as_edits_and_an_empty_one_is_unsupported() {
+        let mut args = both();
+        assert_eq!(args.effective(Level::Auto), Level::Edits);
+        assert_eq!(args_for(Level::Auto, &args, Level::Full), Ok(vec!["--e".to_owned()]));
+        // The ceiling binds the level that was asked for.
+        assert_eq!(args_for(Level::Auto, &args, Level::Edits), Err(PermissionError::AboveCeiling));
+        args.auto = Some(vec!["--a".into()]);
+        assert_eq!(args.effective(Level::Auto), Level::Auto);
+        assert_eq!(args_for(Level::Auto, &args, Level::Auto), Ok(vec!["--a".to_owned()]));
+        args.auto = Some(vec![]);
+        assert_eq!(args_for(Level::Auto, &args, Level::Full), Err(PermissionError::Unsupported));
     }
 
     #[test]
@@ -152,7 +198,8 @@ mod tests {
     #[test]
     fn levels_parse_lowercase_and_reject_others() {
         assert_eq!(serde_json::from_str::<Level>("\"full\"").unwrap(), Level::Full);
+        assert_eq!(serde_json::from_str::<Level>("\"auto\"").unwrap(), Level::Auto);
         assert!(serde_json::from_str::<Level>("\"root\"").is_err());
-        assert!(Level::Ask < Level::Edits && Level::Edits < Level::Full);
+        assert!(Level::Ask < Level::Edits && Level::Edits < Level::Auto && Level::Auto < Level::Full);
     }
 }

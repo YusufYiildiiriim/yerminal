@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { commandLine, groupProviders, type AgentProfileDetail } from "../../src/features/agents/agentProviders";
+import { LEVELS, commandLine, groupProviders, type AgentProfileDetail } from "../../src/features/agents/agentProviders";
 
-const empty = { ask: [], edits: [], full: [] };
+const empty = { ask: [], edits: [], auto: [], full: [] };
 function profile(id: string, name: string, command: string, args: string[], extra: Partial<AgentProfileDetail> = {}): AgentProfileDetail {
   return { id, name, command, args, maxPermission: "edits", permissionArgs: empty, supported: ["ask", "edits"], canMain: true, canSub: true, configPath: "agents.toml", ...extra };
 }
-const claudePerms = { ask: ["--permission-mode", "plan"], edits: ["--permission-mode", "acceptEdits"], full: [] };
+const claudePerms = { ask: ["--permission-mode", "plan"], edits: ["--permission-mode", "acceptEdits"], auto: ["--permission-mode", "auto"], full: [] };
 
 function sample(): AgentProfileDetail[] {
   return [
     profile("claude", "Claude Code", "claude", [], { models: ["opus", "sonnet", "haiku"], modelFlag: "--model", permissionArgs: claudePerms, levelNotes: { ask: "plan only" } }),
     profile("claude-fable", "Claude Code Fable", "claude", ["--model", "fable"]),
     profile("claude-opus", "Claude Code Opus", "claude", ["--model=opus"]),
-    profile("codex", "Codex CLI", "codex", [], { permissionArgs: { ask: ["-s", "read-only"], edits: [], full: [] } }),
+    profile("codex", "Codex CLI", "codex", [], { permissionArgs: { ask: ["-s", "read-only"], edits: [], auto: [], full: [] } }),
     profile("codex-luna", "Codex gpt-6-luna", "codex", ["-m", "gpt-6-luna"]),
     profile("agy-neon", "Antigravity Gemini 4 Neon Medium", "agy", ["--model", "gemini-4-neon-medium", "-i"]),
     profile("agy-neon-high", "Antigravity Gemini 4 Neon High", "agy", ["--model", "gemini-4-neon-high", "-i"]),
-    profile("antigravity", "Antigravity CLI", "agy", [], { permissionArgs: { ask: ["--ask"], edits: [], full: [] } }),
+    profile("antigravity", "Antigravity CLI", "agy", [], { permissionArgs: { ask: ["--ask"], edits: [], auto: [], full: [] } }),
   ];
 }
 
@@ -42,6 +42,12 @@ describe("agent provider grouping", () => {
     expect(commandLine(find(agy, "gemini-4-neon-medium"), "ask")).toBe("agy --model gemini-4-neon-medium --ask");
   });
 
+  it("shows auto between edits and full, with its own flags", () => {
+    expect(LEVELS).toEqual(["ask", "edits", "auto", "full"]);
+    const [claude] = groupProviders(sample());
+    expect(commandLine(claude.entries[0], "auto")).toBe("claude --permission-mode auto");
+  });
+
   it("puts model args right after the command, only when a model is chosen", () => {
     const names = Array.from({ length: 51 }, (_, i) => `made-up/model-${i}`);
     const [group] = groupProviders([
@@ -61,7 +67,7 @@ describe("agent provider grouping", () => {
 
   it("handles a group where every profile has a model", () => {
     const [group] = groupProviders([
-      profile("a", "Agy One", "agy", ["--model", "one", "-i"], { permissionArgs: { ask: ["--ask"], edits: [], full: [] }, maxPermission: "ask", supported: ["ask"] }),
+      profile("a", "Agy One", "agy", ["--model", "one", "-i"], { permissionArgs: { ask: ["--ask"], edits: [], auto: [], full: [] }, maxPermission: "ask", supported: ["ask"] }),
       profile("b", "Agy Two", "agy", ["--model", "two", "-i"]),
     ]);
     expect(group.name).toBe("Agy One");
@@ -75,7 +81,7 @@ describe("agent provider grouping", () => {
   it("keeps an extra model-less profile as its own row with its own command", () => {
     const [group] = groupProviders([
       profile("codex", "Codex CLI", "codex", []),
-      profile("codex-ci", "Codex CI", "codex", ["exec"], { permissionArgs: { ask: ["--ro"], edits: [], full: [] } }),
+      profile("codex-ci", "Codex CI", "codex", ["exec"], { permissionArgs: { ask: ["--ro"], edits: [], auto: [], full: [] } }),
     ]);
     expect(group.entries.map((entry) => entry.label)).toEqual(["default", "Codex CI"]);
     expect(commandLine(group.entries[1], "ask")).toBe("codex exec --ro");

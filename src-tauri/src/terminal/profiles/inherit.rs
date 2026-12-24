@@ -15,6 +15,7 @@ pub(super) struct Written {
     approve_args: bool,
     model_args: bool,
     env_edits: bool,
+    env_auto: bool,
     env_full: bool,
 }
 
@@ -25,6 +26,7 @@ impl Written {
             approve_args: entry.get("approve_args").is_some(),
             model_args: entry.get("model_args").is_some(),
             env_edits: env.and_then(|env| env.get("edits")).is_some(),
+            env_auto: env.and_then(|env| env.get("auto")).is_some(),
             env_full: env.and_then(|env| env.get("full")).is_some(),
         }
     }
@@ -91,11 +93,15 @@ fn take_permissions(profile: &mut AgentProfile, bundled: &AgentProfile) {
     if own.edits.is_none() && !profile.written.env_edits {
         profile.permission_env.edits = bundled.permission_env.edits.clone();
     }
+    if own.auto.is_none() && !profile.written.env_auto {
+        profile.permission_env.auto = bundled.permission_env.auto.clone();
+    }
     if own.full.is_none() && !profile.written.env_full {
         profile.permission_env.full = bundled.permission_env.full.clone();
     }
     if let Some(mut merged) = bundled.permission_args.clone() {
         merged.edits = own.edits.or(merged.edits);
+        merged.auto = own.auto.or(merged.auto);
         merged.full = own.full.or(merged.full);
         profile.permission_args = Some(merged);
     }

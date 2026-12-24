@@ -50,8 +50,8 @@ pub fn check_model(profile: &ResolvedProfile, model: &str) -> Result<(), AgentEr
     Ok(())
 }
 
-/// The flags that give a sub-agent of `profile` the level `level`; refused, never lowered, when the
-/// profile cannot or may not.
+/// The flags that give a sub-agent of `profile` the level `level` (those of `edits` for an `auto`
+/// it lacks); refused when the profile cannot or may not.
 pub fn permission_flags(profile: &ResolvedProfile, level: Level) -> Result<Vec<String>, AgentError> {
     permission::args_for(level, &profile.permission_args, profile.max_permission).map_err(|error| match error {
         PermissionError::Unsupported => AgentError::PermissionUnsupported(format!(
@@ -70,11 +70,12 @@ pub fn permission_flags(profile: &ResolvedProfile, level: Level) -> Result<Vec<S
     })
 }
 
-/// The variables `profile` sets for `level`; `ask` has none.
+/// The variables `profile` sets for `level`, after the same fallback; `ask` has none.
 pub fn permission_env(profile: &ResolvedProfile, level: Level) -> Vec<(String, String)> {
-    let variables = match level {
+    let variables = match profile.permission_args.effective(level) {
         Level::Ask => return Vec::new(),
         Level::Edits => &profile.permission_env.edits,
+        Level::Auto => &profile.permission_env.auto,
         Level::Full => &profile.permission_env.full,
     };
     variables.iter().map(|(name, value)| (name.clone(), value.clone())).collect()

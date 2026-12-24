@@ -72,13 +72,21 @@ impl FakeHost {
         self.state().profiles.push(profile);
     }
 
-    /// Gives the profile `id` the flags `edits` and `full` (empty: unsupported) and the ceiling `max`.
+    /// Gives the profile `id` the flags `edits` and `full` (empty: unsupported), no `auto`, and the
+    /// ceiling `max`.
     pub fn set_permissions(&self, id: &str, edits: &[&str], full: &[&str], max: super::permission::Level) {
         let list = |flags: &[&str]| (!flags.is_empty()).then(|| flags.iter().map(|f| (*f).to_owned()).collect());
         let mut state = self.state();
         let profile = state.profiles.iter_mut().find(|p| p.id == id).expect("known profile");
-        profile.permission_args = PermissionArgs { edits: list(edits), full: list(full) };
+        profile.permission_args = PermissionArgs { edits: list(edits), auto: None, full: list(full) };
         profile.max_permission = max;
+    }
+
+    /// Gives the profile `id` the flag `flag` for `auto`.
+    pub fn set_auto(&self, id: &str, flag: &str) {
+        let mut state = self.state();
+        let profile = state.profiles.iter_mut().find(|p| p.id == id).expect("known profile");
+        profile.permission_args.auto = Some(vec![flag.to_owned()]);
     }
 
     /// The terminal `terminal`, open in `cwd`, runs the client process `pid`.

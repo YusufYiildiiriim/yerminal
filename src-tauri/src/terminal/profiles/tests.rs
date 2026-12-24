@@ -237,14 +237,14 @@ fn details_of_bundled_profiles_report_flags_and_capabilities() {
     let claude = detail(&details, "claude");
     assert_eq!(claude.permission_args.edits, ["--permission-mode", "acceptEdits"]);
     assert_eq!(claude.permission_args.full, ["--permission-mode", "bypassPermissions"]);
-    assert_eq!(claude.supported, [Level::Ask, Level::Edits, Level::Full]);
+    assert_eq!(claude.supported, [Level::Ask, Level::Edits, Level::Auto, Level::Full]);
     assert!(claude.can_main && claude.can_sub);
     assert_eq!(claude.max_permission, DEFAULT_MAX);
     assert_eq!(claude.config_path, "cfg/agents.toml");
     let codex = detail(&details, "codex");
     assert_eq!(codex.permission_args.edits, ["--ask-for-approval", "on-request", "--sandbox", "workspace-write"]);
     assert_eq!(codex.permission_args.full, ["--dangerously-bypass-approvals-and-sandbox"]);
-    assert_eq!(codex.supported, [Level::Ask, Level::Edits, Level::Full]);
+    assert_eq!(codex.supported, [Level::Ask, Level::Edits, Level::Auto, Level::Full]);
     assert!(codex.can_sub);
     let kimi = detail(&details, "kimi");
     assert_eq!(kimi.supported, [Level::Ask]);
