@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { compareMatches, FOLDER_GLYPH_PATH, relativePath } from "../explorer/entrySearch";
 import "./quick-open.css";
 
 type SearchWorkspace = { id: string; name: string; folderPaths: string[] };
 type WorkspaceEntry = { name: string; path: string; isDir: boolean; size: number | null; extension: string | null };
 export type QuickOpenScope = "active" | "all";
+/** A search result: a file, or a folder when `isDir` is set. */
 export type QuickOpenFile = WorkspaceEntry & { root: string; workspaceId: string; workspaceName: string };
 
 type Props = {
@@ -19,19 +21,19 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-function relativePath(root: string, path: string): string {
-  const normalizedRoot = root.replace(/[\\/]+$/, "");
-  return path.slice(normalizedRoot.length).replace(/^[\\/]+/, "");
+const RESULT_LIMIT = 200;
+
+/** Keeps the order but caps files and folders separately, so many matching folders never hide files. */
+function limitPerKind(entries: QuickOpenFile[]): QuickOpenFile[] {
+  let files = 0;
+  let folders = 0;
+  return entries.filter((entry) => (entry.isDir ? ++folders : ++files) <= RESULT_LIMIT);
 }
 
-function matchScore(file: QuickOpenFile, query: string): number {
-  const needle = query.toLowerCase().replace(/\\/g, "/");
-  const name = file.name.toLowerCase();
-  const path = relativePath(file.root, file.path).toLowerCase().replace(/\\/g, "/");
-  if (name === needle) return 0;
-  if (name.startsWith(needle)) return 1;
-  if (name.includes(needle)) return 2;
-  return path.includes(needle) ? 3 : 4;
+function countLabel(entries: QuickOpenFile[]): string {
+  const folders = entries.filter((entry) => entry.isDir).length;
+  const files = `${entries.length - folders} files`;
+  return folders === 0 ? files : `${files}, ${folders} ${folders === 1 ? "folder" : "folders"}`;
 }
 
 export function QuickOpenDialog({ workspaces, activeWorkspaceId, scope, onOpen, onClose }: Props) {
@@ -78,7 +80,7 @@ export function QuickOpenDialog({ workspaces, activeWorkspaceId, scope, onOpen, 
     if (rootTargets.size === 0) {
       setFiles([]);
       setLoading(false);
-      setError("Add a folder to the selected workspace to search its files.");
+      setError("Add a folder to the selected workspace to search its files and folders.");
       return;
     }
 
@@ -89,17 +91,14 @@ export function QuickOpenDialog({ workspaces, activeWorkspaceId, scope, onOpen, 
     setActiveIndex(0);
     const timeout = window.setTimeout(() => {
       void Promise.allSettled(Array.from(rootTargets.values()).map(async (target) => {
-        const entries = await invoke<WorkspaceEntry[]>("search_workspace_files", { root: target.root, query: searchTerm, limit: 100 });
+        const entries = await invoke<WorkspaceEntry[]>("search_workspace_files", { root: target.root, query: searchTerm, include: "all", limit: 100 });
         return entries.map((entry) => ({ ...entry, ...target }));
       })).then((outcomes) => {
         if (requestId !== searchRequestRef.current) return;
         const successful = outcomes.filter((outcome): outcome is PromiseFulfilledResult<QuickOpenFile[]> => outcome.status === "fulfilled");
         const found = successful.flatMap((outcome) => outcome.value)
-          .sort((left, right) => matchScore(left, searchTerm) - matchScore(right, searchTerm)
-            || relativePath(left.root, left.path).localeCompare(relativePath(right.root, right.path))
-            || left.workspaceName.localeCompare(right.workspaceName))
-          .slice(0, 200);
-        setFiles(found);
+          .sort((left, right) => compareMatches(left, right, searchTerm) || left.workspaceName.localeCompare(right.workspaceName));
+        setFiles(limitPerKind(found));
         setActiveIndex(0);
         if (successful.length === 0) setError("Could not search the workspace folders.");
       }).finally(() => {
@@ -136,7 +135,7 @@ export function QuickOpenDialog({ workspaces, activeWorkspaceId, scope, onOpen, 
           aria-activedescendant={files.length > 0 ? `quick-open-result-${activeIndex}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          placeholder="Search files by name or path…"
+          placeholder="Search files and folders by name or path…"
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={(event) => {
@@ -148,11 +147,11 @@ export function QuickOpenDialog({ workspaces, activeWorkspaceId, scope, onOpen, 
         />
         <kbd>ESC</kbd>
       </div>
-      <div className="quick-open-meta"><span>{scope === "all" ? "All workspaces" : "Active workspace"}</span><span>{loading ? "Searching…" : query.trim() ? `${files.length} files` : "Type to search files"}</span></div>
-      <div className="quick-open-results" id="quick-open-results" role="listbox" aria-label="Matching workspace files">
+      <div className="quick-open-meta"><span>{scope === "all" ? "All workspaces" : "Active workspace"}</span><span>{loading ? "Searching…" : query.trim() ? countLabel(files) : "Type to search files and folders"}</span></div>
+      <div className="quick-open-results" id="quick-open-results" role="listbox" aria-label="Matching workspace files and folders">
         {error ? <div className="quick-open-message" role="status">{error}</div>
-          : loading && files.length === 0 ? <div className="quick-open-message" role="status">Searching workspace files…</div>
-            : files.length === 0 ? <div className="quick-open-message">{query.trim() ? "No matching files." : "Type a file name or path to begin."}</div>
+          : loading && files.length === 0 ? <div className="quick-open-message" role="status">Searching workspace files and folders…</div>
+            : files.length === 0 ? <div className="quick-open-message">{query.trim() ? "No matching files or folders." : "Type a file or folder name or path to begin."}</div>
               : files.map((file, index) => <button
                 id={`quick-open-result-${index}`}
                 key={`${file.workspaceId}:${file.root}:${file.path}`}
@@ -165,7 +164,7 @@ export function QuickOpenDialog({ workspaces, activeWorkspaceId, scope, onOpen, 
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => onOpen(file)}
               >
-                <span className={`quick-open-file-icon ext-${(file.extension ?? "file").replace(/[^a-z0-9]/gi, "").toLowerCase()}`} aria-hidden="true">{(file.extension ?? "F").slice(0, 2).toUpperCase()}</span>
+                {file.isDir ? <span className="quick-open-file-icon folder"><svg viewBox="0 0 16 16" role="img" aria-label="Folder" focusable="false"><path d={FOLDER_GLYPH_PATH} /></svg></span> : <span className={`quick-open-file-icon ext-${(file.extension ?? "file").replace(/[^a-z0-9]/gi, "").toLowerCase()}`} aria-hidden="true">{(file.extension ?? "F").slice(0, 2).toUpperCase()}</span>}
                 <span className="quick-open-file-info"><span className="quick-open-file-name">{file.name}</span><span className="quick-open-file-path">{relativePath(file.root, file.path)}</span></span>
                 <span className="quick-open-location">{scope === "all" ? file.workspaceName : folderName(file.root)}</span>
               </button>)}

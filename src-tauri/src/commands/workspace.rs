@@ -1,5 +1,5 @@
 use tauri::State;
-use crate::workspace_fs::WorkspaceEntry;
+use crate::workspace_fs::{SearchInclude, WorkspaceEntry};
 
 #[tauri::command(async)]
 pub(crate) fn list_workspace_directory(root: String, path: String) -> Result<Vec<WorkspaceEntry>, String> {
@@ -11,8 +11,12 @@ pub(crate) async fn search_workspace_files(
     root: String,
     query: String,
     limit: usize,
+    include: Option<SearchInclude>,
 ) -> Result<Vec<WorkspaceEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::workspace_fs::search_files(&root, &query, limit))
+    let include = include.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::workspace_fs::search_entries(&root, &query, include, limit)
+    })
         .await
         .map_err(|error| format!("Workspace search failed: {error}"))?
 }

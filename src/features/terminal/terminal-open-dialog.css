@@ -63,3 +63,14 @@
 .terminal-open-actions button.is-primary:hover:not(:disabled) { background: var(--theme-accent); opacity: .9; }
 .terminal-open-dialog { accent-color: var(--theme-accent); }
 .terminal-open-field input { color: var(--theme-text); opacity: 1; }
+
+/* Folder search: the field sits above the folder card and its matches replace the tree. */
+.terminal-open-group .terminal-open-name { width: 100%; }
+.terminal-open-match { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: var(--fs-md); cursor: pointer; }
+.terminal-open-match:hover, .terminal-open-match.is-active { background: var(--theme-hover); }
+.terminal-open-match.is-selected { background: var(--theme-selected); }
+.terminal-open-match.is-active { box-shadow: inset 0 0 0 1px var(--theme-accent); }
+.terminal-open-match svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--text-muted); stroke-width: 1.2; stroke-linejoin: round; }
+.terminal-open-match-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-open-match-root { flex: none; max-width: 140px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.terminal-open-search-status { padding: 6px 8px; }

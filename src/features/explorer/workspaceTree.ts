@@ -109,6 +109,17 @@ export function isSameOrDescendantTreePath(parent: string, child: string) {
   return normalizedChild === normalizedParent || normalizedChild.startsWith(normalizedParent.endsWith("\\") ? normalizedParent : `${normalizedParent}\\`);
 }
 
+/**
+ * Expanded state after opening `paths` in `root`. Collapsing applies across workspace roots only:
+ * inside one root, sibling folders stay open together.
+ */
+export function expandWithinRoots(current: Record<string, boolean>, root: string, paths: string[], collapseOtherFolders: boolean): Record<string, boolean> {
+  const kept = collapseOtherFolders
+    ? Object.fromEntries([root, ...Object.keys(current).filter((candidate) => current[candidate] && isSameOrDescendantTreePath(root, candidate))].map((path) => [path, true]))
+    : current;
+  return { ...kept, ...Object.fromEntries(paths.map((path) => [path, true])) };
+}
+
 // Must stay in sync with the marker emitted by src-tauri/src/workspace_fs.rs
 // when a path no longer exists on disk: the explorer silently drops tree
 // entries carrying it instead of showing an inline error banner.

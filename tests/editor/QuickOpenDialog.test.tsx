@@ -41,8 +41,8 @@ describe("QuickOpenDialog", () => {
     expect(exactResults).toHaveLength(2);
     await waitFor(() => expect(tauri.invoke).toHaveBeenCalledTimes(2));
 
-    expect(tauri.invoke).toHaveBeenNthCalledWith(1, "search_workspace_files", { root: "/work/current", query: "config", limit: 100 });
-    expect(tauri.invoke).toHaveBeenNthCalledWith(2, "search_workspace_files", { root: "/work/other", query: "config", limit: 100 });
+    expect(tauri.invoke).toHaveBeenNthCalledWith(1, "search_workspace_files", { root: "/work/current", query: "config", include: "all", limit: 100 });
+    expect(tauri.invoke).toHaveBeenNthCalledWith(2, "search_workspace_files", { root: "/work/other", query: "config", include: "all", limit: 100 });
     expect(exactResults[0]).toHaveAttribute("aria-selected", "true");
 
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
