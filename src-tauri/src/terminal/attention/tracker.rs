@@ -29,6 +29,8 @@ pub(crate) struct AttentionTracker {
     /// The program is waiting for input: set by a busy-to-waiting transition (notified or not),
     /// cleared by user input, by a new busy stretch, or once a line was typed for it.
     waiting: bool,
+    /// The program was waiting when the user began to type, and nothing was submitted to it since.
+    paused: bool,
     /// The program was neither busy nor waiting yet.
     starting: bool,
     burst_start: Option<Instant>,
@@ -44,6 +46,7 @@ impl Default for AttentionTracker {
             armed: true,
             busy: false,
             waiting: false,
+            paused: false,
             starting: true,
             burst_start: None,
             burst_bytes: 0,
@@ -58,10 +61,23 @@ impl AttentionTracker {
     pub(crate) fn on_input(&mut self, now: Instant) {
         self.last_input = Some(now);
         self.waiting = false;
+        self.paused = false;
         self.armed = true;
         self.busy = false;
         self.burst_start = None;
         self.burst_bytes = 0;
+    }
+
+    /// The user pressed keys that submitted nothing: a program that waited has nothing to do yet.
+    pub(crate) fn on_edit(&mut self, now: Instant) {
+        let waited = self.waiting || self.paused;
+        self.on_input(now);
+        self.paused = waited;
+    }
+
+    /// The text the user typed is gone without being submitted: the program waits as before.
+    pub(crate) fn on_text_gone(&mut self) {
+        self.waiting |= std::mem::take(&mut self.paused);
     }
 
     /// The app typed a line for the program. A busy one takes it up when it can and stays busy, so
@@ -92,6 +108,7 @@ impl AttentionTracker {
             self.busy = true;
             self.starting = false;
             self.waiting = false;
+            self.paused = false;
             self.armed = true;
         }
     }
@@ -173,6 +190,7 @@ impl AttentionTracker {
 
     fn take_transition(&mut self) -> bool {
         self.waiting = true;
+        self.paused = false;
         self.starting = false;
         let notify = self.armed;
         self.armed = false;

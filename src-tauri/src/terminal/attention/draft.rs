@@ -66,8 +66,10 @@ impl Draft {
         self.recalled = 0;
     }
 
-    /// Notes what the user sent to the program: a key, a paste, or several keys at once.
-    pub(super) fn observe(&mut self, now: Instant, data: &str) {
+    /// Notes what the user sent to the program: a key, a paste, or several keys at once. Returns
+    /// whether an Enter submitted something.
+    pub(super) fn observe(&mut self, now: Instant, data: &str) -> bool {
+        let mut submitted = false;
         self.last_key = Some(now);
         self.seen_empty = false;
         let mut rest = data;
@@ -81,11 +83,13 @@ impl Draft {
             }
             if character == '\x1b' {
                 self.escape(rest);
-                return;
+                return submitted;
             }
+            submitted |= character == '\r' && !self.escaped;
             self.key(character);
             rest = &rest[character.len_utf8()..];
         }
+        submitted
     }
 
     fn key(&mut self, character: char) {

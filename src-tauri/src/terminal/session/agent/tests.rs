@@ -136,14 +136,14 @@ fn a_menu_the_monitor_did_not_see_yet_gets_no_line_either() {
     assert!(manager.is_confirming("s1") && !manager.line_typed("s1", "a1"));
 }
 
-/// An idle agent whose screen shows `screen`, with a line queued after the user typed `keys`.
+/// An idle agent whose screen shows `screen`, with a line queued while the user typed `keys`.
 fn typed_before_a_line(screen: &str, keys: &[&str]) -> (SessionManager, Written) {
     let (manager, written) = program("");
     let attention = &manager.sessions["s1"].attention;
     attention.mark_started();
+    queue_for_waiting(&manager);
     keys.iter().for_each(|key| attention.observe_input(key));
     show(&manager, screen);
-    queue_for_waiting(&manager);
     (manager, written)
 }
 

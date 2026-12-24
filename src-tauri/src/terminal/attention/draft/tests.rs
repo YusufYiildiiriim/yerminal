@@ -2,7 +2,9 @@ use super::*;
 
 fn after(start: Instant, keys: &[&str]) -> Draft {
     let mut draft = Draft::default();
-    keys.iter().for_each(|key| draft.observe(start, key));
+    keys.iter().for_each(|key| {
+        draft.observe(start, key);
+    });
     draft
 }
 
@@ -33,6 +35,15 @@ fn a_new_line_inside_the_draft_does_not_submit_it() {
     assert!(!empty_after(&["h", "\x1b\r"]));
     assert!(!empty_after(&["h", "\\", "\r"]));
     assert!(empty_after(&["h", "\\", "\r", "\r"]));
+}
+
+#[test]
+fn only_an_enter_outside_the_text_submits() {
+    let submits = |data| Draft::default().observe(Instant::now(), data);
+    assert!(submits("\r") && submits("dir\rec"));
+    for data in ["h", "\x1b\r", "\\\r", "\x03", "\x1b[200~a\rb\x1b[201~"] {
+        assert!(!submits(data), "{data:?}");
+    }
 }
 
 #[test]

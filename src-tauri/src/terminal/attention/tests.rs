@@ -82,6 +82,23 @@ fn a_menu_counts_as_waiting_but_gets_no_queued_line() {
     assert!(attention.has_deliverable());
 }
 
+#[test]
+fn text_removed_again_leaves_the_program_waiting() {
+    let attention = SessionAttention::new(false);
+    attention.observe_output("s1", "\x1b]9;ready\x07");
+    attention.queue_line("a1", "Sub-agent done.");
+    attention.observe_input("h");
+    assert!(!attention.waiting() && !attention.has_deliverable());
+    attention.observe_input("\x7f");
+    assert!(attention.waiting() && attention.has_deliverable());
+    attention.observe_input("h");
+    attention.observe_input("\r");
+    assert!(!attention.waiting(), "submitted: the program works now");
+    attention.observe_input("h");
+    attention.observe_input("\x7f");
+    assert!(!attention.waiting(), "it was not waiting before");
+}
+
 fn keys(lines: Option<KeyedLines>) -> Vec<String> {
     lines.unwrap_or_default().into_iter().map(|(key, _)| key).collect()
 }

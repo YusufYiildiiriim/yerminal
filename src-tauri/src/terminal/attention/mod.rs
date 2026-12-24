@@ -78,6 +78,12 @@ impl AttentionState {
     fn takes_lines(&self) -> bool {
         !self.tracker.starting() && !self.menu.shown() && self.draft.is_empty()
     }
+
+    fn resume_waiting(&mut self) {
+        if self.draft.is_empty() {
+            self.tracker.on_text_gone();
+        }
+    }
 }
 
 /// Per-session detector shared by the output reader, the input path and the monitor.
@@ -138,9 +144,11 @@ impl SessionAttention {
         if is_user_input(data) {
             let mut state = self.state();
             let now = Instant::now();
-            state.tracker.on_input(now);
-            if !state.menu.shown() {
-                state.draft.observe(now, data);
+            if state.menu.shown() || state.draft.observe(now, data) {
+                state.tracker.on_input(now);
+            } else {
+                state.tracker.on_edit(now);
+                state.resume_waiting();
             }
         }
     }
@@ -188,7 +196,9 @@ impl SessionAttention {
 
     /// Notes the input box a screen taken at `now` shows.
     pub(super) fn note_box(&self, now: Instant, shown: InputBox) {
-        self.state().draft.note_box(now, shown);
+        let mut state = self.state();
+        state.draft.note_box(now, shown);
+        state.resume_waiting();
     }
 
     /// A program that started, showed little and went silent waits for input.
