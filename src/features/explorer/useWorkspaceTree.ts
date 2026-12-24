@@ -2,15 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { directoriesAffectedBy, isSameOrDescendantTreePath, isWorkspaceItemMissing, type WorkspaceEntry } from "./workspaceTree";
+import { directoriesAffectedBy, expandWithinRoots, isWorkspaceItemMissing, type WorkspaceEntry } from "./workspaceTree";
+import { useTreeReveal, type TreeRevealRequest } from "./useTreeReveal";
 
-export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, refreshRequest }: { folders: string[]; activePath: string; collapseOtherFolders: boolean; refreshRequest: { root: string; path: string; nonce: number } | null }) {
+const ignoreHandled = () => {};
+
+export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, refreshRequest, revealRequest = null, onRevealHandled = ignoreHandled }: { folders: string[]; activePath: string; collapseOtherFolders: boolean; refreshRequest: { root: string; path: string; nonce: number } | null; revealRequest?: TreeRevealRequest | null; onRevealHandled?: () => void }) {
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>({});
   const [entriesByPath, setEntriesByPath] = useState<Record<string, WorkspaceEntry[]>>({});
   const [loadingPaths, setLoadingPaths] = useState<Record<string, boolean>>({});
   const [errorsByPath, setErrorsByPath] = useState<Record<string, string>>({});
   const loadedPathsRef = useRef(new Set<string>());
-  const pendingPathsRef = useRef(new Set<string>());
+  const pendingPathsRef = useRef(new Map<string, Promise<WorkspaceEntry[] | null>>());
   const treeGenerationRef = useRef(0);
   const metaByPathRef = useRef(new Map<string, { root: string; parentPath: string | null }>());
   const expandedPathsRef = useRef(expandedPaths);
@@ -52,38 +55,46 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
     });
   }, []);
 
-  const loadDirectory = useCallback(async (root: string, path: string, options: { parentPath?: string; force?: boolean } = {}) => {
+  // Resolves to the listing, or null when there is none (already loaded, failed or outdated).
+  const loadDirectory = useCallback((root: string, path: string, options: { parentPath?: string; force?: boolean } = {}): Promise<WorkspaceEntry[] | null> => {
     if (!isTauri()) {
       setErrorsByPath((current) => ({ ...current, [path]: "File browsing is available in the desktop app." }));
-      return;
+      return Promise.resolve(null);
     }
-    if (pendingPathsRef.current.has(path)) return;
-    if (!options.force && loadedPathsRef.current.has(path)) return;
+    const running = pendingPathsRef.current.get(path);
+    if (running) return running;
+    if (!options.force && loadedPathsRef.current.has(path)) return Promise.resolve(null);
     const generation = treeGenerationRef.current;
     metaByPathRef.current.set(path, { root, parentPath: options.parentPath ?? null });
-    pendingPathsRef.current.add(path);
     setLoadingPaths((current) => ({ ...current, [path]: true }));
     setErrorsByPath((current) => {
       const next = { ...current };
       delete next[path];
       return next;
     });
-    try {
-      const entries = await invoke<WorkspaceEntry[]>("list_workspace_directory", { root, path });
-      if (generation !== treeGenerationRef.current) return;
-      setEntriesByPath((current) => ({ ...current, [path]: entries }));
-      loadedPathsRef.current.add(path);
-    } catch (reason) {
-      if (generation !== treeGenerationRef.current) return;
-      if (isWorkspaceItemMissing(reason) && options.parentPath) {
-        dropMissingPath(path);
-        return;
+    const load = async () => {
+      try {
+        const entries = await invoke<WorkspaceEntry[]>("list_workspace_directory", { root, path });
+        if (generation !== treeGenerationRef.current) return null;
+        setEntriesByPath((current) => ({ ...current, [path]: entries }));
+        loadedPathsRef.current.add(path);
+        return entries;
+      } catch (reason) {
+        if (generation !== treeGenerationRef.current) return null;
+        if (isWorkspaceItemMissing(reason) && options.parentPath) {
+          dropMissingPath(path);
+          return null;
+        }
+        setErrorsByPath((current) => ({ ...current, [path]: String(reason) }));
+        return null;
+      } finally {
+        pendingPathsRef.current.delete(path);
+        if (generation === treeGenerationRef.current) setLoadingPaths((current) => ({ ...current, [path]: false }));
       }
-      setErrorsByPath((current) => ({ ...current, [path]: String(reason) }));
-    } finally {
-      pendingPathsRef.current.delete(path);
-      if (generation === treeGenerationRef.current) setLoadingPaths((current) => ({ ...current, [path]: false }));
-    }
+    };
+    const pending = load();
+    pendingPathsRef.current.set(path, pending);
+    return pending;
   }, [dropMissingPath]);
 
   // Re-reads every currently expanded directory so the tree reflects disk
@@ -132,10 +143,7 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
     const expand = !expandedPaths[path];
     setExpandedPaths((current) => {
       if (!expand) return { ...current, [path]: false };
-      if (!collapseOtherFolders) return { ...current, [path]: true };
-      // Collapsing applies across workspace roots only: inside one root, sibling folders stay open together.
-      const sameRoot = Object.keys(current).filter((candidate) => current[candidate] && isSameOrDescendantTreePath(root, candidate));
-      return Object.fromEntries([root, ...sameRoot, path].map((candidate) => [candidate, true]));
+      return expandWithinRoots(current, root, [path], collapseOtherFolders);
     });
     // Re-read on every expand so a folder that disappeared or changed while
     // collapsed is reconciled with the disk before its children are shown.
@@ -146,6 +154,9 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
     if (!refreshRequest) return;
     void loadDirectory(refreshRequest.root, refreshRequest.path, { force: true });
   }, [loadDirectory, refreshRequest]);
+
+  // Runs after the reset and active-folder effects above, so a request that arrives with a new panel is kept.
+  const reveal = useTreeReveal({ request: revealRequest, folders, collapseOtherFolders, loadDirectory, setExpandedPaths, onHandled: onRevealHandled });
 
   // The backend batches raw fs events; a single trailing refresh per burst is
   // enough since every refresh re-reads the current disk state.
@@ -193,5 +204,5 @@ export function useWorkspaceTree({ folders, activePath, collapseOtherFolders, re
       unlisteners.forEach((unlisten) => unlisten());
     };
   }, [refreshChangedDirectories, refreshExpandedDirectories]);
-  return { expandedPaths, entriesByPath, loadingPaths, errorsByPath, loadedPathsRef, loadDirectory, toggleDirectory };
+  return { expandedPaths, entriesByPath, loadingPaths, errorsByPath, loadedPathsRef, loadDirectory, toggleDirectory, reveal };
 }

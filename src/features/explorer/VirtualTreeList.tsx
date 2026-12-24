@@ -11,8 +11,9 @@ const SCROLLER_SELECTOR = ".workspace-explorer-tree";
  * The rows of one folder's list. The DOM shape is the same in both modes (one wrapper, one element per row, keyed by row key).
  * Above TREE_WINDOW_MIN_ROWS only the rows in view (plus overscan) are rendered, with in-flow spacers standing in for the rest.
  * `renderRow` must return an element keyed by `row.key`.
+ * `scrollKey` names a row to scroll to and focus once it is in the list; `onScrolled` then clears it.
  */
-export function VirtualTreeList<Row extends Keyed>({ rows, renderRow }: { rows: Row[]; renderRow: (row: Row) => ReactNode }) {
+export function VirtualTreeList<Row extends Keyed>({ rows, renderRow, scrollKey = null, onScrolled }: { rows: Row[]; renderRow: (row: Row) => ReactNode; scrollKey?: string | null; onScrolled?: () => void }) {
   const listRef = useRef<HTMLDivElement>(null);
   // Key of the row holding focus; kept mounted while it is out of the window so focus is not lost.
   const focusedKeyRef = useRef<string | null>(null);
@@ -46,6 +47,26 @@ export function VirtualTreeList<Row extends Keyed>({ rows, renderRow }: { rows: 
       observer?.disconnect();
     };
   }, [measure]);
+
+  useLayoutEffect(() => {
+    if (scrollKey === null) return;
+    const index = rows.findIndex((row) => row.key === scrollKey);
+    const list = listRef.current;
+    if (index === -1 || !list) return;
+    const element = Array.from(list.children).find((child): child is HTMLElement => child instanceof HTMLElement && child.dataset.treeKey === scrollKey);
+    if (element) {
+      element.scrollIntoView?.({ block: "center" });
+      element.querySelector<HTMLElement>(".workspace-tree-entry")?.focus({ preventScroll: true });
+      onScrolled?.();
+      return;
+    }
+    // Outside the rendered window: move the window there; the next render has the row.
+    const scroller = list.closest<HTMLElement>(SCROLLER_SELECTOR);
+    if (!scroller) return;
+    const listTop = list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTop = listTop + index * TREE_ROW_HEIGHT - (scroller.clientHeight - TREE_ROW_HEIGHT) / 2;
+    measure();
+  }, [measure, metrics, onScrolled, rows, scrollKey]);
 
   const range = windowed
     ? visibleRowRange({ rowCount: rows.length, rowHeight: TREE_ROW_HEIGHT, scrollTop: metrics.scrollTop, viewportHeight: metrics.viewportHeight, overscan: TREE_OVERSCAN_ROWS })
