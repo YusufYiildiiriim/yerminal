@@ -73,7 +73,7 @@ fn enabled_snapshot_summarises_codex_and_claude_within_the_week_window() {
     assert!(limits.secondary.is_none());
 
     let claude = &snapshot.agents[1];
-    assert!(claude.available && !claude.limits_supported && claude.limits.is_none());
+    assert!(claude.available && claude.limits_supported && claude.limits.is_none());
     assert_eq!(claude.today.total, 15);
     assert_eq!(claude.week.total, 17);
     assert_eq!(

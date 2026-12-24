@@ -63,7 +63,7 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
 
   const down = (event: PointerEvent) => {
     if (interacting || event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     setLive([at(event)]);
   };
   const moveTo = (event: PointerEvent) => {
@@ -98,7 +98,7 @@ export function DesignSurface({ tool, shape, items, area, ghost, highlight, onMa
   const grabGhost = (event: PointerEvent) => {
     if (interacting) return;
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     grab.current = { kind: "ghost", at: at(event), from: ghost };
   };
 

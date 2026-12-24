@@ -39,12 +39,20 @@ pub(crate) async fn agent_usage_snapshot(
         .path()
         .home_dir()
         .map_err(|_| "Home folder is unavailable".to_owned())?;
+    let data_folder = crate::agent_usage::data_folder(&app);
     tauri::async_runtime::spawn_blocking(move || {
-        let roots = crate::agent_usage::UsageRoots::from_home(&home);
+        let roots = crate::agent_usage::UsageRoots::from_home(&home).with_data_folder(data_folder);
         crate::agent_usage::snapshot_with(&cache, enabled, &roots, chrono::Local::now())
     })
     .await
     .map_err(|_| "Agent usage task failed".to_owned())?
+}
+
+/// Adds yerminal's status line to the user's Claude settings, or takes it out again. `enabled` is true
+/// only while the "Agent usage" setting is on and the user has allowed the change.
+#[tauri::command(async)]
+pub(crate) fn configure_claude_status_line(app: tauri::AppHandle, enabled: bool) -> crate::agent_usage::StatusLineReport {
+    crate::agent_usage::configure(&app, enabled)
 }
 
 /// Attaches `on_output` as the session's output channel and returns the history

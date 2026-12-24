@@ -49,3 +49,9 @@ pub(crate) fn watch_workspace_roots(
 ) -> Result<(), String> {
     crate::workspace_watch::sync_roots(&app, state.inner(), roots)
 }
+
+/// Answers with a raw binary body, so image bytes are not serialized as a JSON number array.
+#[tauri::command(async)]
+pub(crate) fn read_workspace_image_file(root: String, path: String) -> Result<tauri::ipc::Response, String> {
+    crate::workspace_fs::read_image_file(&root, &path).map(tauri::ipc::Response::new)
+}
