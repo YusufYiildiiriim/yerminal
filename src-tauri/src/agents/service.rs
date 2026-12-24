@@ -167,9 +167,9 @@ pub fn views_read<H: AgentHost>(host: &H, parent: &str, records: &[AgentRecord])
         .collect()
 }
 
-/// The direct sub-agents of `parent`.
+/// The sub-agents of `parent` when a request does not say how deep: every descendant.
 pub fn list<H: AgentHost>(host: &H, parent: &str) -> Value {
-    list_with(host, parent, false)
+    list_with(host, parent, true)
 }
 
 /// The sub-agents of `parent`: the direct ones, or every descendant when `recursive`.

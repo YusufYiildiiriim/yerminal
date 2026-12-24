@@ -14,8 +14,8 @@
 //!   (the profile has no flags for the level), `permission_not_allowed` with `reason`
 //!   `above_parent` (above the level of the sub-agent that asks), `ceiling` (above the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked
 //!   worktree).
-//! - `agent_list {recursive?: false}` -> `{agents: [agent]}`: the direct sub-agents, or every
-//!   descendant when `recursive`.
+//! - `agent_list {recursive?: true}` -> `{agents: [agent]}`: every descendant of the caller, or only
+//!   the direct sub-agents when `recursive` is false.
 //! - `agent_status {id}` -> agent.
 //!   An agent is `{id, name, tool, status, started_at, depth, parent, report?}`; `status` is
 //!   `running`, `waiting`, `reported` or `exited`; `depth` is 1 for a sub-agent of a terminal;
@@ -176,14 +176,21 @@ async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ListParams {
+    /// Every descendant unless `false`.
     #[serde(default)]
-    recursive: bool,
+    recursive: Option<bool>,
 }
 
 async fn agent_list<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let params = if params.is_null() { Value::Object(Default::default()) } else { params };
     let ListParams { recursive } = parse(AGENT_LIST, params)?;
-    reply_to_caller(ctx, move |host, parent| Ok(service::list_with(host, parent, recursive))).await
+    reply_to_caller(ctx, move |host, parent| {
+        Ok(match recursive {
+            Some(recursive) => service::list_with(host, parent, recursive),
+            None => service::list(host, parent),
+        })
+    })
+    .await
 }
 
 #[derive(Deserialize)]

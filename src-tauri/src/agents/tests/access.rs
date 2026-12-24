@@ -31,16 +31,19 @@ fn an_ancestor_controls_every_descendant_but_not_the_other_way() {
 }
 
 #[test]
-fn list_is_direct_by_default_and_recursive_on_request() {
+fn list_has_every_descendant_by_default_and_the_direct_ones_on_request() {
     let host = host();
     let ids = chain(&host, 3);
-    let direct = service::list(&host, PARENT);
+    let direct = service::list_with(&host, PARENT, false);
     assert_eq!(direct["agents"].as_array().unwrap().len(), 1);
-    let all = service::list_with(&host, PARENT, true);
+    let all = service::list(&host, PARENT);
     let listed: Vec<String> = all["agents"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap().to_owned()).collect();
     assert_eq!(listed, ids);
     assert_eq!(service::list_with(&host, &ids[0], false)["agents"].as_array().unwrap().len(), 1);
-    assert_eq!(service::list_with(&host, &ids[2], true), json!({ "agents": [] }));
+    // A sub-agent sees only what is below it.
+    assert_eq!(service::list(&host, &ids[1])["agents"].as_array().unwrap().len(), 1);
+    assert_eq!(service::list(&host, &ids[1])["agents"][0]["id"], json!(ids[2]));
+    assert_eq!(service::list(&host, &ids[2]), json!({ "agents": [] }));
 }
 
 #[test]

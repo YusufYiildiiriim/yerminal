@@ -153,7 +153,8 @@ found from the process id of the connection; a client outside every terminal get
 `not_in_terminal`. A terminal sees and controls only the sub-agents it started; any other id
 answers `not_found`. A sub-agent can start sub-agents of its own, up to the depth set by
 `max_depth` in the `[limits]` table of `agents.toml` (default 4); a sub-agent at that depth gets
-`depth_limit`. Each agent's permission level is set on its own, not inherited from its parent.
+`depth_limit`. A sub-agent does not inherit its parent's permission level (the default is always
+`ask`), but it cannot give its own sub-agents a higher level than it has.
 An ancestor can address any of its descendants. No approval window is shown. Sub-agents live in
 memory and are forgotten when the app restarts.
 
@@ -165,33 +166,50 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `permission` (`ask`, `edits` or `full`; default `ask`) | `{"id", "name", "cwd", "permission"}` |
-| `agent_list` | `recursive` (boolean, default `false`: every descendant when `true`) | `{"agents": [agent]}`, oldest first |
+| `agent_spawn` | `task` (string), `tool` (profile id, default `"claude"`), `cwd` (absolute, or relative to the caller's folder; default the caller's folder), `name` (display name; default the first words of the task), `model` (default the program's own), `permission` (`ask`, `edits` or `full`; default `ask`) | `{"id", "name", "cwd", "permission", "model"?}` |
+| `agent_list` | `recursive` (boolean, default `true`: every descendant; `false`: only the direct sub-agents) | `{"agents": [agent]}`, oldest first |
 | `agent_status` | `id` | agent |
 | `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
-| `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter |
+| `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter as a separate write about 300 ms later |
 | `agent_close` | `id` | `{"closed": true}`; closes the sub-agent's terminal and forgets it; with a subtree, `agents` lists the closed descendants |
-| `agent_wait` | `ids` (default all own sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
+| `agent_wait` | `ids` (default all direct sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
 | `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters), `to` (an ancestor agent id; default the parent) | `{"accepted": true}` |
 
 - `agent_spawn` starts the agent profile in a new terminal with the task as its first prompt, as
   one line, followed by a note to call `agent_report` when done. A task that would make the command
   line too long (8000 characters for a `.cmd`/`.bat` shim, 30000 otherwise) fails with
-  `task_too_long`; an unknown profile with `unknown_profile`; a terminal that already runs 8
-  sub-agents with `limit_reached` (exited ones do not count).
+  `task_too_long`; an unknown profile with `unknown_profile`; a terminal that already runs
+  `max_live_per_parent` sub-agents (`[limits]`, default 16) with `limit_reached` (exited ones do not
+  count).
+- `model` is 1 to 64 characters of `A-Z a-z 0-9 . _ : / @ -` and does not start with `-`. It goes
+  to the program unchanged through the profile's `model_flag` and need not be a listed model; the
+  result names it when it was given. `bad_request` when it is malformed, when the profile has no
+  `model_flag`, or when the profile's `args` already fix a model.
+- The arguments of the program are, in order: the profile's `model_args` (only with a `model`), its
+  `args`, `model_flag` and the model, `approve_args` (at every level), the permission flags,
+  `prompt_flag` and the task.
 - `permission` sets how much the sub-agent may do without asking: `ask` is the program's default
   (no flags added), `edits` accepts file edits, `full` accepts everything. The level becomes the
-  profile's `permission_args` flags (in `agents.toml`), placed after the profile's own arguments
-  and before the task. A level the profile has no flags for fails with `permission_unsupported`.
-  A level above the profile's `max_permission` (default `edits`) fails with
+  profile's `permission_args` flags (in `agents.toml`) and sets its `permission_env` variables for
+  that level. A sub-agent that asks for a level above its own gets `permission_not_allowed` with
+  `reason` `above_parent`; a terminal the user opened has no such bound. A level the
+  profile has no flags for fails with `permission_unsupported`.
+  A level above the profile's `max_permission` (default `full`) fails with
   `permission_not_allowed` and `reason` `ceiling`; `full` in a folder that is neither under a
   `.temp` folder nor a linked Git worktree fails with `reason` `not_isolated`. The level is never
   lowered silently; the result echoes the level the sub-agent got. A user profile without
   `permission_args` uses those of the bundled profile with the same id; `max_permission` is
   never taken from the bundled profile.
 - `agent_wait` returns as soon as a watched sub-agent that had not finished reports or exits, at
-  once when none of them is unfinished, and otherwise after `timeout_ms`. `done` holds the
-  watched sub-agents that reported or exited, `running` the rest.
+  once when none of them is unfinished, and otherwise after `timeout_ms`. In the terminal at the top
+  of a tree it also returns when a sub-agent further down opens, so `done` may be empty: read
+  `new_descendants` and wait again. `done` holds the watched sub-agents that reported or exited,
+  `running` the rest.
+- When a sub-agent opens an agent, the terminal at the top of the tree is told once: its next
+  successful `agent_*` result has `new_descendants`, a list of `{"id", "name", "tool", "parent",
+  "depth"}` (absent when there is nothing new), or, if its program waits for input first, the line
+  `"<opener>" opened sub-agent "<name>" (<id>).` is typed into it. Its own direct sub-agents are not
+  announced.
 - `agent_read` still answers after the sub-agent exited: the last lines its terminal showed.
 - `agent_send` to a sub-agent whose program has ended fails with `not_found`.
 - `agent_close` closes the terminal of an own sub-agent and, by default, its whole subtree
@@ -203,9 +221,12 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
 - `agent_report` is called by the sub-agent itself; any other caller gets `not_a_sub_agent`. A
   newer report replaces the older one. The notice goes to the parent unless `to` names an ancestor
   of the sub-agent; any other `to` fails with `bad_request`. While the parent's program waits for input, one line is
-  typed into the parent terminal (`Sub-agent "<name>" (<id>) reported <status>. ...`); while it is
+  typed into the parent terminal: `<name> finished.`, `<name> is blocked.` or `<name> could not
+  finish.`, each followed by `Read its report with agent_status (<id>).`; while it is
   busy the line waits. Reading the report with `agent_status`, `agent_list` or `agent_wait` first
-  withdraws the line. A sub-agent that exits without a report queues a similar line.
+  withdraws the line. A sub-agent that exits without a report queues
+  `<name> closed without a report. Read its screen with agent_read (<id>).`; seeing it as exited in
+  one of those results withdraws that line too.
 
 The app page gets three events: `agent-spawned` `{"id", "parentId", "name", "profileId",
 "workingDirectory"}` when a sub-agent terminal starts, `agent-status` `{"id", "status",
@@ -215,11 +236,11 @@ The app page gets three events: `agent-spawned` `{"id", "parentId", "name", "pro
 `YERMINAL_PARENT_SESSION_ID` (for diagnostics only; the bridge does not trust them).
 
 ```json
-{"id": 5, "method": "agent_spawn", "params": {"task": "Run the tests and fix failures", "cwd": "app"}}
+{"id": 5, "method": "agent_spawn", "params": {"task": "Run the tests and fix failures", "cwd": "app", "model": "opus", "permission": "edits"}}
 ```
 
 ```json
-{"id": 5, "result": {"id": "agent-19a2b3c4d5e-1", "name": "Run the tests and fix failures", "cwd": "C:\\work\\app", "permission": "ask"}}
+{"id": 5, "result": {"id": "agent-19a2b3c4d5e-1", "name": "Run the tests and fix failures", "cwd": "C:\\work\\app", "permission": "edits", "model": "opus"}}
 ```
 
 ## Approval flow
@@ -249,13 +270,13 @@ approval, and a late click after the timeout cannot approve the request.
 | `rejected` | The user cancelled or closed the window, or nobody answered in time. | `reason`: `cancelled` or `timeout` |
 | `duplicate` | The same executable or the same address is already in the list. | |
 | `not_in_terminal` | An `agent_*` method from a process that does not run in a yerminal terminal. | |
-| `limit_reached` | `agent_spawn` from a terminal that already runs 8 sub-agents. | |
+| `limit_reached` | `agent_spawn` from a terminal that already runs `max_live_per_parent` sub-agents, or with `max_live_total` running in all (`[limits]`). | |
 | `task_too_long` | The `agent_spawn` task does not fit on the command line. | |
 | `not_a_sub_agent` | `agent_report` from a terminal that is not a sub-agent. | |
 | `depth_limit` | `agent_spawn` from a sub-agent already at `max_depth` (`[limits]` of `agents.toml`). | |
 | `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
 | `permission_unsupported` | The `agent_spawn` profile has no flags for the asked `permission`. | |
-| `permission_not_allowed` | The asked `permission` is above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `ceiling` or `not_isolated` |
+| `permission_not_allowed` | The asked `permission` is above the level of the sub-agent that asks, above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `above_parent`, `ceiling` or `not_isolated` |
 
 Clients should treat an unknown `code` as a generic failure.
 
