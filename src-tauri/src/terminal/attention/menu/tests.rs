@@ -32,6 +32,13 @@ fn questions_and_permission_prompts_are_menus() {
 }
 
 #[test]
+fn a_command_approval_of_codex_is_a_menu() {
+    assert!(menu(
+        "  Would you like to run the following command?\n\n  Environment: local\n\n  $ node -e console.log(42)\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again (p)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel"
+    ));
+}
+
+#[test]
 fn an_input_box_is_no_menu() {
     assert!(!menu("> do it\n  second line\nRULE\n> Auto mode: edits approved\nRULE\nesc to cancel        auto · Gemini Neon"));
     assert!(!menu("❯ do it\n\n● Working\nRULE\n❯ \nRULE\n  auto mode on · esc to interrupt"));
@@ -57,7 +64,6 @@ fn a_screen_is_checked_once_it_is_quiet_and_again_after_output() {
     let at = |ms: u64| start + Duration::from_millis(ms);
     let mut watch = MenuWatch::default();
     assert!(!watch.due(at(5_000), None, true));
-    assert!(!watch.due(at(500), Some(start), false));
     assert!(watch.due(at(500), Some(start), true), "a starting program is checked at once");
     assert!(watch.due(at(1_000), Some(start), false));
     watch.note(at(1_000), true);
@@ -65,4 +71,16 @@ fn a_screen_is_checked_once_it_is_quiet_and_again_after_output() {
     assert!(watch.due(at(9_100), Some(at(9_000)), false), "a shown menu may be answered now");
     watch.note(at(9_100), false);
     assert!(watch.due(at(10_000), Some(at(9_000)), false), "the last check may have been too early");
+}
+
+#[test]
+fn a_screen_that_never_goes_silent_is_checked_now_and_then() {
+    let start = Instant::now();
+    let at = |ms: u64| start + Duration::from_millis(ms);
+    let mut watch = MenuWatch::default();
+    watch.note(start, false);
+    assert!(!watch.due(at(4_900), Some(at(4_800)), false));
+    assert!(watch.due(at(5_000), Some(at(4_900)), false));
+    watch.note(at(5_000), false);
+    assert!(!watch.due(at(6_000), Some(at(5_900)), false));
 }

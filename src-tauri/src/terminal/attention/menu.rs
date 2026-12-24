@@ -17,6 +17,8 @@ const RULE_WIDTH: usize = 10;
 const SETTLE: Duration = Duration::from_millis(300);
 /// Silence before the screen of a started program is checked.
 const QUIET: Duration = Duration::from_secs(1);
+/// A screen that never goes silent (Codex keeps drawing under its question) is checked this often.
+const BUSY_RECHECK: Duration = Duration::from_secs(5);
 
 /// When the screen of a session was last checked for a menu, and what was found.
 #[derive(Debug, Default)]
@@ -35,8 +37,10 @@ impl MenuWatch {
     /// showed a menu, is checked without waiting for silence.
     pub(crate) fn due(&self, now: Instant, last_output: Option<Instant>, starting: bool) -> bool {
         let Some(output) = last_output else { return false };
+        let since = |at: Instant| now.saturating_duration_since(at);
         let changed = self.checked.is_none_or(|checked| checked < output + SETTLE);
-        changed && (starting || self.shown || now.saturating_duration_since(output) >= QUIET)
+        let overdue = self.checked.is_none_or(|checked| since(checked) >= BUSY_RECHECK);
+        changed && (starting || self.shown || overdue || since(output) >= QUIET)
     }
 
     pub(crate) fn note(&mut self, now: Instant, shown: bool) {
