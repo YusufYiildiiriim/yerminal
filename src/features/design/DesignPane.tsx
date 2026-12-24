@@ -163,7 +163,7 @@ export function DesignPane({ design }: { design: ReturnType<typeof useDesign> })
         >
           {requestCount > 0 ? `Requests (${requestCount})` : "Requests"}
         </button>
-        <DesignSkillPanel project={design.project} />
+        <DesignSkillPanel project={design.project} setupShown={!targetId && !url} />
         <button type="button" className="design-tool" aria-label="Clear design workspace" onClick={clear} title="Clear active marks and reset stage">Clear</button>
         <button type="button" className="design-tool" disabled={!targetId && !url} onClick={() => setRefresh((n) => n + 1)} title={url ? "Reload the page" : "Take a new frame of the app"}>Refresh</button>
         <button type="button" className="design-tool" aria-pressed={fullscreen} onClick={() => setFullscreen((on) => !on)} title={fullscreen ? "Back to the side (Esc)" : "Fill the window"}>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</button>
