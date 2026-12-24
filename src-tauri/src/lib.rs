@@ -122,6 +122,7 @@ pub fn run() {
             list_workspace_directory,
             search_workspace_files,
             read_workspace_text_file,
+            read_workspace_image_file,
             write_workspace_text_file,
             create_workspace_directory,
             watch_workspace_roots,
