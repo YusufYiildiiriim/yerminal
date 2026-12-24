@@ -31,8 +31,6 @@ type DiscardTarget = { label: string; paths: string[]; single: boolean };
 export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, onPendingChange, onOpenDiff, onOpenFile, onOpenCommitFile, onError }: { repoInfo: RepositoryInfo; refreshNonce: number; onBranchChanged: () => void; onPendingChange?: (root: string, pending: boolean) => void; onOpenDiff: (root: string, change: FileChange, staged: boolean, summary: string) => void; onOpenFile: (root: string, relativePath: string) => void; onOpenCommitFile: (root: string, commit: CommitInfo, file: CommitFileChange) => void; onError: (message: string) => void }) {
   const repoPath = repoInfo.root;
   const [changes, setChanges] = useState<FileChange[]>([]);
-  /** The commit draft lives in a ref: typing never re-renders this component or its change rows. */
-  const draftRef = useRef("");
   const [fileAction, setFileAction] = useState<{ path: string; action: string } | null>(null);
   const [publishSlot, setPublishSlot] = useState<HTMLElement | null>(null);
   // Mount points the merge UI portals into: Abort merge in the action row, Commit merge under the tabs, Conflicts above Merged.
@@ -187,13 +185,12 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
     return next;
   });
 
-  /** Commits the staged changes; resolves true when the commit was made, so the box can clear its message. */
+  /** Commits the staged changes; resolves true when the commit was made, so the box can clear its draft. */
   const commitStaged = async (message: string): Promise<boolean> => {
     if (!repoPath || !repoInfo || stagedChanges.length === 0 || !message.trim() || isCommitting) return false;
     setIsCommitting(true);
     try {
       const commitId = await invoke<string>("git_commit_staged", { path: repoPath, message });
-      draftRef.current = "";
       forceDependentsRef.current = true;
       await refresh();
       onError(`Created commit ${commitId.slice(0, 7)}`);
@@ -207,7 +204,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
   };
 
   useEffect(() => { void refresh(); }, [refresh, refreshNonce]);
-  useEffect(() => { draftRef.current = ""; setDiscardTarget(null); }, [repoPath]);
+  useEffect(() => { setDiscardTarget(null); }, [repoPath]);
 
   const renderChangeRow = (change: FileChange, staged: boolean, depth = -1) => { const rowKey = `${staged ? "staged" : "unstaged"}:${change.path}`; return <div className={`change-row${selectedKey === rowKey ? " selected" : ""}`} key={rowKey}>
     <button className="change-main-row" aria-current={selectedKey === rowKey ? "true" : undefined} onClick={() => { setSelectedKey(rowKey); onOpenDiff(repoInfo.root, change, staged, `${repoInfo.branch} · ${stagedChanges.length} staged · ${unstagedChanges.length} changed`); }} type="button" title={change.path} style={depth >= 0 ? { paddingLeft: 13 + depth * 12 } : undefined}>
@@ -295,7 +292,7 @@ export function GitRepositoryChanges({ repoInfo, refreshNonce, onBranchChanged, 
         {section === "changes" && <>
           {merging && <div ref={setCommitSlot} className="git-merge-commit-slot" />}
           {merging && <div ref={setPublishSlot} className="git-publish-slot" />}
-          {statusLoaded && !merging && stagedChanges.length > 0 && <CommitBox key={repoPath} draft={draftRef.current} stagedCount={stagedChanges.length} busy={isCommitting || Boolean(fileAction)} committing={isCommitting} onDraftChange={(message) => { draftRef.current = message; }} onCommit={commitStaged} />}
+          {statusLoaded && !merging && stagedChanges.length > 0 && <CommitBox key={repoPath} repoPath={repoPath} stagedCount={stagedChanges.length} busy={isCommitting || Boolean(fileAction)} committing={isCommitting} onCommit={commitStaged} />}
           {statusLoaded && !merging && stagedChanges.length === 0 && changes.length > 0 && <div className="git-commit-min">Stage a change to commit</div>}
           <div className="git-cards">
             {merging && <div ref={setConflictsSlot} className="git-merge-conflicts-slot" />}
