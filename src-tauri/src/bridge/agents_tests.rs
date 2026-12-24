@@ -268,6 +268,21 @@ fn spawn_echoes_the_permission_level_and_maps_its_errors() {
     })
 }
 
+#[test]
+fn spawn_takes_a_model_and_names_it_in_the_reply() {
+    block_on(async {
+        let mut rig = Rig::new().await;
+        let reply = rig.call("agent_spawn", json!({ "task": "t" })).await;
+        assert!(reply["result"].get("model").is_none(), "{reply}");
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "model": "opus" })).await;
+        assert_eq!(code(&reply), "bad_request", "the profile has no model flag");
+        rig.host.state().profiles[0].model_flag = Some("--model".into());
+        let reply = rig.call("agent_spawn", json!({ "task": "t", "model": "opus" })).await;
+        assert_eq!(reply["result"]["model"], "opus", "{reply}");
+        assert_eq!(rig.host.state().starts[1].args[1..3], ["--model", "opus"]);
+    })
+}
+
 /// Spawns a sub-agent from the terminal of the client process `caller` and gives it `pid`.
 async fn spawn_from(rig: &mut Rig, caller: u32, pid: u32) -> String {
     let reply = rig.call_from(Some(caller), "agent_spawn", json!({ "task": "nested" })).await;

@@ -48,6 +48,8 @@ pub struct SpawnRequest {
     pub tool: Option<String>,
     pub cwd: Option<String>,
     pub name: Option<String>,
+    /// Model for the program, passed through the profile's `model_flag` (default: the program's).
+    pub model: Option<String>,
     /// How much the sub-agent may do without asking (default `ask`).
     pub permission: Level,
 }
@@ -96,6 +98,9 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         .resolve_profile(&tool)
         .map_err(AgentError::Internal)?
         .ok_or_else(|| AgentError::UnknownProfile(tool.clone()))?;
+    if let Some(model) = &request.model {
+        command::check_model(&profile, model)?;
+    }
     let base = host.working_directory(parent).unwrap_or_default();
     let wanted = match request.cwd.as_deref().filter(|c| !c.trim().is_empty()) {
         Some(cwd) if std::path::Path::new(cwd).is_absolute() || base.is_empty() => cwd.to_owned(),
@@ -104,7 +109,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
     };
     let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
     let flags = command::permission_flags(host, &profile, request.permission, &cwd)?;
-    let args = command::arguments(&profile, None, flags, &request.task)?;
+    let args = command::arguments(&profile, request.model.as_deref(), flags, &request.task)?;
     let mut env = command::permission_env(&profile, request.permission);
     env.push((PARENT_ENV.to_owned(), parent.to_owned()));
     let record = AgentRecord {

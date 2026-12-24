@@ -3,7 +3,7 @@
 use super::{host, with_level, PARENT};
 use crate::agents::host::ResolvedProfile;
 use crate::agents::permission::{Level, PermissionArgs, PermissionEnv};
-use crate::agents::service::{self, PARENT_ENV};
+use crate::agents::service::{self, SpawnRequest, PARENT_ENV};
 use crate::agents::spawn::REPORT_NOTE;
 use crate::agents::{command, AgentError};
 
@@ -42,6 +42,47 @@ fn the_parts_follow_the_documented_order() {
     // Without a model neither its flag nor the model arguments appear.
     let without = command::arguments(&profile, None, Vec::new(), "t").unwrap();
     assert_eq!(without, strings(&["--own", "--allow", approve, "--prompt", &task]));
+}
+
+#[test]
+fn a_model_is_passed_on_even_when_it_is_not_listed() {
+    let host = host();
+    host.state().profiles.push(full_profile("all.exe"));
+    let request = SpawnRequest { model: Some("vendor/new-1.5:x@y_z".into()), ..with_level(Level::Ask, "all", "/work/repo") };
+    service::spawn(&host, PARENT, request).unwrap();
+    assert_eq!(host.state().starts[0].args[..4], strings(&["mini", "--own", "--model", "vendor/new-1.5:x@y_z"]));
+}
+
+#[test]
+fn a_malformed_model_is_refused_and_starts_nothing() {
+    let host = host();
+    host.state().profiles.push(full_profile("all.exe"));
+    let long = "m".repeat(65);
+    for model in ["", "-x", "--model", "a b", "a\"b", "a&b", "a%b", "\u{e7}", "a\nb", long.as_str()] {
+        let request = SpawnRequest { model: Some(model.into()), ..with_level(Level::Ask, "all", "/work/repo") };
+        let reply = service::spawn(&host, PARENT, request);
+        assert!(matches!(reply, Err(AgentError::BadRequest(_))), "{model:?}: {reply:?}");
+    }
+    assert!(host.state().starts.is_empty());
+    assert!(command::check_model(&full_profile("all.exe"), &"m".repeat(64)).is_ok());
+}
+
+#[test]
+fn a_profile_that_cannot_take_a_model_says_why() {
+    let mut profile = full_profile("all.exe");
+    let refused = |profile: &ResolvedProfile, part: &str| match command::check_model(profile, "x") {
+        Err(AgentError::BadRequest(message)) => assert!(message.contains(part), "{message}"),
+        other => panic!("{:?}: {other:?}", profile.args),
+    };
+    for args in [&["--model", "a"][..], &["--model=a"], &["-m", "a"], &["-m=a"], &["--use-model=a"]] {
+        profile.args = strings(args);
+        profile.model_flag = Some("--use-model".into());
+        refused(&profile, "already fixes its model");
+    }
+    profile.args = strings(&["--mode", "x", "--models"]);
+    assert!(command::check_model(&profile, "x").is_ok());
+    profile.model_flag = None;
+    refused(&profile, "no `model_flag`");
 }
 
 #[test]

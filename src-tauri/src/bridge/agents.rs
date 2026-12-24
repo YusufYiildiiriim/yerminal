@@ -3,14 +3,16 @@
 //! `not_in_terminal`. A terminal sees and controls only the sub-agents it started (others:
 //! `not_found`). The work is in [`crate::agents`].
 //!
-//! - `agent_spawn {task, tool?: "claude", cwd?, name?, permission?: "ask"}` ->
-//!   `{id, name, cwd, permission}`; starts the agent profile `tool` in a new terminal with `task` as
+//! - `agent_spawn {task, tool?: "claude", cwd?, name?, model?, permission?: "ask"}` ->
+//!   `{id, name, cwd, permission, model?}`; starts the agent profile `tool` in a new terminal with `task` as
 //!   its first prompt (`agent-spawned`). `cwd` is absolute or relative to the caller's folder
-//!   (default: the caller's folder). `permission` is `ask`, `edits` or `full`. Errors:
-//!   `unknown_profile`, `task_too_long`, `limit_reached` (8 running per terminal),
+//!   (default: the caller's folder). `permission` is `ask`, `edits` or `full`.
+//!   `model` (1 to 64 of `A-Z a-z 0-9 . _ : / @ -`, no leading `-`) goes to the program through the
+//!   profile's `model_flag`; `bad_request` when the profile has none or fixes its model. Errors:
+//!   `unknown_profile`, `task_too_long`, `limit_reached` (too many running, see `[limits]`),
 //!   `depth_limit` (the caller's agent tree is already `max_depth` deep), `permission_unsupported`
-//!   (the profile has no flags for the level), `permission_not_allowed` with `reason` `ceiling`
-//!   (above the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked
+//!   (the profile has no flags for the level), `permission_not_allowed` with `reason`
+//!   `above_parent` (above the level of the sub-agent that asks), `ceiling` (above the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked
 //!   worktree).
 //! - `agent_list {recursive?: false}` -> `{agents: [agent]}`: the direct sub-agents, or every
 //!   descendant when `recursive`.
@@ -145,21 +147,28 @@ struct SpawnParams {
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
     permission: Level,
 }
 
 async fn agent_spawn<C: AgentHost>(ctx: C, params: Value) -> MethodResult {
     let p: SpawnParams = parse(AGENT_SPAWN, params)?;
-    let permission = p.permission;
-    let request = SpawnRequest { task: p.task, tool: p.tool, cwd: p.cwd, name: p.name, permission };
+    let (permission, model) = (p.permission, p.model);
+    let request =
+        SpawnRequest { task: p.task, tool: p.tool, cwd: p.cwd, name: p.name, model: model.clone(), permission };
     reply_to_caller(ctx, move |host, parent| {
         let record = service::spawn(host, parent, request)?;
-        Ok(serde_json::json!({
+        let mut reply = serde_json::json!({
             "id": record.id,
             "name": record.name,
             "cwd": record.cwd,
             "permission": permission.as_str(),
-        }))
+        });
+        if let Some(model) = model {
+            reply["model"] = model.into();
+        }
+        Ok(reply)
     })
     .await
 }
