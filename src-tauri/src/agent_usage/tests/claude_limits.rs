@@ -96,6 +96,22 @@ fn a_missing_window_or_an_old_reading_does_not_replace_what_is_known() {
 }
 
 #[test]
+fn a_repeated_reading_keeps_the_time_of_the_values() {
+    let dir = folder();
+    capture(dir.path(), full(30.0, 20.0).as_bytes(), NOW).unwrap();
+    capture(dir.path(), full(30.0, 20.0).as_bytes(), NOW + 60).unwrap();
+    // Nor does an older, lower reading that changes nothing.
+    capture(dir.path(), full(12.0, 20.0).as_bytes(), NOW + 90).unwrap();
+    assert_eq!(stored(dir.path())["written_at"], NOW);
+    // Unchanged values are still reported, with their real age.
+    let limits = stored_limits(&dir.path().join(LIMITS_FILE), (NOW + 90) * 1000).unwrap();
+    assert_eq!((limits.primary.unwrap().remaining_percent, limits.observed_at_ms), (Some(70.0), NOW * 1000));
+
+    capture(dir.path(), full(31.0, 20.0).as_bytes(), NOW + 120).unwrap();
+    assert_eq!(stored(dir.path())["written_at"], NOW + 120);
+}
+
+#[test]
 fn nothing_is_stored_while_the_setting_is_off() {
     let dir = tempfile::tempdir().unwrap();
     assert!(capture(dir.path(), full(10.0, 20.0).as_bytes(), NOW).is_none());
