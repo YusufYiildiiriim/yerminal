@@ -10,7 +10,7 @@ const HINT_LINES: usize = 3;
 /// Most rows between the marked choice and the key hint.
 const MENU_ROWS: usize = 24;
 /// Characters in front of the marked choice.
-const MARKERS: [char; 3] = ['❯', '›', '>'];
+pub(super) const MARKERS: [char; 3] = ['❯', '›', '>'];
 /// A run of this many line characters separates parts of the screen.
 const RULE_WIDTH: usize = 10;
 /// Output younger than this at a check may not be drawn completely: it is checked again.
@@ -51,12 +51,17 @@ impl MenuWatch {
 
 /// Whether a `cols` x `rows` terminal that got `data` shows a menu.
 pub(crate) fn shows_menu(data: &[u8], cols: u16, rows: u16) -> bool {
+    let parser = parse(data, cols, rows);
+    let screen: Vec<String> = parser.screen().rows(0, cols.max(2)).collect();
+    is_menu(&screen)
+}
+
+pub(super) fn parse(data: &[u8], cols: u16, rows: u16) -> vt100::Parser {
     let rows = NonZeroU16::new(rows.max(2)).unwrap_or(NonZeroU16::MIN);
     let cols = NonZeroU16::new(cols.max(2)).unwrap_or(NonZeroU16::MIN);
     let mut parser = vt100::Parser::new(rows, cols, 0);
     parser.process(data);
-    let screen: Vec<String> = parser.screen().rows(0, cols.get()).collect();
-    is_menu(&screen)
+    parser
 }
 
 /// A key hint near the end (`enter to confirm`), above it a marked choice (`❯ Yes`) next to another
@@ -85,7 +90,7 @@ fn is_key_hint(line: &str) -> bool {
     enter || line.contains("esc to cancel") || line.contains("esc back")
 }
 
-fn is_rule(line: &str) -> bool {
+pub(super) fn is_rule(line: &str) -> bool {
     line.trim().chars().take_while(|c| matches!(c, '─' | '━' | '═' | '╰' | '└')).count() >= RULE_WIDTH
 }
 

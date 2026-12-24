@@ -3,6 +3,7 @@
 
 mod draft;
 mod inbox;
+mod input_box;
 mod menu;
 mod monitor;
 mod signal;
@@ -26,6 +27,8 @@ use super::agent_chain::AgentProcesses;
 use draft::Draft;
 use inbox::{Inbox, KeyedLines};
 pub(crate) use inbox::{CONFIRM_KEY, NEWS_KEY};
+use input_box::InputBox;
+pub(super) use input_box::input_box;
 use menu::MenuWatch;
 pub(super) use menu::shows_menu;
 use signal::AttentionSignalParser;
@@ -134,9 +137,10 @@ impl SessionAttention {
     pub(super) fn observe_input(&self, data: &str) {
         if is_user_input(data) {
             let mut state = self.state();
-            state.tracker.on_input(Instant::now());
+            let now = Instant::now();
+            state.tracker.on_input(now);
             if !state.menu.shown() {
-                state.draft.observe(data);
+                state.draft.observe(now, data);
             }
         }
     }
@@ -173,6 +177,18 @@ impl SessionAttention {
 
     pub(super) fn note_menu(&self, now: Instant, shown: bool) {
         self.state().menu.note(now, shown);
+    }
+
+    /// Whether only text the user may not have submitted keeps a queued line back, and the screen
+    /// should be asked about it now.
+    pub(super) fn draft_due(&self, now: Instant) -> bool {
+        let state = self.state();
+        !state.inbox.is_empty() && !state.menu.shown() && state.draft.due(now)
+    }
+
+    /// Notes the input box a screen taken at `now` shows.
+    pub(super) fn note_box(&self, now: Instant, shown: InputBox) {
+        self.state().draft.note_box(now, shown);
     }
 
     /// A program that started, showed little and went silent waits for input.

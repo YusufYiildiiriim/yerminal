@@ -136,6 +136,53 @@ fn a_menu_the_monitor_did_not_see_yet_gets_no_line_either() {
     assert!(manager.is_confirming("s1") && !manager.line_typed("s1", "a1"));
 }
 
+/// An idle agent whose screen shows `screen`, with a line queued after the user typed `keys`.
+fn typed_before_a_line(screen: &str, keys: &[&str]) -> (SessionManager, Written) {
+    let (manager, written) = program("");
+    let attention = &manager.sessions["s1"].attention;
+    attention.mark_started();
+    keys.iter().for_each(|key| attention.observe_input(key));
+    show(&manager, screen);
+    queue_for_waiting(&manager);
+    (manager, written)
+}
+
+/// Looks at the screens `seconds` after the last key, twice, and delivers.
+fn deliver_after(manager: &SessionManager, seconds: u64) {
+    assert!(manager.draft_checks(Instant::now()).is_empty(), "the user may still be typing");
+    for second in [seconds, seconds + 1] {
+        assert_eq!(manager.draft_checks(Instant::now() + Duration::from_secs(second)).len(), 1);
+        manager.input("s1").unwrap().check_draft();
+    }
+    deliver(manager);
+}
+
+const BOX: &str = "\x1b[2J\x1b[Hdone\r\n────────────\r\n❯ TEXT\r\n────────────\r\n  auto";
+
+#[test]
+fn a_key_that_answered_an_unnoticed_menu_does_not_hold_a_line_back() {
+    let (manager, written) = typed_before_a_line(&BOX.replace("TEXT", ""), &["1"]);
+    deliver_after(&manager, 3);
+    assert_eq!(text(&written), "Sub-agent done.\r");
+}
+
+#[test]
+fn text_the_user_deleted_does_not_hold_a_line_back() {
+    let (manager, written) = typed_before_a_line(&BOX.replace("TEXT", ""), &["h", "i", "\x1b", "\x1b"]);
+    deliver_after(&manager, 3);
+    assert_eq!(text(&written), "Sub-agent done.\r");
+}
+
+#[test]
+fn text_still_in_the_box_holds_a_line_back() {
+    let (manager, written) = typed_before_a_line(&BOX.replace("TEXT", "hi"), &["h", "i"]);
+    assert!(!manager.draft_checks(Instant::now() + Duration::from_secs(3)).is_empty());
+    manager.input("s1").unwrap().check_draft();
+    manager.input("s1").unwrap().check_draft();
+    deliver(&manager);
+    assert_eq!(text(&written), "");
+}
+
 #[test]
 fn a_line_for_a_starting_program_waits_for_its_first_screen() {
     let (manager, written) = program("loading");

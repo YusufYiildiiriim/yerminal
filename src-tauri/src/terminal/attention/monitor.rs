@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::{detect_idle, AttentionNotice};
 use crate::terminal::resources::{roots_with_descendants, TerminalProcessRoot};
+use crate::terminal::session::TerminalInput;
 use crate::terminal::SessionManager;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -27,9 +28,11 @@ pub fn spawn_attention_monitor(app: AppHandle) {
                 thread::sleep(TICK);
                 // Always run: queued sub-agent lines need the waiting state even when the user
                 // turned idle notifications off; only the notice itself follows the setting.
-                check_menus(&app);
+                // The screens that changed are checked for a menu.
+                each_input(&app, |manager| manager.menu_checks(Instant::now()), TerminalInput::check_menu);
                 check_idle_sessions(&app, &mut system);
-                deliver_queued_lines(&app);
+                each_input(&app, |manager| manager.draft_checks(Instant::now()), TerminalInput::check_draft);
+                each_input(&app, SessionManager::deliverable, TerminalInput::deliver_queued);
             }
         });
     if let Err(error) = spawned {
@@ -37,18 +40,16 @@ pub fn spawn_attention_monitor(app: AppHandle) {
     }
 }
 
-/// Looks for a menu on the screens that changed, outside the manager lock.
-fn check_menus(app: &AppHandle) {
+/// Runs `act` on the sessions `select` picks, outside the manager lock.
+fn each_input(app: &AppHandle, select: impl Fn(&SessionManager) -> Vec<TerminalInput>, act: impl Fn(&TerminalInput)) {
     let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
         return;
     };
     let due = match manager.lock() {
-        Ok(manager) => manager.menu_checks(Instant::now()),
+        Ok(manager) => select(&manager),
         Err(_) => return,
     };
-    for input in due {
-        input.check_menu();
-    }
+    due.iter().for_each(act);
 }
 
 fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
@@ -97,20 +98,5 @@ fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
                 let _ = app.emit("terminal-attention", notice);
             });
         }
-    }
-}
-
-/// Types and submits the queued lines of every session whose agent program runs and can take
-/// them, outside the manager lock.
-fn deliver_queued_lines(app: &AppHandle) {
-    let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
-        return;
-    };
-    let due = match manager.lock() {
-        Ok(manager) => manager.deliverable(),
-        Err(_) => return,
-    };
-    for input in due {
-        input.deliver_queued();
     }
 }

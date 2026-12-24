@@ -7,7 +7,7 @@ use tauri::AppHandle;
 
 use super::{validate_terminal_input, SessionManager, SpawnOptions, TerminalInfo, TerminalInput, TerminalSession};
 use crate::terminal::agent_chain::AgentProcess;
-use crate::terminal::attention::shows_menu;
+use crate::terminal::attention::{input_box, shows_menu};
 use crate::terminal::input::{Line, LineError};
 use crate::terminal::launch::{resolve_program, resolve_working_directory};
 use crate::terminal::profiles::find_agent_profile;
@@ -102,6 +102,16 @@ impl TerminalInput {
         }
     }
 
+    /// Looks whether the text the user typed is still in the input box. A menu hides the box.
+    pub(in crate::terminal) fn check_draft(&self) {
+        if self.0.line_ready().is_err() {
+            return;
+        }
+        let now = Instant::now();
+        let source = self.0.screen_source();
+        self.0.attention.note_box(now, input_box(source.data.as_bytes(), source.cols, source.rows));
+    }
+
     /// Types the queued lines as one line. What could not be submitted stays queued.
     pub(in crate::terminal) fn deliver_queued(&self) {
         if self.0.line_ready().is_err() {
@@ -186,6 +196,15 @@ impl SessionManager {
         let sessions = self.sessions.values().inspect(|session| session.attention.settle_start(now));
         sessions
             .filter(|session| session.attention.menu_due(now))
+            .map(|session| TerminalInput(Arc::clone(session)))
+            .collect()
+    }
+
+    /// Sessions with a queued line that waits for text the user may not have submitted.
+    pub(in crate::terminal) fn draft_checks(&self, now: Instant) -> Vec<TerminalInput> {
+        self.sessions
+            .values()
+            .filter(|session| session.attention.draft_due(now))
             .map(|session| TerminalInput(Arc::clone(session)))
             .collect()
     }

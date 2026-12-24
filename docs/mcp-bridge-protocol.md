@@ -224,7 +224,10 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
   shows a menu with `needs_confirmation`; nothing is typed. For a program that just started it waits
   until the first screen is complete (at most 15 seconds).
 - Lines typed without a call (reports, opened sub-agents, confirmations) also wait while the user has
-  unsent text in the terminal, judged from the keys typed since the last Enter.
+  unsent text in the terminal. The keys typed since the last Enter tell that there may be text;
+  while a line waits, the input box on the screen decides. Text that is seen there holds the line
+  back without a time limit, an empty box lets it through after a few seconds. When the screen shows
+  no input box of a known look, the text counts as gone five minutes after the last key.
 - Lines are typed only while an agent program runs in the terminal; that is checked right before the
   text and again right before Enter, so a line never becomes a shell command. The screen is checked
   for a menu at the same two moments, so Enter never picks a choice of a recognized menu. In a shell the agent
