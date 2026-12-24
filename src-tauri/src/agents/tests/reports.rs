@@ -45,8 +45,7 @@ fn a_report_is_stored_announced_and_queued_for_the_parent() {
     service::report(&host, &id, Report { status: ReportStatus::Blocked, summary: "need a key".into() }).unwrap();
     let queued = host.queued_for(PARENT);
     assert_eq!(queued.len(), 1);
-    assert!(queued[0].contains(&id) && queued[0].contains("reported blocked"), "{queued:?}");
-    assert!(queued[0].is_ascii());
+    assert!(queued[0] == format!("t is blocked. Read its report with agent_status ({id})."), "{queued:?}");
 }
 
 #[test]
@@ -129,10 +128,43 @@ fn the_watcher_follows_waiting_and_exit() {
     let record = host.registry().owned(PARENT, &id).unwrap();
     assert_eq!(record.final_text.as_deref(), Some("last words"));
     let queued = host.queued_for(PARENT);
-    assert!(queued.len() == 1 && queued[0].contains("exited without a report"), "{queued:?}");
+    assert!(queued == [format!("t closed without a report. Read its screen with agent_read ({id}).")], "{queued:?}");
+    service::status(&host, PARENT, &id).unwrap();
+    assert!(host.queued_for(PARENT).is_empty(), "the parent saw the exit");
     // Exited agents are no longer watched.
     watcher::tick(&host);
     assert_eq!(host.events_named(STATUS_EVENT).len(), events.len());
+}
+
+#[test]
+fn the_line_says_how_the_sub_agent_ended() {
+    let host = host();
+    let id = spawn(&host, "t");
+    for (status, outcome) in
+        [(ReportStatus::Done, "finished"), (ReportStatus::Blocked, "is blocked"), (ReportStatus::Failed, "could not finish")]
+    {
+        service::report(&host, &id, Report { status, summary: "s".into() }).unwrap();
+        assert_eq!(
+            host.queued_for(PARENT),
+            [format!("t {outcome}. Read its report with agent_status ({id}).")]
+        );
+    }
+}
+
+/// A waiter reads the result the moment it is recorded; a line queued after that would be stale.
+#[test]
+fn the_notice_is_queued_before_the_result_can_be_read() {
+    let host = host();
+    let reported = spawn(&host, "t");
+    let exited = spawn(&host, "u");
+    service::report(&host, &reported, done("ok")).unwrap();
+    host.set_running(&exited, Some(false));
+    watcher::tick(&host);
+    assert_eq!(host.queued_for(PARENT).len(), 2);
+    assert_eq!(host.state().queued_late, Vec::<String>::new());
+    let result = block_on(service::wait(&host, PARENT, None, Duration::from_secs(20))).unwrap();
+    assert_eq!(result["done"].as_array().unwrap().len(), 2);
+    assert!(host.queued_for(PARENT).is_empty());
 }
 
 #[test]

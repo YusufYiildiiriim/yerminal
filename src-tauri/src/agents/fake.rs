@@ -23,6 +23,8 @@ pub struct State {
     pub close_error: Option<String>,
     /// `(terminal, key, line)`.
     pub queued: Vec<(String, String, String)>,
+    /// Keys queued when their sub-agent was already recorded as finished (a waiter may have read it).
+    pub queued_late: Vec<String>,
     pub running: HashMap<String, bool>,
     pub waiting: HashSet<String>,
     pub events: Vec<(String, Value)>,
@@ -180,7 +182,11 @@ impl AgentHost for FakeHost {
     }
 
     fn queue_line(&self, terminal: &str, key: &str, line: &str) {
+        let late = self.registry.find(key).is_some_and(|agent| agent.finished());
         let mut state = self.state();
+        if late {
+            state.queued_late.push(key.into());
+        }
         state.queued.retain(|(t, k, _)| !(t == terminal && k == key));
         state.queued.push((terminal.into(), key.into(), line.into()));
     }

@@ -128,6 +128,11 @@ impl AgentRegistry {
         self.agents.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The sub-agent `id`, whoever started it.
+    pub fn find(&self, id: &str) -> Option<AgentRecord> {
+        self.lock().iter().find(|a| a.id == id).cloned()
+    }
+
     /// Whether the terminal `id` is a sub-agent.
     pub fn is_sub_agent(&self, id: &str) -> bool {
         self.lock().iter().any(|a| a.id == id)

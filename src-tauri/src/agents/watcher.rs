@@ -28,12 +28,21 @@ pub fn tick<H: AgentHost>(host: &H) {
         } else {
             host.screen(&id).map(|source| last_lines(source.data.as_bytes(), source.cols, source.rows, MAX_LINES))
         };
+        // Queued before the exit is recorded: a waiter it wakes reads it and withdraws the notice.
+        let unreported = registry.find(&id).filter(|record| !running && record.report.is_none());
+        if let Some(record) = &unreported {
+            host.queue_line(&record.parent, &id, &report_line(record));
+        }
         let Some(record) = registry.observe(&id, running, waiting, final_text) else {
+            if let Some(record) = &unreported {
+                host.withdraw_line(&record.parent, &id);
+            }
             continue;
         };
-        host.emit(STATUS_EVENT, status_payload(&record));
-        if !running && record.report.is_none() {
-            host.queue_line(&record.parent, &record.id, &report_line(&record));
+        if unreported.is_some() && record.report.is_some() {
+            // Its report arrived in between; the notice must not claim there is none.
+            host.queue_line(&record.parent, &id, &report_line(&record));
         }
+        host.emit(STATUS_EVENT, status_payload(&record));
     }
 }

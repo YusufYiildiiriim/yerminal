@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::host::{AgentHost, ResolvedProfile, StartSpec};
 use super::permission::{self, Level, NotAllowed, PermissionError};
-use super::registry::{AgentRecord, AgentStatus, RegistryError, Report};
+use super::registry::{AgentRecord, AgentStatus, RegistryError, Report, ReportStatus};
 use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
 use super::spawn::{display_name, task_args, TaskError};
 use super::AgentError;
@@ -163,9 +163,9 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
     Ok(record)
 }
 
-/// The views of `records`; their reports count as read, so their queued notices are withdrawn.
+/// The views of `records`; how they finished counts as read, so their queued notices are withdrawn.
 pub fn views_read<H: AgentHost>(host: &H, parent: &str, records: &[AgentRecord]) -> Vec<Value> {
-    for record in records.iter().filter(|r| r.report.is_some()) {
+    for record in records.iter().filter(|r| r.finished()) {
         host.withdraw_line(parent, &record.id);
     }
     let registry = host.registry();
@@ -283,17 +283,16 @@ pub async fn wait<H: AgentHost>(
     Ok(json!({ "done": views_read(host, parent, &done), "running": views_read(host, parent, &running) }))
 }
 
-/// The line typed into the parent's terminal when a sub-agent reports (English, one line).
+/// The line typed into the parent's terminal when a sub-agent finished (English, one line).
 pub fn report_line(record: &AgentRecord) -> String {
-    match &record.report {
-        Some(report) => format!(
-            "Sub-agent \"{}\" ({}) reported {}. Call agent_status or agent_wait to read the report.",
-            record.name,
-            record.id,
-            report.status.as_str()
-        ),
-        None => format!("Sub-agent \"{}\" ({}) exited without a report. Call agent_read to see its output.", record.name, record.id),
-    }
+    let AgentRecord { id, name, .. } = record;
+    let outcome = match record.report.as_ref().map(|report| report.status) {
+        Some(ReportStatus::Done) => "finished",
+        Some(ReportStatus::Blocked) => "is blocked",
+        Some(ReportStatus::Failed) => "could not finish",
+        None => return format!("{name} closed without a report. Read its screen with agent_read ({id})."),
+    };
+    format!("{name} {outcome}. Read its report with agent_status ({id}).")
 }
 
 /// `agent_report` from the sub-agent terminal `child` to its parent; see [`report_to`].
@@ -301,8 +300,9 @@ pub fn report<H: AgentHost>(host: &H, child: &str, report: Report) -> Result<Val
     report_to(host, child, report, None)
 }
 
-/// `agent_report` from the sub-agent terminal `child`: stores it, wakes the waiters, emits
-/// `agent-status` and queues the notice for the parent, or for the ancestor `to` when given.
+/// `agent_report` from the sub-agent terminal `child`: queues the notice for the parent, or for
+/// the ancestor `to` when given, stores the report, wakes the waiters and emits `agent-status`.
+/// The notice comes first: a waiter that reads the report at once then withdraws it.
 pub fn report_to<H: AgentHost>(host: &H, child: &str, report: Report, to: Option<&str>) -> Result<Value, AgentError> {
     if report.summary.chars().count() > MAX_SUMMARY_CHARS {
         return Err(AgentError::BadRequest(format!("The summary is longer than {MAX_SUMMARY_CHARS} characters")));
@@ -316,8 +316,11 @@ pub fn report_to<H: AgentHost>(host: &H, child: &str, report: Report, to: Option
             return Err(AgentError::BadRequest(format!("`{to}` is not an ancestor of this agent")));
         }
     }
-    let record = registry.report(child, report)?;
+    let mut announced = registry.find(child).ok_or(AgentError::NotASubAgent)?;
+    announced.report = Some(report.clone());
+    let reader = to.unwrap_or(&announced.parent);
+    host.queue_line(reader, child, &report_line(&announced));
+    let record = registry.report(child, report).inspect_err(|_| host.withdraw_line(reader, child))?;
     host.emit(STATUS_EVENT, status_payload(&record));
-    host.queue_line(to.unwrap_or(&record.parent), &record.id, &report_line(&record));
     Ok(json!({ "accepted": true }))
 }
