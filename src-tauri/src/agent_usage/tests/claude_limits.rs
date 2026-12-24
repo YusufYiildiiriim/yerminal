@@ -1,5 +1,5 @@
 use super::super::claude_limits::{capture, parse_status_input, stored_limits, CAPTURE_FLAG, LIMITS_FILE, MAX_INPUT_BYTES};
-use super::super::status_line::SETTINGS_FILE;
+use super::super::status_line::RECORD_FILE;
 use super::*;
 
 const NOW: i64 = 1_790_000_000;
@@ -24,7 +24,7 @@ fn full(used_5h: f64, used_7d: f64) -> String {
 /// A data folder with the capture switched on.
 fn folder() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join(SETTINGS_FILE), "{}").unwrap();
+    fs::write(dir.path().join(RECORD_FILE), r#"{"settings_file":"x","command":"y","on":true}"#).unwrap();
     dir
 }
 
@@ -64,7 +64,7 @@ fn the_file_holds_only_percentages_reset_times_and_the_write_time() {
     );
     let mut names: Vec<_> = fs::read_dir(dir.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
     names.sort();
-    assert_eq!(names, [LIMITS_FILE, SETTINGS_FILE], "no temporary file is left");
+    assert_eq!(names, [LIMITS_FILE, RECORD_FILE], "no temporary file is left");
 }
 
 #[test]
@@ -116,6 +116,9 @@ fn nothing_is_stored_while_the_setting_is_off() {
     let dir = tempfile::tempdir().unwrap();
     assert!(capture(dir.path(), full(10.0, 20.0).as_bytes(), NOW).is_none());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    // Nor while the status line still waits to be removed.
+    fs::write(dir.path().join(RECORD_FILE), r#"{"settings_file":"x","command":"y","on":false}"#).unwrap();
+    assert!(capture(dir.path(), full(10.0, 20.0).as_bytes(), NOW).is_none());
 }
 
 #[test]

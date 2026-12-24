@@ -6,7 +6,7 @@
 //! ignores every failure, so Claude never notices it.
 
 use super::report::{remaining_window, LimitSnapshot, LimitWindow};
-use super::status_line::SETTINGS_FILE;
+use super::status_line::is_on;
 use super::types::CodexRateWindow;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,7 +14,7 @@ use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 
 pub const CAPTURE_FLAG: &str = "--claude-usage-capture";
-/// The last known limits, next to the settings file that switches the capture on.
+/// The last known limits, next to the record that switches the capture on.
 pub const LIMITS_FILE: &str = "claude-limits.json";
 /// Larger input is dropped unread; the real one is a few KB.
 pub(super) const MAX_INPUT_BYTES: u64 = 256 * 1024;
@@ -78,10 +78,10 @@ pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// Stores the limits found in `input`. Does nothing while the settings file is missing: the "Agent
-/// usage" setting is off, and only a session started before that still calls.
+/// Stores the limits found in `input`. Does nothing while the status line is off: only a session that
+/// has not read its settings again still calls.
 pub(super) fn capture(dir: &Path, input: impl Read, now: i64) -> Option<()> {
-    if !dir.join(SETTINGS_FILE).is_file() {
+    if !is_on(dir) {
         return None;
     }
     let mut bytes = Vec::new();

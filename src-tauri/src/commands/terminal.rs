@@ -48,11 +48,11 @@ pub(crate) async fn agent_usage_snapshot(
     .map_err(|_| "Agent usage task failed".to_owned())?
 }
 
-/// Mirrors the "Agent usage" setting to the backend, which adds a status line to new Claude
-/// sessions while it is on (see `agent_usage`).
+/// Adds yerminal's status line to the user's Claude settings, or takes it out again. `enabled` is true
+/// only while the "Agent usage" setting is on and the user has allowed the change.
 #[tauri::command(async)]
-pub(crate) fn configure_agent_usage(app: tauri::AppHandle, enabled: bool) {
-    crate::agent_usage::configure(&app, enabled);
+pub(crate) fn configure_claude_status_line(app: tauri::AppHandle, enabled: bool) -> crate::agent_usage::StatusLineReport {
+    crate::agent_usage::configure(&app, enabled)
 }
 
 /// Attaches `on_output` as the session's output channel and returns the history

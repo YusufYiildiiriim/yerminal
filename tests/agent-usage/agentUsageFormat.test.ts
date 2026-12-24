@@ -39,10 +39,10 @@ describe("agent usage formatting", () => {
   });
 
   it("gives a reason for missing data that fits the agent", () => {
-    expect(unavailableNote({ id: "claude", supported: true })).toMatch(/after the first reply .*Pro or Max plan/);
-    expect(unavailableNote({ id: "agy", supported: false })).toMatch(/^Not available: Antigravity/);
-    expect(unavailableNote({ id: "custom", supported: false })).toBe("Not available for this tool.");
-    expect(unavailableNote({ id: "codex", supported: true })).toMatch(/after the next run/);
+    expect(unavailableNote({ id: "claude", supported: true }, "claude note")).toBe("claude note");
+    expect(unavailableNote({ id: "agy", supported: false }, "claude note")).toMatch(/^Not available: Antigravity/);
+    expect(unavailableNote({ id: "custom", supported: false }, "claude note")).toBe("Not available for this tool.");
+    expect(unavailableNote({ id: "codex", supported: true }, "claude note")).toMatch(/after the next run/);
   });
 
   it("states what a total covers: input, output and cache, with cache counted separately", () => {

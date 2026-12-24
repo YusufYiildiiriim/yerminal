@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { resetClockLabel, resetsInLabel, unavailableNote, type AgentUsage, type LimitWindow, type ModelUsage } from "./agentUsageFormat";
+import { claudeLimitsNote, useClaudeStatusLineReport } from "./claudeStatusLine";
 import type { UsageState } from "./useAgentUsagePoll";
 import "./agent-usage-popover.css";
 
@@ -51,8 +52,9 @@ export function AgentUsagePopover({ usage, busiestId }: { usage: UsageState; bus
 }
 
 function AgentBody({ agent }: { agent: AgentUsage }) {
+  const note = unavailableNote(agent, claudeLimitsNote(useClaudeStatusLineReport()));
   if (!agent.available) {
-    return <div className="usage-pop-body" role="region" aria-label={`${agent.name} usage`}><p className="usage-pop-empty">{unavailableNote(agent)}</p></div>;
+    return <div className="usage-pop-body" role="region" aria-label={`${agent.name} usage`}><p className="usage-pop-empty">{note}</p></div>;
   }
   const windows = agent.limits ? [agent.limits.primary, agent.limits.secondary] : [];
   const fiveHour = windows.find((window) => window?.windowMinutes === FIVE_HOUR_MINUTES) ?? null;
@@ -60,7 +62,7 @@ function AgentBody({ agent }: { agent: AgentUsage }) {
   const topModel = agent.models.reduce<ModelUsage | null>((best, model) => (!best || model.total > best.total ? model : best), null)?.model ?? null;
 
   return <div className="usage-pop-body" role="region" aria-label={`${agent.name} usage`}>
-    {agent.limitsSupported && !agent.limits && <p className="usage-pop-empty">{unavailableNote(agent)}</p>}
+    {agent.limitsSupported && !agent.limits && <p className="usage-pop-empty">{note}</p>}
     <LimitCard title="5-hour window" window={fiveHour} limitsSupported={agent.limitsSupported} />
     <LimitCard title="Weekly" window={weekly} limitsSupported={agent.limitsSupported} />
     <div className="usage-pop-card usage-pop-model">

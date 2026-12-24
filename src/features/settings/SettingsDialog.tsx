@@ -4,11 +4,12 @@ import { ReleaseNotesDialog } from "../releaseNotes/ReleaseNotesDialog";
 import { AboutSection, ReleaseSection } from "./SettingsAboutRelease";
 import { DEFAULT_LANGUAGES, EDITOR_LANGUAGES, type EditorLanguageId } from "../editor/editorLanguages";
 import { INTERFACE_SIZES, type InterfaceSize } from "./interfaceSize";
+import { claudeStatusLineProblem, useClaudeStatusLineReport } from "../agent-usage/claudeStatusLine";
 import { DEFAULT_TERMINAL_SCROLLBACK, normalizeTerminalScrollback, TERMINAL_SCROLLBACK_OPTIONS } from "../terminal/terminalScrollback";
 import { normalizeTerminalGpuRendering } from "../terminal/terminalGpuRendering";
 
 export type ThemeId = "ember" | "obsidian" | "nordic" | "foundry";
-export type AppSettings = { theme: ThemeId; editorFontFamily: string; editorFontSize: number; terminalFontFamily: string; terminalFontSize: number; quickOpenScope: "active" | "all"; rootFolderExpansion?: "single" | "independent"; autoSave: boolean; agentUsageEnabled: boolean; editorMinimap?: boolean; enabledLanguages?: readonly EditorLanguageId[]; languageSetupComplete?: boolean; interfaceSize?: InterfaceSize; terminalUseDefaults?: boolean; terminalDefaultPath?: string; terminalDefaultGroup?: string; terminalRestoreOnStartup?: boolean; terminalAgentNotifications?: boolean; terminalDetectIdleAgents?: boolean; terminalScrollback?: number; terminalGpuRendering?: boolean; appsPerWorkspace?: boolean };
+export type AppSettings = { theme: ThemeId; editorFontFamily: string; editorFontSize: number; terminalFontFamily: string; terminalFontSize: number; quickOpenScope: "active" | "all"; rootFolderExpansion?: "single" | "independent"; autoSave: boolean; agentUsageEnabled: boolean; claudeStatusLine?: "allowed" | "denied"; editorMinimap?: boolean; enabledLanguages?: readonly EditorLanguageId[]; languageSetupComplete?: boolean; interfaceSize?: InterfaceSize; terminalUseDefaults?: boolean; terminalDefaultPath?: string; terminalDefaultGroup?: string; terminalRestoreOnStartup?: boolean; terminalAgentNotifications?: boolean; terminalDetectIdleAgents?: boolean; terminalScrollback?: number; terminalGpuRendering?: boolean; appsPerWorkspace?: boolean };
 /** Supported font sizes (px) for the editor and terminal; also used when loading stored settings. */
 export const MIN_FONT_SIZE = 8;
 export const MAX_FONT_SIZE = 32;
@@ -54,12 +55,14 @@ export function SettingsDialog({ settings, shortcuts, onSettingsChange, onClose,
     if (allNotesOpen) return;
     if (focusAllNotesOnReturn.current) { focusAllNotesOnReturn.current = false; allNotesRef.current?.focus(); }
     else closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } };
+    // A question on top of Settings takes Escape for itself.
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape" && !document.querySelector('[role="alertdialog"]')) { event.preventDefault(); event.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose, allNotesOpen]);
 
   const enabledLanguages = settings.enabledLanguages ?? DEFAULT_LANGUAGES;
+  const claudeProblem = claudeStatusLineProblem(useClaudeStatusLineReport());
   const rows: SettingRow[] = [
     ...EDITOR_LANGUAGES.map((language): SettingRow => ({ id: "language-" + language.id, section: "languages", label: language.label, control: <input className="settings-toggle" type="checkbox" aria-label={"Enable " + language.label} checked={enabledLanguages.includes(language.id)} onChange={(event) => onSettingsChange({ ...settings, languageSetupComplete: true, enabledLanguages: event.currentTarget.checked ? [...enabledLanguages, language.id] : enabledLanguages.filter((id) => id !== language.id) })} /> })),
     { id: "theme", section: "appearance", label: "Theme", description: "Colors for the whole window.", control: <div className="settings-seg" role="group" aria-label="Theme">{themes.map((theme) => <button key={theme.id} type="button" aria-label={theme.label} aria-pressed={settings.theme === theme.id} onClick={() => onSettingsChange({ ...settings, theme: theme.id })}>{theme.short}</button>)}</div> },
@@ -81,7 +84,8 @@ export function SettingsDialog({ settings, shortcuts, onSettingsChange, onClose,
     { id: "terminal-default-path", section: "terminal", label: "Terminal default path", description: "Folder for new terminals while defaults are used. Empty keeps the workspace root.", control: <input className="settings-text" type="text" aria-label="Terminal default path" placeholder="Workspace root" value={settings.terminalDefaultPath ?? ""} maxLength={500} onChange={(event) => onSettingsChange({ ...settings, terminalDefaultPath: event.currentTarget.value })} /> },
     { id: "terminal-default-group", section: "terminal", label: "Terminal default group", description: "Group for new terminals while defaults are used. Empty keeps the active group. A name that matches no group creates one.", control: <input className="settings-text" type="text" aria-label="Terminal default group" placeholder="Active group" value={settings.terminalDefaultGroup ?? ""} maxLength={80} onChange={(event) => onSettingsChange({ ...settings, terminalDefaultGroup: event.currentTarget.value })} /> },
     { id: "apps-per-workspace", section: "apps", label: "Apps per workspace", description: "Each workspace keeps its own apps, marks and placement. Switching workspaces hides the other workspace's app windows; they stay open and come back with it.", control: <input className="settings-toggle" type="checkbox" aria-label="Apps per workspace" checked={settings.appsPerWorkspace === true} onChange={(event) => onSettingsChange({ ...settings, appsPerWorkspace: event.currentTarget.checked })} /> },
-    { id: "agent-usage", section: "terminal", label: "Agent usage", description: "Reads local Codex and Claude Code log files to show token use and limits. While on, Claude sessions started from yerminal also get a status line that stores their limit percentages on this computer, unless you have your own; turn this off to stop it. Nothing is sent over the network.", control: <input className="settings-toggle" type="checkbox" aria-label="Agent usage" checked={settings.agentUsageEnabled} onChange={(event) => onSettingsChange({ ...settings, agentUsageEnabled: event.currentTarget.checked })} /> },
+    { id: "agent-usage", section: "terminal", label: "Agent usage", description: "Reads local Codex and Claude Code log files to show token use and limits. Nothing is sent over the network.", control: <input className="settings-toggle" type="checkbox" aria-label="Agent usage" checked={settings.agentUsageEnabled} onChange={(event) => onSettingsChange({ ...settings, agentUsageEnabled: event.currentTarget.checked })} /> },
+    { id: "claude-limits", section: "terminal", label: "Claude limits", description: "Adds a status line command to Claude Code's settings.json to read your 5-hour and weekly limits. Turning this or Agent usage off removes it. A status line of your own is never replaced." + (claudeProblem ? " " + claudeProblem : ""), control: <input className="settings-toggle" type="checkbox" aria-label="Claude limits" disabled={!settings.agentUsageEnabled} checked={settings.claudeStatusLine === "allowed"} onChange={(event) => onSettingsChange({ ...settings, claudeStatusLine: event.currentTarget.checked ? "allowed" : "denied" })} /> },
     ...shortcuts.map((shortcut) => ({ id: "shortcut-" + shortcut.keys + "-" + shortcut.label, section: "shortcuts" as const, label: shortcut.label, control: <kbd className="settings-kbd">{shortcut.keys}</kbd> })),
   ];
 

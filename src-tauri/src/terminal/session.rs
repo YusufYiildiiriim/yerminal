@@ -208,7 +208,6 @@ impl SessionManager {
         let executable = resolve_program(&profile.command)?;
         let mut args = profile.args;
         args.extend(options.args);
-        let args = crate::agent_usage::with_status_line(&app, &profile.command, &executable, &cwd, args);
         self.spawn_process(
             app,
             id,

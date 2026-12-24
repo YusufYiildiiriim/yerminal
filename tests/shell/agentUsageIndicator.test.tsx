@@ -30,9 +30,7 @@ describe("AgentUsageIndicator", () => {
   it("renders nothing while agent usage is off and never reads the logs", () => {
     const { container } = render(<AgentUsageIndicator enabled={false} />);
     expect(container.firstChild).toBeNull();
-    expect(tauri.invoke).not.toHaveBeenCalledWith("agent_usage_snapshot", expect.anything());
-    // The backend is only told that the setting is off.
-    expect(tauri.invoke.mock.calls).toEqual([["configure_agent_usage", { enabled: false }]]);
+    expect(tauri.invoke).not.toHaveBeenCalled();
   });
 
   it("shows the busiest agent's 5-hour percent with a small bar", async () => {

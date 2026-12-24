@@ -137,14 +137,13 @@ impl SessionManager {
         working_directory: &str,
         cols: u16,
         rows: u16,
-        mut options: SpawnOptions,
+        options: SpawnOptions,
     ) -> Result<TerminalInfo, String> {
         let profile = find_agent_profile(&app, profile_id)?
             .ok_or_else(|| format!("Unknown agent profile: {profile_id}"))?;
         self.reserve_start(&id)?;
         let cwd = resolve_working_directory(Some(working_directory.to_owned()))?;
         let executable = resolve_program(&profile.command)?;
-        options.args = crate::agent_usage::with_status_line(&app, &profile.command, &executable, &cwd, options.args);
         self.spawn_process(app, id, executable, options, profile.name, true, cwd, cols, rows)
     }
 
