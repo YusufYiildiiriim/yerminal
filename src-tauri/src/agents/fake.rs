@@ -174,8 +174,8 @@ impl AgentHost for FakeHost {
         Ok(())
     }
 
-    fn write(&self, terminal: &str, data: &str) -> Result<(), String> {
-        self.state().writes.push((terminal.into(), data.into()));
+    fn write_line(&self, terminal: &str, text: &str) -> Result<(), String> {
+        self.state().writes.push((terminal.into(), text.into()));
         Ok(())
     }
 

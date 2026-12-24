@@ -20,8 +20,8 @@ pub trait DesignHost: Clone + Send + Sync + 'static {
     fn terminal_roots(&self) -> Vec<super::caller::TerminalRoot> {
         Vec::new()
     }
-    /// Writes `data` to the terminal `id` as typed input.
-    fn terminal_write(&self, _id: &str, _data: &str) -> Result<(), String> {
+    /// Types `text` into the terminal `id` and submits it with Enter.
+    fn terminal_write_line(&self, _id: &str, _text: &str) -> Result<(), String> {
         Err("no terminals".to_owned())
     }
     /// Starts a program for the design area and waits for its window (see [`super::launch`]).
@@ -48,9 +48,10 @@ impl DesignHost for tauri::AppHandle {
             .collect()
     }
 
-    fn terminal_write(&self, id: &str, data: &str) -> Result<(), String> {
+    fn terminal_write_line(&self, id: &str, text: &str) -> Result<(), String> {
         let manager = self.try_state::<Mutex<SessionManager>>().ok_or("Terminal manager is unavailable")?;
-        crate::terminal::write_to_session(&manager, id, data)
+        let input = manager.lock().map_err(|_| "Terminal manager is unavailable")?.input(id)?;
+        input.write_line(text)
     }
 
     fn app_exists(&self, id: &str) -> bool {

@@ -212,14 +212,13 @@ pub fn read<H: AgentHost>(host: &H, parent: &str, id: &str, lines: Option<usize>
     Ok(json!({ "text": text }))
 }
 
-/// Types `text` into the sub-agent's terminal, then Enter as a separate write.
+/// Types `text` into the sub-agent's terminal and submits it.
 pub fn send<H: AgentHost>(host: &H, parent: &str, id: &str, text: &str) -> Result<Value, AgentError> {
     let record = host.registry().owned(parent, id)?;
     if record.status == AgentStatus::Exited || host.is_running(id) != Some(true) {
         return Err(AgentError::NotFound);
     }
-    host.write(id, text).map_err(AgentError::Internal)?;
-    host.write(id, "\r").map_err(AgentError::Internal)?;
+    host.write_line(id, text).map_err(AgentError::Internal)?;
     Ok(json!({ "sent": true }))
 }
 

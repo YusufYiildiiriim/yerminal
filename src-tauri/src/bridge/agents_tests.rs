@@ -151,7 +151,7 @@ fn status_read_and_send_reach_only_own_sub_agents() {
         let reply = rig.call("agent_send", json!({ "id": id, "text": "next" })).await;
         assert_eq!(reply["result"], json!({ "sent": true }));
         let writes = rig.host.state().writes.clone();
-        assert_eq!(writes, vec![(id.clone(), "next".to_owned()), (id.clone(), "\r".to_owned())]);
+        assert_eq!(writes, vec![(id.clone(), "next".to_owned())]);
         let reply = rig.call("agent_status", json!({ "id": id })).await;
         assert_eq!(reply["result"]["status"], "running");
     })

@@ -70,11 +70,11 @@ fn a_terminal_sees_only_its_own_sub_agents() {
 }
 
 #[test]
-fn send_writes_the_text_then_enter_and_not_to_an_exited_agent() {
+fn send_types_one_line_and_not_to_an_exited_agent() {
     let host = host();
     let id = spawn(&host, "t");
     service::send(&host, PARENT, &id, "go on").unwrap();
-    assert_eq!(host.state().writes, vec![(id.clone(), "go on".to_owned()), (id.clone(), "\r".to_owned())]);
+    assert_eq!(host.state().writes, vec![(id.clone(), "go on".to_owned())]);
     host.set_running(&id, Some(false));
     assert_eq!(service::send(&host, PARENT, &id, "again"), Err(AgentError::NotFound));
 }

@@ -84,8 +84,8 @@ fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
     }
 }
 
-/// Types the queued lines of every session whose program waits for input: the text, then Enter
-/// as its own write, outside the manager lock.
+/// Types and submits the queued lines of every session whose program waits for input, outside the
+/// manager lock.
 fn deliver_queued_lines(app: &AppHandle) {
     let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
         return;
@@ -94,9 +94,7 @@ fn deliver_queued_lines(app: &AppHandle) {
         Ok(manager) => manager.deliverable_lines(),
         Err(_) => return,
     };
-    for (session, line) in due {
-        if session.pty_input.enqueue(line.as_bytes()).is_ok() {
-            let _ = session.pty_input.enqueue(b"\r");
-        }
+    for (input, line) in due {
+        let _ = input.write_line(&line);
     }
 }

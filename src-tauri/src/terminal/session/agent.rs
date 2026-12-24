@@ -2,13 +2,23 @@
 
 use std::sync::Arc;
 
-use super::{SessionManager, TerminalSession};
+use super::{validate_terminal_input, SessionManager, TerminalInput};
 
 /// The output history of a session and its terminal size, to render what it shows.
 pub struct ScreenSource {
     pub data: String,
     pub cols: u16,
     pub rows: u16,
+}
+
+impl TerminalInput {
+    /// Types `text` and submits it: Enter follows as its own write after a short pause (see
+    /// `InputQueue::enqueue_line`). Every line the app types for an agent goes through here.
+    pub fn write_line(&self, text: &str) -> Result<(), String> {
+        validate_terminal_input(text)?;
+        self.0.attention.observe_input(text);
+        self.0.pty_input.enqueue_line(text)
+    }
 }
 
 impl SessionManager {
@@ -54,10 +64,10 @@ impl SessionManager {
     }
 
     /// Sessions whose program waits for input and has queued lines, with those lines (taken).
-    pub(in crate::terminal) fn deliverable_lines(&self) -> Vec<(Arc<TerminalSession>, String)> {
+    pub(in crate::terminal) fn deliverable_lines(&self) -> Vec<(TerminalInput, String)> {
         self.sessions
             .values()
-            .filter_map(|session| Some((Arc::clone(session), session.attention.take_deliverable()?)))
+            .filter_map(|session| Some((TerminalInput(Arc::clone(session)), session.attention.take_deliverable()?)))
             .collect()
     }
 }
