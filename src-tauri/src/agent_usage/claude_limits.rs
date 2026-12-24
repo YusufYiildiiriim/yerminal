@@ -32,7 +32,7 @@ pub struct ClaudeWindow {
 pub struct ClaudeLimits {
     pub five_hour: Option<ClaudeWindow>,
     pub seven_day: Option<ClaudeWindow>,
-    /// Unix seconds.
+    /// When the values last changed, in Unix seconds.
     pub written_at: i64,
 }
 
@@ -97,6 +97,10 @@ pub(super) fn capture(dir: &Path, input: impl Read, now: i64) -> Option<()> {
         seven_day: newer(stored.seven_day, incoming.seven_day, now),
         written_at: now,
     };
+    // An idle session repeats its last reading: that must not make the values look new.
+    if (merged.five_hour, merged.seven_day) == (stored.five_hour, stored.seven_day) {
+        return Some(());
+    }
     write_atomic(&path, &serde_json::to_vec(&merged).ok()?).ok()
 }
 
