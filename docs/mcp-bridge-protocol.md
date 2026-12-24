@@ -171,7 +171,7 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
 | `agent_list` | `recursive` (boolean, default `true`: every descendant; `false`: only the direct sub-agents) | `{"agents": [agent]}`, oldest first |
 | `agent_status` | `id` | agent |
 | `agent_read` | `id`, `lines` (default 40, at most 200) | `{"text"}`: the last lines of the terminal as plain text |
-| `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter as a separate write about 300 ms later |
+| `agent_send` | `id`, `text` | `{"sent": true}`; types `text`, then Enter as a separate write about 300 ms later. The text arrives as one line: line breaks and other control characters become spaces |
 | `agent_close` | `id` | `{"closed": true}`; closes the sub-agent's terminal and forgets it; with a subtree, `agents` lists the closed descendants |
 | `agent_wait` | `ids` (default all direct sub-agents), `timeout_ms` (default and at most 55000) | `{"done": [agent], "running": [agent]}` |
 | `agent_report` | `status` (`done`, `blocked` or `failed`), `summary` (at most 8000 characters), `to` (an ancestor agent id; default the parent) | `{"accepted": true}` |

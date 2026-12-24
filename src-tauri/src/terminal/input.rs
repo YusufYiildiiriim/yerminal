@@ -38,6 +38,13 @@ impl From<String> for LineError {
     }
 }
 
+/// `text` with every run of line breaks and other control characters as one space. Typed as they
+/// are, they would act as keys: a line break submits the first part and can answer a menu that
+/// opens then, ESC cancels, Ctrl+C ends the program.
+pub(super) fn one_line(text: &str) -> String {
+    text.split(char::is_control).map(str::trim).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// Part of a line about to be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LineStep {

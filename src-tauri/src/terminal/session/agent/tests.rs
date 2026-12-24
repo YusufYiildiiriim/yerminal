@@ -203,3 +203,12 @@ fn a_program_that_called_the_app_gets_a_line_at_once() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(text(&written), "go\r");
 }
+
+#[test]
+fn control_characters_in_a_line_do_not_act_as_keys() {
+    let (manager, written) = program("");
+    manager.sessions["s1"].attention.mark_started();
+    let sent = "Do this:\r\n\r\n  1. read\n\t2. stop\x1b[201~\x03 now\u{9b}A\r";
+    manager.input("s1").unwrap().write_line(sent).unwrap();
+    assert_eq!(text(&written), "Do this: 1. read 2. stop [201~ now A\r");
+}

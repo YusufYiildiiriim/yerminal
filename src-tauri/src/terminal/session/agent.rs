@@ -8,7 +8,7 @@ use tauri::AppHandle;
 use super::{validate_terminal_input, SessionManager, SpawnOptions, TerminalInfo, TerminalInput, TerminalSession};
 use crate::terminal::agent_chain::AgentProcess;
 use crate::terminal::attention::{input_box, shows_menu};
-use crate::terminal::input::{Line, LineError};
+use crate::terminal::input::{one_line, Line, LineError};
 use crate::terminal::launch::{resolve_program, resolve_working_directory};
 use crate::terminal::profiles::find_agent_profile;
 
@@ -72,8 +72,8 @@ impl TerminalInput {
     /// Types `text` and submits it: Enter follows as its own write after a short pause (see
     /// `InputQueue::enqueue_line`). Every line the app types for an agent goes through here. The
     /// agent program and its screen are checked right before the text and again right before Enter,
-    /// so the line never runs as a shell command or picks a choice of a menu. Blocks until the line
-    /// is written; for a program that still starts, until its first screen is there.
+    /// so the line never runs as a shell command or picks a choice of a menu. Line breaks and other
+    /// control characters in `text` become spaces. Blocks until the line is written; for a program that still starts, until its first screen is there.
     pub fn write_line(&self, text: &str) -> Result<(), LineError> {
         validate_terminal_input(text)?;
         self.0.agent_ready()?;
@@ -83,7 +83,7 @@ impl TerminalInput {
         let session = Arc::downgrade(&self.0);
         let guard = move |_| session.upgrade().map_or(Err(LineError::NotRunning), |session| session.line_ready());
         let (done, outcome) = mpsc::channel();
-        self.0.pty_input.enqueue_line(Line::guarded(text, guard, done))?;
+        self.0.pty_input.enqueue_line(Line::guarded(&one_line(text), guard, done))?;
         match outcome.recv_timeout(LINE_TIMEOUT) {
             Ok(outcome) => outcome,
             Err(mpsc::RecvTimeoutError::Timeout) => Ok(()),
