@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { MonacoCodeEditor } from "./MonacoCodeEditor";
+import { ImagePreview } from "./ImagePreview";
 import { getEditorTabLineCount, subscribeEditorTabEdits } from "./editorModelStore";
 import { DEFAULT_LANGUAGES, type EditorLanguageId } from "./editorLanguages";
 import type { AppSettings } from "../settings/SettingsDialog";
@@ -23,7 +24,7 @@ export type EditorFileTab = {
   error: string | null;
   sourceLabel: string | null;
   sourceCommitId: string | null;
-  view?: "text" | "diff";
+  view?: "text" | "diff" | "image";
   diffStaged?: boolean | null;
   diffSummary?: string | null;
   diffVersions?: DiffVersions | null;
@@ -53,6 +54,7 @@ type CodeWorkspaceProps = {
   onActivateGroup: (groupId: string) => void;
   onClose: (tabId: string) => void | Promise<void>;
   onSave: (tabId: string) => void;
+  onOpenSource?: (tab: EditorFileTab) => void;
   onMoveTab: (tabId: string, groupId: string) => void;
   onCloseGroup: (groupId: string) => void;
   onModeState: (mode: EditorLayoutMode, setMode: (mode: EditorLayoutMode) => void) => void;
@@ -85,14 +87,15 @@ type EditorGroupPaneProps = {
   onActivateGroup: (groupId: string) => void;
   onClose: (tabId: string) => void | Promise<void>;
   onSave: (tabId: string) => void;
+  onOpenSource?: (tab: EditorFileTab) => void;
   onMoveTab: (tabId: string, groupId: string) => void;
   onCloseGroup: (groupId: string) => void;
 };
 
-function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, theme, layoutMode, groupStyle, dragging, resizing, onStartDrag, onMoveDrag, onEndDrag, onCancelDrag, onStartResize, onMoveResize, onEndResize, onCancelResize, onNudgeResize, group, groups, tabs, isActive, onSelect, onActivateGroup, onClose, onSave, onMoveTab, onCloseGroup }: EditorGroupPaneProps) {
+function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, theme, layoutMode, groupStyle, dragging, resizing, onStartDrag, onMoveDrag, onEndDrag, onCancelDrag, onStartResize, onMoveResize, onEndResize, onCancelResize, onNudgeResize, group, groups, tabs, isActive, onSelect, onActivateGroup, onClose, onSave, onOpenSource, onMoveTab, onCloseGroup }: EditorGroupPaneProps) {
   const groupTabs = group.tabIds.map((id) => tabs.find((tab) => tab.id === id)).filter((tab): tab is EditorFileTab => Boolean(tab));
   const activeTab = groupTabs.find((tab) => tab.id === group.activeTabId) ?? null;
-  const isReadOnly = Boolean(activeTab?.sourceCommitId) || activeTab?.view === "diff";
+  const isReadOnly = Boolean(activeTab?.sourceCommitId) || activeTab?.view === "diff" || activeTab?.view === "image";
   const isDirty = activeTab?.dirty === true;
   const [tabMenu, setTabMenu] = useState<PointerMenuTarget | null>(null);
   // Focus goes back to the opening tab only on Escape and when an item is chosen. Scroll, window blur and an outside press
@@ -195,7 +198,8 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
       </div>)}
       {groupTabs.length === 0 && <span className="editor-tabs-empty">No open files</span>}
     </nav>
-    {activeTab ? <>
+    {activeTab?.view === "image" ? <ImagePreview key={activeTab.id} root={activeTab.root} path={activeTab.path} name={activeTab.name} onOpenSource={onOpenSource && /\.svg$/i.test(activeTab.path) ? () => onOpenSource(activeTab) : undefined} />
+    : activeTab ? <>
       <div className="code-editor-layout">
       <div className={"code-editor-content" + (activeTab.view === "diff" ? " is-diff" : " is-monaco")}>
         {activeTab.view === "diff" ? activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this diff</strong><span>{activeTab.error}</span></div> : <DiffView diff={activeTab.content ?? ""} path={activeTab.path} root={activeTab.root} staged={activeTab.diffStaged === true} summary={activeTab.diffSummary ?? undefined} sideLabel={activeTab.sourceCommitId ? activeTab.snapshot?.shortId ?? activeTab.sourceCommitId.slice(0, 8) : undefined} loading={activeTab.status === "loading"} emptyMessage="No diff available for this selection." versions={activeTab.diffVersions ?? null} enabledLanguages={enabledLanguages} theme={theme} fontFamily={fontFamily} fontSize={fontSize} /> : activeTab.status === "loading" ? <div className="code-editor-message" role="status"><span className="editor-loading-indicator" /><span>Loading file content…</span></div> : activeTab.status === "error" ? <div className="code-editor-message code-editor-error" role="alert"><span className="code-editor-message-icon">!</span><strong>Could not open this file</strong><span>{activeTab.error}</span></div> : <MonacoCodeEditor key={activeTab.id} id={activeTab.id} path={activeTab.path} name={activeTab.name} value={activeTab.content ?? ""} readOnly={isReadOnly} enabledLanguages={enabledLanguages} fontFamily={fontFamily} fontSize={fontSize} minimap={minimap} theme={theme} onSave={() => onSave(activeTab.id)} />}
@@ -209,7 +213,7 @@ function EditorGroupPane({ enabledLanguages, fontFamily, fontSize, minimap, them
   </section>;
 }
 
-export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConfirmLanguages, tabs, groups, activeGroupId, onSelect, onActivateGroup, onClose, onSave, onMoveTab, onCloseGroup, onModeState }: CodeWorkspaceProps) {
+export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConfirmLanguages, tabs, groups, activeGroupId, onSelect, onActivateGroup, onClose, onSave, onOpenSource, onMoveTab, onCloseGroup, onModeState }: CodeWorkspaceProps) {
   const layout = useFloatingEditorLayout(workspaceId, groups.map((group) => group.id));
   const [surfaceWidth, setSurfaceWidth] = useState(0);
   useEffect(() => onModeState(layout.mode, layout.setMode), [workspaceId, layout.mode, layout.setMode, onModeState]);
@@ -250,6 +254,7 @@ export function CodeWorkspace({ workspaceId, settings, onChooseLanguages, onConf
         onActivateGroup={onActivateGroup}
         onClose={onClose}
         onSave={onSave}
+        onOpenSource={onOpenSource}
         onMoveTab={onMoveTab}
         onCloseGroup={onCloseGroup}
       />;

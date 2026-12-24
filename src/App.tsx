@@ -354,6 +354,7 @@ function App() {
             onActivateGroup={activateEditorGroup}
             onClose={closeEditorTab}
             onSave={(tabId) => void saveEditorFile(tabId)}
+            onOpenSource={(tab) => void openEditorFile({ id: tab.id, root: tab.root, path: tab.path, name: tab.name, view: "text" })}
             onMoveTab={moveEditorTab}
             onCloseGroup={closeEditorGroup}
             onModeState={registerEditorLayoutControl}

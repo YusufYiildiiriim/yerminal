@@ -8,13 +8,14 @@ import type { TerminalWorkspace } from "../terminal/terminalTypes";
 import type { EditorFileTab } from "./CodeWorkspace";
 import { getEditorTabModelValue, getEditorTabVersion, markEditorTabSaved, releaseEditorTabModel, retainEditorTab, subscribeEditorTabDirty, subscribeEditorTabEdits } from "./editorModelStore";
 import { detectEditorLanguage } from "./editorLanguages";
+import { isImagePath } from "./imageFiles";
 import { disposeTypeScriptTabSync, syncOpenTypeScriptTabs } from "./monacoRuntime";
 import { createEmptyEditorWorkspaceState, editorOperationKey, editorResourceKey, isEditorTabUnsaved, preserveEditorLineEndings, withoutEditorTabs, type EditorWorkspaceState } from "./editorWorkspaceState";
 
 const WORKSPACE_FILE_PREVIEW_LIMIT = 1024 * 1024;
 const AUTO_SAVE_DELAY_MS = 1000;
 type EditorSnapshot = { shortId: string; message: string; changeKind: string; author: string; timestamp: number };
-type EditorFileRequest = { diffSummary?: string; id: string; root: string; path: string; name: string; size?: number; sourceCommitId?: string; sourceLabel?: string; snapshot?: EditorSnapshot; view?: "text" | "diff"; diffStaged?: boolean };
+type EditorFileRequest = { diffSummary?: string; id: string; root: string; path: string; name: string; size?: number; sourceCommitId?: string; sourceLabel?: string; snapshot?: EditorSnapshot; view?: "text" | "diff" | "image"; diffStaged?: boolean };
 
 type UseEditorFilesArgs = {
   activeTerminalWorkspace: TerminalWorkspace | undefined;
@@ -46,8 +47,11 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
     const workspace = editorWorkspaces[workspaceId] ?? createEmptyEditorWorkspaceState();
     const existing = workspace.tabs.find((tab) => tab.id === tabId);
     const isDiffRequest = request.view === "diff";
+    // Images open as a read-only preview unless the source was asked for (SVG) or the tab already shows it.
+    const view = request.view ?? existing?.view ?? (!request.sourceCommitId && isImagePath(request.path) ? "image" : undefined);
+    const switchesToSource = request.view === "text" && existing?.view === "image";
     // Diff tabs reload on every open so the patch never goes stale.
-    const shouldLoad = !existing || existing.status === "error" || (isDiffRequest && existing.view === "diff");
+    const shouldLoad = !existing || existing.status === "error" || switchesToSource || (isDiffRequest && existing.view === "diff");
     if (!existing) retainEditorTab(tabId, workspaceId);
     const operationId = shouldLoad ? ++nextEditorOperationIdRef.current : null;
     if (operationId !== null) editorOperationIdsRef.current.set(operationKey, operationId);
@@ -65,8 +69,8 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
         };
       });
       const tabs = currentTab
-        ? currentWorkspace.tabs.map((tab) => tab.id === tabId && (tab.status === "error" || (isDiffRequest && tab.view === "diff")) ? { ...tab, status: "loading" as const, error: null } : tab)
-        : [...currentWorkspace.tabs, { id: tabId, root: request.root, path: request.path, name: request.name, status: "loading" as const, content: null, savedContent: null, error: null, sourceLabel: request.sourceLabel ?? null, sourceCommitId: request.sourceCommitId ?? null, snapshot: request.snapshot ?? null, view: request.view, diffStaged: request.diffStaged ?? null, diffSummary: request.diffSummary ?? null, isSaving: false, saveError: null }];
+        ? currentWorkspace.tabs.map((tab) => tab.id === tabId && (tab.status === "error" || switchesToSource || (isDiffRequest && tab.view === "diff")) ? { ...tab, view, status: "loading" as const, error: null } : tab)
+        : [...currentWorkspace.tabs, { id: tabId, root: request.root, path: request.path, name: request.name, status: "loading" as const, content: null, savedContent: null, error: null, sourceLabel: request.sourceLabel ?? null, sourceCommitId: request.sourceCommitId ?? null, snapshot: request.snapshot ?? null, view, diffStaged: request.diffStaged ?? null, diffSummary: request.diffSummary ?? null, isSaving: false, saveError: null }];
       return { ...current, [workspaceId]: { ...currentWorkspace, tabs, groups, activeGroupId: targetGroupId } };
     });
     if (!shouldLoad || operationId === null) return;
@@ -80,6 +84,12 @@ export function useEditorFiles({ activeTerminalWorkspace, editorWorkspaces, setE
       return { ...current, [workspaceId]: { ...workspace, tabs: workspace.tabs.map((tab) => tab.id === tabId ? update(tab) : tab) } };
       });
     };
+
+    // The preview component reads the bytes itself; the tab holds no content, so it is never dirty or saved.
+    if (view === "image") {
+      updateTab((tab) => ({ ...tab, status: "ready", error: null }));
+      return;
+    }
 
     if (request.size !== undefined && request.size > WORKSPACE_FILE_PREVIEW_LIMIT) {
       updateTab((tab) => ({ ...tab, status: "error", error: "This file exceeds the 1 MiB preview limit." }));
