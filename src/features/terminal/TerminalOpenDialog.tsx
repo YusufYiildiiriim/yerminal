@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { normalizeTerminalName, TERMINAL_NAME_MAX_LENGTH, type TerminalGroupChoice, type TerminalOpenAsk, type TerminalOpenChoice } from "./terminalOpenTarget";
+import { TerminalFolderSearch } from "./TerminalFolderSearch";
 import "./terminal-open-dialog.css";
 
 /** Directory listing entry as returned by the existing list_workspace_directory command (only folders are used here). */
@@ -37,6 +38,7 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
   const [subfolders, setSubfolders] = useState<Record<string, SubfolderEntry[]>>({});
   const [loadingFolders, setLoadingFolders] = useState<Record<string, boolean>>({});
   const [failedFolders, setFailedFolders] = useState<Record<string, boolean>>({});
+  const [folderQuery, setFolderQuery] = useState("");
   const confirmRef = useRef<HTMLButtonElement>(null);
   const [command, setCommand] = useState("");
   const [focusAfter, setFocusAfter] = useState(true);
@@ -115,7 +117,9 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      onCancel();
+      // The first Escape clears a folder search, the next one closes the dialog.
+      if (folderQuery) setFolderQuery("");
+      else onCancel();
     }
   };
 
@@ -144,9 +148,9 @@ export function TerminalOpenDialog({ ask, folders, initialFolder, groups, active
       {ask.folder && <label className="terminal-open-field"><span>Start in</span><input type="text" readOnly aria-label="Start in" value={folder ?? ""} /></label>}
       {ask.folder && <fieldset className="terminal-open-group">
         <legend className="terminal-open-sr">Folder</legend>
-        <div className="terminal-open-options">
+        <TerminalFolderSearch roots={folderList} query={folderQuery} onQueryChange={setFolderQuery} selected={folder} onSelect={setFolder}>
           {folderList.flatMap((path) => renderFolder(path, path, path, 0))}
-        </div>
+        </TerminalFolderSearch>
         <button className="terminal-open-browse" type="button" aria-label="Browse for a folder" onClick={() => void browse()}>Browse…</button>
       </fieldset>}
       <label className="terminal-open-field">
