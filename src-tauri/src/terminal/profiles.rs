@@ -5,8 +5,10 @@ use tauri::{AppHandle, Manager};
 
 use crate::agents::permission::{Level, PermissionArgs, PermissionEnv, DEFAULT_MAX};
 
+mod inherit;
 mod limits;
 
+use inherit::{inherit_from_builtin, Written, PROFILE_ALIASES};
 pub use limits::load_agent_limits;
 #[cfg(test)]
 pub(crate) use limits::parse_limits;
@@ -48,6 +50,9 @@ pub struct AgentProfile {
     /// Short notes describing what each permission level does. Inherited when absent.
     #[serde(default)]
     pub level_notes: Option<LevelNotes>,
+    /// Which keys the user's entry holds, where an empty value and a missing one differ.
+    #[serde(skip)]
+    written: Written,
 }
 
 /// Human-readable notes per permission level, shown in the help panel.
@@ -169,7 +174,7 @@ pub(crate) fn load_agent_profiles_from(
     let builtin = toml::from_str::<AgentConfig>(include_str!("../../agents.toml"))
         .map_err(|error| format!("Could not parse bundled agent profiles: {error}"))?
         .agents;
-    inherit_permission_args(&mut profiles, &builtin);
+    inherit_from_builtin(&mut profiles, &builtin);
     for profile in builtin {
         if !profiles.iter().any(|known| known.id == profile.id) {
             profiles.push(profile);
@@ -202,36 +207,6 @@ fn read_agents_content(config_directory: &std::path::Path) -> Result<String, Str
         }
     };
     Ok(content)
-}
-
-/// A user profile takes `permission_args`, `models`, `model_flag` and `level_notes` from the bundled
-/// profile with the same id (an alias such as `agy` is followed), but only where its own value is
-/// missing (empty list or `None`). `max_permission` is never taken over.
-fn inherit_permission_args(profiles: &mut [AgentProfile], builtin: &[AgentProfile]) {
-    for profile in profiles.iter_mut() {
-        let id = if builtin.iter().any(|known| known.id == profile.id) {
-            profile.id.as_str()
-        } else {
-            PROFILE_ALIASES
-                .iter()
-                .find(|(alias, _)| *alias == profile.id)
-                .map_or(profile.id.as_str(), |(_, id)| *id)
-        };
-        if let Some(bundled) = builtin.iter().find(|known| known.id == id) {
-            if profile.permission_args.is_none() {
-                profile.permission_args = bundled.permission_args.clone();
-            }
-            if profile.models.is_empty() {
-                profile.models = bundled.models.clone();
-            }
-            if profile.model_flag.is_none() {
-                profile.model_flag = bundled.model_flag.clone();
-            }
-            if profile.level_notes.is_none() {
-                profile.level_notes = bundled.level_notes.clone();
-            }
-        }
-    }
 }
 
 /// Maximum number of profiles accepted from the user's file.
@@ -312,7 +287,7 @@ pub(crate) fn parse_user_profiles(content: &str) -> (Vec<AgentProfile>, Vec<Stri
             .and_then(toml::Value::as_str)
             .map_or_else(|| format!("#{index}"), |id| format!("#{index} (id \"{id}\")"));
         let profile = match entry.clone().try_into::<AgentProfile>() {
-            Ok(profile) => profile,
+            Ok(profile) => AgentProfile { written: Written::of(entry), ..profile },
             Err(error) => {
                 warnings.push(format!("skipped [[agents]] entry {label}: {}", error.message()));
                 continue;
@@ -332,10 +307,6 @@ pub(crate) fn parse_user_profiles(content: &str) -> (Vec<AgentProfile>, Vec<Stri
     }
     (profiles, warnings)
 }
-
-/// Other names a built-in profile answers to. `agy` is the Antigravity CLI command and the name the
-/// agents MCP server offers; the bundled profile id is `antigravity`.
-const PROFILE_ALIASES: &[(&str, &str)] = &[("agy", "antigravity")];
 
 /// The profile named `tool` (built-ins merged), used by every start path. An exact id wins (so a
 /// user profile whose id is an alias is used as is); otherwise a known alias is followed.
@@ -377,5 +348,7 @@ pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, Stri
 
 #[cfg(test)]
 mod env_tests;
+#[cfg(test)]
+mod inherit_tests;
 #[cfg(test)]
 mod tests;

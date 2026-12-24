@@ -213,7 +213,7 @@ fn a_user_profile_without_permission_args_inherits_them_but_not_the_ceiling() {
     // Own `permission_args` are kept as they are.
     let codex = find("codex").permission_args.clone().unwrap();
     assert_eq!(codex.edits, Some(vec!["--mine".to_owned()]));
-    assert_eq!(codex.full, None);
+    assert_eq!(codex.full, bundled_of("codex").unwrap().full);
     assert_eq!(find("mine").permission_args, None);
 }
 
