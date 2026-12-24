@@ -117,7 +117,7 @@ export function AgentsHelpDialog({ onClose }: { onClose: () => void }) {
           <ul className="agents-help-notes">
             <li>full runs only inside .temp/ or a linked git worktree.</li>
             <li>
-              Raise a profile's ceiling with max_permission in agents.toml.
+              Profiles may use full by default; lower one with max_permission in agents.toml.
               {configPath && <CopyCode text={configPath} label="Copy agents.toml path" />}
             </li>
             <li>GLM and similar are models, not CLIs: run them through OpenCode or Claude Code.</li>

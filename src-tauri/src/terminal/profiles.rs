@@ -101,6 +101,7 @@ pub struct AgentProfileDetail {
     pub config_path: String,
     pub models: Vec<String>,
     pub model_flag: Option<String>,
+    pub model_args: Vec<String>,
     pub level_notes: Option<LevelNotes>,
 }
 
@@ -135,6 +136,7 @@ pub fn details_from(profiles: &[AgentProfile], config_path: &str) -> Vec<AgentPr
                 config_path: config_path.to_owned(),
                 models: profile.models.clone(),
                 model_flag: profile.model_flag.clone(),
+                model_args: profile.model_args.clone(),
                 level_notes: profile.level_notes.clone(),
             }
         })

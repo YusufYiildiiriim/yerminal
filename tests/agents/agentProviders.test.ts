@@ -42,6 +42,16 @@ describe("agent provider grouping", () => {
     expect(commandLine(find(agy, "gemini-4-neon-medium"), "ask")).toBe("agy --model gemini-4-neon-medium --ask");
   });
 
+  it("puts model args right after the command, only when a model is chosen", () => {
+    const names = Array.from({ length: 51 }, (_, i) => `made-up/model-${i}`);
+    const [group] = groupProviders([
+      profile("tool", "Tool", "tool", [], { models: names, modelFlag: "--model", modelArgs: ["mini"] }),
+    ]);
+    expect(group.entries).toHaveLength(52);
+    expect(commandLine(group.entries[0], "ask")).toBe("tool");
+    expect(commandLine(group.entries[51], "ask")).toBe("tool mini --model made-up/model-50");
+  });
+
   it("takes permissions and notes from the base", () => {
     const [claude] = groupProviders(sample());
     const fable = claude.entries.find((entry) => entry.label === "fable")!;
