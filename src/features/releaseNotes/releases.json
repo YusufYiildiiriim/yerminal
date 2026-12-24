@@ -2,6 +2,29 @@
   "repository": "https://github.com/YusufYiildiiriim/yerminal",
   "releases": [
     {
+      "version": "0.8.9",
+      "date": "2026-12-24",
+      "issues": [
+        { "number": 15, "title": "Usage panel: Claude and agy rate limits (5-hour and weekly)" },
+        { "number": 28, "title": "Open and preview image files (png, jpg, svg) in the editor" },
+        { "number": 187, "title": "Sub-agent terminals: let an agent open linked, interactive agent terminals over the bridge" },
+        { "number": 188, "title": "Three-pane Agents help dialog (provider, models, permissions)" },
+        { "number": 189, "title": "Text sent to agent terminals is sometimes not submitted" },
+        { "number": 190, "title": "Notify the top-level agent when a nested sub-agent opens" },
+        { "number": 191, "title": "Choose a model in agent_spawn and inherit agent profile settings by command" },
+        { "number": 192, "title": "Let sub-agents use the agent tools without permission prompts" },
+        { "number": 193, "title": "Git Changes: commit message is lost when switching to another tab" },
+        { "number": 194, "title": "Let sub-agents run with full permission in the parent's working folder" },
+        { "number": 195, "title": "Add an auto permission level for sub-agents" },
+        { "number": 196, "title": "New terminal dialog: search folders by path" },
+        { "number": 197, "title": "Editor: search folders as well as files" },
+        { "number": 198, "title": "Design: Skill popover is clipped and unreadable" },
+        { "number": 199, "title": "Design view drag throws when pointer capture is unavailable" },
+        { "number": 200, "title": "Use neutral example paths in test fixtures" },
+        { "number": 201, "title": "Linux: ended agents count as running, and two bridge tests assume Windows paths" }
+      ]
+    },
+    {
       "version": "0.7.2",
       "date": "2026-12-17",
       "issues": [

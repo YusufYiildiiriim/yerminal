@@ -15,16 +15,15 @@
 
 yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı anda çalıştıran geliştiriciler için bir Windows masaüstü uygulamasıdır. Her ajan ya da kabuk kendi PTY tabanlı terminaline sahiptir. Bu terminaller; bir dosya gezgini, Monaco kod editörü, Git araçları ve çalışırken açık tuttuğunuz web uygulamalarıyla aynı pencerede durur. Bir klasör açın, terminallerinizi düzenleyin ve ajanlar çalışırken kodu ve farkları görünür tutun.
 
-![Üç ajan terminalinin serbest düzende açık olduğu ve sağda Apps panelinin açık olduğu yerminal](docs/images/hero.webp)
-
 ## Özellikler
 
 - **Terminal çalışma alanı**: Her biri kendi bölmesinde çalışan PowerShell, Bash veya Zsh oturumları. **Split** düzeniyle yan yana dizebilir ya da **Free** düzeniyle bir tuval üzerinde serbestçe yerleştirebilirsiniz. Bir terminali kapattığınızda, o terminalin başlattığı işlemler de durdurulur.
 - **Terminal grupları**: Terminalleri kenar çubuğunda gruplayın. Örneğin ajanları bir grupta, geliştirme sunucularını ya da günlükleri başka bir grupta tutun.
-- **Ajan profilleri**: Claude Code ve Codex CLI hazır gelir. Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
+- **Ajan profilleri**: Claude Code, Codex CLI, Antigravity CLI, Kimi Code ve OpenCode hazır gelir (bkz. Desteklenen ajanlar). Kendi ajanlarınızı (komut ve argümanlar) `agents.toml` dosyasına ekleyebilirsiniz.
+- **Alt ajanlar**: Bir ajan, bağlı terminallerde başka ajanlar açabilir; bunlar kenar çubuğunda ağaç olarak görünür (bkz. [Alt ajanlar](#alt-ajanlar)).
 - **Kaynak kullanımı**: Her oturumun CPU ve bellek kullanımı, çalışma alanının altındaki şeritte gösterilir.
-- **Ajan kullanımı**: Codex CLI ve Claude Code'un yerel kullanımını gösteren, isteğe bağlı bir kenar çubuğu paneli.
-- **Editör**: Dosya sekmeleri, otomatik kaydetme, dosya gezgini ve Ctrl+P ile hızlı dosya açma özellikli Monaco editörü. Razor (`.razor`, `.cshtml`) varsayılan olarak etkindir; XML (`.csproj`, `.props`, `.targets`) ise Ayarlar'dan etkinleştirilebilir.
+- **Ajan kullanımı**: Codex CLI ve Claude Code'un yerel kullanımını, 5 saatlik ve haftalık limitleriyle birlikte gösteren, isteğe bağlı bir kenar çubuğu paneli.
+- **Editör**: Dosya sekmeleri, otomatik kaydetme, dosya gezgini, Ctrl+P ile dosya ve klasör için hızlı açma ve resim önizleme özellikli Monaco editörü. Razor (`.razor`, `.cshtml`) varsayılan olarak etkindir; XML (`.csproj`, `.props`, `.targets`) ise Ayarlar'dan etkinleştirilebilir.
 - **Git**: Değişiklikleri hazırlama, hazırlığı geri alma, geri alma (discard) ve commit atma; Stage all, Unstage all ve klasör ya da tümü için discard işlemleri dahil; yan yana fark görünümü; dal oluşturma, geçiş, yeniden adlandırma, silme ve çakışma çözümlü birleştirme; fetch, pull ve push; GitHub CLI ile isteğe bağlı GitHub deposu oluşturarak dal yayımlama; dosyaları, farkları ve salt okunur dosya anlık görüntüleriyle commit geçmişi grafiği.
 - **Apps paneli**: YouTube Music, YouTube ve X'i uygulama penceresi olarak barındıran, sağda duran bir dock. Eklediğiniz yerel `.exe` dosyaları da burada açılır.
 - **Çalışma alanı**: Özel başlık çubuğu, isteğe bağlı otomatik gizlemeli daraltılabilir araç kenar çubuğu, uygulama içi sürüm notları, arayüz boyutu ayarları ve koyu temalar.
@@ -33,35 +32,33 @@ yerminal, Claude Code ve Codex CLI gibi birden fazla AI kodlama ajanını aynı 
 
 ### Terminaller ve gruplar
 
-Terminaller kenar çubuğunda gruplar altında durur. Bir grubun `+` düğmesiyle o gruba yeni terminal ekleyin. **Split** düzeni terminalleri çalışma alanında yan yana dizer; tek bir terminal varsa tüm alanı kaplar. **Free** düzeni her terminali tuval üzerinde sürükleyip boyutlandırmanıza izin verir. Bir bölmenin menüsündeki **Split right** seçeneğiyle onun yanına yeni bir terminal açabilirsiniz. Terminal açarken, çalışma alanı klasörünün bir alt klasörünü o terminalin çalışma dizini olarak seçebilirsiniz. Başka bir gruptaki bir terminali seçtiğinizde o terminal odağa gelir.
+Terminaller kenar çubuğunda gruplar altında durur. Bir grubun `+` düğmesiyle o gruba yeni terminal ekleyin. **Split** düzeni terminalleri çalışma alanında yan yana dizer; tek bir terminal varsa tüm alanı kaplar. **Free** düzeni her terminali tuval üzerinde sürükleyip boyutlandırmanıza izin verir. Bir bölmenin menüsündeki **Split right** seçeneğiyle onun yanına yeni bir terminal açabilirsiniz. Terminal açarken, çalışma alanı klasörünün bir alt klasörünü o terminalin çalışma dizini olarak seçebilir ya da onu ada veya yola göre arayabilirsiniz. Başka bir gruptaki bir terminali seçtiğinizde o terminal odağa gelir.
 
-![Free düzeninde agents ve runs terminal gruplarının göründüğü kenar çubuğu](docs/images/terminal-groups.webp)
+### Alt ajanlar
 
-![Split düzeninde tek bir terminalin çalışma alanını doldurduğu görünüm](docs/images/split-focus.webp)
+[`@yerminal/agents-mcp`](https://github.com/yerminal-dev/agents-mcp) sunucusu kuruluysa, bir yerminal terminalindeki ajan alt ajanlar başlatabilir, onlara görev verebilir, ekranlarını okuyabilir ve raporlarını bekleyebilir. Her alt ajan, sizin de yazabileceğiniz kendi terminalinde çalışır ve kenar çubuğunda üst ajanının altında iç içe görünür. Alt ajanlar da kendi alt ajanlarını başlatabilir.
+
+Üst ajan bir model ve bir izin seviyesi seçebilir: `ask` (varsayılan), `edits`, `auto` ya da `full`. Hangi seviyelerin çalışacağı ajan profiline bağlıdır ve bir alt ajan, kendi alt ajanlarına sahip olduğundan yüksek bir seviye veremez. `full` tüm izin sorularını kapatır. Terminal panelindeki **Agents help** düğmesi her ajanın modellerini ve her seviyenin komutunu listeler.
+
+### Ajan kullanımı
+
+Yerel Codex CLI ve Claude Code günlüklerinden token kullanımını görmek için Ayarlar'dan **Agent usage** seçeneğini açın. Claude'un 5 saatlik ve haftalık limitlerini göstermek için yerminal önce izin ister, sonra Claude Code'un `settings.json` dosyasına bir durum satırı komutu ekler. **Claude limits** ya da **Agent usage** kapatıldığında komut silinir; kendi durum satırınız varsa asla değiştirilmez. Claude Code bu limitleri Pro ve Max aboneliklerinde, bir yanıttan sonra bildirir.
 
 ### Hızlı açma
 
-Dosyaları ada göre aramak ve editörde açmak için **Ctrl+P** tuşuna basın. Arama, **Settings → Editor → Quick Open scope** seçeneğine bağlı olarak etkin çalışma alanında ya da tüm çalışma alanlarında yapılır.
-
-![Quick open penceresinde "readme" araması](docs/images/quick-open.webp)
+Dosya ve klasörleri ada veya yola göre aramak için **Ctrl+P** tuşuna basın. Dosya editörde açılır, klasör ise gezginde gösterilir. Arama, **Settings → Editor → Quick Open scope** seçeneğine bağlı olarak etkin çalışma alanında ya da tüm çalışma alanlarında yapılır.
 
 ### Editör
 
-Sol taraftaki dosya gezgini çalışma alanının klasörlerini listeler. Daha fazla klasör eklemek için başlığındaki **Add folders** düğmesini kullanın. Uzun klasör yolları birden fazla satıra sarılır. **New File** ve **New Folder** gezginin içinde bir ad alanı açar. Bir dosyaya tıkladığınızda editörde bir sekmede açılır. Free düzeninde her editör bölmesi taşınabilir ve boyutlandırılabilir. **Move file…** menüsü bir dosyayı başka bir bölmeye taşır. **Auto Save** açıkken değişiklikler yazmayı bıraktıktan bir saniye sonra kaydedilir. **Ctrl+S** ise hemen kaydeder.
-
-![Gezgin ve üç editör bölmesi](docs/images/editor.webp)
+Sol taraftaki dosya gezgini çalışma alanının klasörlerini listeler. Daha fazla klasör eklemek için başlığındaki **Add folders** düğmesini kullanın. Uzun klasör yolları birden fazla satıra sarılır. **New File** ve **New Folder** gezginin içinde bir ad alanı açar. Bir dosyaya tıkladığınızda editörde bir sekmede açılır. Resim dosyaları (PNG, JPG, GIF, WebP, SVG, ICO) yakınlaştırılabilen bir önizleme olarak açılır; SVG metin olarak da düzenlenebilir. Free düzeninde her editör bölmesi taşınabilir ve boyutlandırılabilir. **Move file…** menüsü bir dosyayı başka bir bölmeye taşır. **Auto Save** açıkken değişiklikler yazmayı bıraktıktan bir saniye sonra kaydedilir. **Ctrl+S** ise hemen kaydeder.
 
 ### Git Changes
 
 **Git Changes** sekmesi her deponun hazırlanmış ve hazırlanmamış değişikliklerini gösterir. Dosyaları hazırlayıp hazırlığını geri alabilir, ya da bir liste başlığındaki **+** ve **−** düğmeleriyle hepsini topluca hazırlayıp hazırlığını kaldırabilirsiniz. Bir dosyanın değişikliklerini geri alabilir (discard), bir klasör ya da liste başlığındaki **↶** düğmesiyle o klasördeki ya da tüm değişikliklerdeki değişiklikleri geri alabilirsiniz. Commit mesajı yazıp hazırlanmış dosyaları commit edebilirsiniz. Bir dosya seçtiğinizde farkını yan yana görürsünüz. Uzak sunucusu olmayan bir dal için **Publish** bir pencere açar. Bu pencere GitHub CLI ile yeni bir GitHub deposu oluşturur ya da girdiğiniz bir uzak adresi kullanır.
 
-![Hazırlanmış ve hazırlanmamış dosyalar ile yan yana fark görünümü](docs/images/git-changes.webp)
-
 ### Git Graph
 
 **Git Graph** sekmesi seçili dalın commit'lerini yazarı, tarihi ve commit kimliğiyle listeler. Bir commit seçtiğinizde o commit'te değişen dosyaları ve farklarını görürsünüz. Bir dosyayı o commit'teki haliyle de açabilirsiniz. Bu anlık görüntüler salt okunurdur.
-
-![Commit listesi, commit ayrıntıları ve bir farkın göründüğü Git Graph](docs/images/git-graph.webp)
 
 ### Apps paneli
 
@@ -69,13 +66,11 @@ Apps paneli pencerenin sağında duran bir dock'tur. Açık her uygulama için b
 
 Varsayılan olarak bir uygulama penceresi **dock'a kilitlidir** ve dock'u doldurur. Dock araç çubuğundaki **Free window** düğmesiyle etkin uygulamayı, dock içinde taşınıp boyutlandırılabilen serbest bir pencereye çevirebilirsiniz. yerminal bu tercihi her uygulama için hatırlar. Kendi en-boy oranını koruyan bir uygulama, dock'a bu oranı bozulmadan sığdırılır ve esnetilmez.
 
-![Bir terminalin yanında Character Map barındıran Apps paneli](docs/images/app-panel.webp)
-
 ### Tasarım modu
 
 Tasarım modu, pencerenin sağ tarafını Apps panelinde barındırılan bir uygulama için tasarım alanına çevirir. Uygulamayı tasarım alanında barındırın, sahnedeki öğeleri, pencere başlık çubuğunu ya da bir tarayıcı sekmesini işaretleyin ve istediğiniz değişikliği anlatın. Tek bir düzeltme yerine arayüzün tamamını yeniden tasarlatmak için **Redesign whole screen** düğmesini kullanın. Her projeye bir UI tasarım becerisi bağlayabilirsiniz; böylece yeniden tasarımlar her seferinde aynı yönergeleri izler. İşaretler turlar halinde gruplanır; **Current** ve **History** görünümleri gönderdiğiniz turları ve uygulanan değişiklikleri gösterir.
 
-Ajanlar tasarım alanına `yerminal-design-mcp` paketi (0.2.0) üzerinden ulaşır. Tasarım alanı, desteklenen ajan CLI'ları için kurulum komutlarını listeler.
+Ajanlar tasarım alanına [`@yerminal/design-mcp`](https://www.npmjs.com/package/@yerminal/design-mcp) paketi üzerinden ulaşır. Tasarım alanı, desteklenen ajan CLI'ları için kurulum komutlarını listeler. Tüm kurulum komutları sunucuyu kullanıcı kapsamında kaydeder (`claude mcp add -s user`); böylece yalnız tek bir proje klasöründe değil her klasörde kullanılabilir.
 
 ### Ayarlar
 
@@ -85,10 +80,24 @@ Ayarlara kenar çubuğunun altındaki **Help & Settings** düğmesinden ulaşır
 - **Editor**: Editör yazı tipi ve boyutu, minimap, Auto Save ve Quick Open scope.
 - **Languages**: Etkinleştirdiğiniz editör dilleri.
 - **Explorer**: Gezgin ayarları.
-- **Terminal**: Yeni terminaller için varsayılan klasör ve grup, başlangıçta terminallerin geri yüklenip yüklenmeyeceği, scrollback uzunluğu ve GPU (WebGL) işleme. Metin ekran kartınızda bozuk görünüyorsa GPU işlemeyi kapatın.
+- **Terminal**: Yeni terminaller için varsayılan klasör ve grup, başlangıçta terminallerin geri yüklenip yüklenmeyeceği, scrollback uzunluğu, GPU (WebGL) işleme, Agent usage ve Claude limits. Metin ekran kartınızda bozuk görünüyorsa GPU işlemeyi kapatın.
 - **Keyboard shortcuts**: Kısayolların listesi.
 
-![Appearance bölümünde açık Ayarlar penceresi](docs/images/settings.webp)
+## Desteklenen ajanlar
+
+Her ajan `agents.toml` içinde bir profildir. Bir profil, terminalin ana ajanı olarak da, başka bir ajan tarafından başlatılan alt ajan olarak da çalışır (`@yerminal/agents-mcp` sunucusunun `agent_*` araçları üzerinden).
+
+| Ajan | Profil id | Komut | Ana ajan | Alt ajan |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | `claude` | evet | evet |
+| Codex CLI | `codex` | `codex` | evet | evet |
+| Antigravity CLI | `antigravity` | `agy` | evet | evet |
+| Kimi Code CLI | `kimi` | `kimi` | henüz doğrulanmadı | henüz doğrulanmadı |
+| OpenCode | `opencode` | `opencode` | evet | evet |
+
+GLM ve diğer modeller ayrı profil değildir: bunları OpenCode ya da Claude Code içinde model olarak kullanın.
+
+Bir profil kendi modellerini (`models`, boşluksuz en çok 128 ad) ve model seçen bayrağı (`model_flag`, örneğin `--model`) da listeleyebilir. `level_notes` (`ask`, `edits`, `auto`, `full`) her izin seviyesinin ne yaptığını açıklar. Hazır `models` listeleri bir başlangıç noktasıdır (Kimi Code CLI'nınki boştur) ve hesabınız her adı kabul etmeyebilir; listeleri kendi `agents.toml` dosyanızda değiştirin. `model_flag` ya da `level_notes` içermeyen bir kullanıcı profili, bunları aynı id ya da komuta sahip hazır profilden alır; `models` içermeyen ise aynı id'li profilden alır.
 
 ## Kurulum
 
@@ -151,15 +160,24 @@ src/                        React + TypeScript ön yüzü
     git/                    Git Changes, Git Graph, dal seçici, fark görünümleri
     app-panel/              uygulama pencerelerini barındıran sağ dock
     agent-usage/            yerel ajan kullanımı için kenar çubuğu paneli
+    agents/                 alt ajan ağacı ve Agents yardım penceresi
+    ai-setup/               MCP kurulum komutları
+    bridge/                 ajanlardan gelen uygulama istekleri
+    design/                 tasarım modu
     settings/               ayarlar penceresi
     releaseNotes/           uygulama içi sürüm notları (releases.json)
     workspace/              düzen kabuğu, kenar çubuğu, menüler
+  components/               ortak arayüz parçaları
   shell/                    özel pencere başlık çubuğu
   styles/                   temalar ve genel CSS
 src-tauri/                  Rust arka ucu (Tauri 2)
   src/lib.rs                uygulama kurulumu; Tauri komutları src/commands/ içinde
-  src/commands/             Tauri komut işleyicileri (terminal, git, workspace)
+  src/commands/             Tauri komut işleyicileri
   src/terminal/             PTY oturumları, kabuk algılama, ajan profilleri, Job Object temizliği
+  src/agents/               alt ajan başlatma, izleme ve izinler
+  src/bridge/               MCP sunucularının bağlandığı yerel boru ya da soket
+  src/design/               tasarım modu hedefleri ve turları
+  src/settings_guard/       yerminal dışında değişen ayar dosyalarını kabul etmeden önce sorar
   src/git/                  libgit2 ile Git okuma ve yazma işlemleri
   src/git_remote/           sistemdeki git ile fetch, pull ve push, ayrıca GitHub yayımlama
   src/git_gate.rs           aynı anda çalışan Git okumalarının sayısını sınırlar
@@ -173,7 +191,8 @@ src-tauri/                  Rust arka ucu (Tauri 2)
 tests/                      özellik bazında gruplanmış Vitest ön yüz testleri
   e2e/                      Windows masaüstü duman testleri
   config/                   derleme ve sürüm kontrolleri
-scripts/                    Tauri CLI sarmalayıcısı (tauri.mjs, tauri.ps1)
+docs/                       köprü protokolü (mcp-bridge-protocol.md) ve görseller
+scripts/                    Tauri CLI sarmalayıcısı (tauri.mjs, tauri.ps1) ve İngilizce denetimi
 .github/workflows/          CI (ci.yml) ve sürüm derlemeleri (release.yml)
 ```
 
@@ -181,6 +200,7 @@ scripts/                    Tauri CLI sarmalayıcısı (tauri.mjs, tauri.ps1)
 
 - **Terminal davranışı**: `src/features/terminal/TerminalPane.tsx` (xterm.js) ve `src-tauri/src/terminal/` (oturumlar ve kabuklar).
 - **Ajan profilleri**: `src-tauri/agents.toml` ve `src-tauri/src/terminal/profiles.rs` içindeki `load_agent_profiles`.
+- **Alt ajanlar**: `src-tauri/src/agents/`, `src-tauri/src/bridge/agents.rs` ve `src/features/agents/`.
 - **Editör**: `src/features/editor/CodeWorkspace.tsx` ve `MonacoCodeEditor.tsx`.
 - **Git**: arayüz için `src/features/git/GitCard.tsx`, yerel işlemler için `src-tauri/src/git/`, fetch, pull ve push için `src-tauri/src/git_remote/`.
 - **Apps paneli**: arayüz için `src/features/app-panel/AppPanelDock.tsx`, pencere barındırma için `src-tauri/src/app_panel/`, uygulama kataloğu için `src-tauri/src/app_panel_apps/`.

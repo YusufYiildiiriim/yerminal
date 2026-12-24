@@ -15,6 +15,19 @@ fn burst(tracker: &mut AttentionTracker, start: Instant, span: Duration, total: 
 }
 
 #[test]
+fn a_line_typed_while_busy_does_not_hide_or_repeat_the_end_of_the_work() {
+    let mut tracker = AttentionTracker::default();
+    let start = Instant::now();
+    tracker.on_output(start, 3000);
+    tracker.on_output(start + Duration::from_secs(2), 3000);
+    tracker.on_line(start + Duration::from_secs(2));
+    let quiet = start + Duration::from_secs(2) + IDLE_AFTER;
+    assert!(!tracker.poll(quiet - Duration::from_millis(1), || true));
+    assert!(tracker.poll(quiet, || true));
+    assert!(!tracker.poll(quiet + IDLE_AFTER, || true));
+}
+
+#[test]
 fn burst_then_silence_with_running_process_notifies_once() {
     let mut tracker = AttentionTracker::default();
     let start = Instant::now();
@@ -129,4 +142,68 @@ fn user_input_filter_skips_terminal_reports() {
     assert!(!is_user_input("\x1b[<0;10;5M"));
     assert!(!is_user_input("\x1b]11;rgb:0000/0000/0000\x1b\\"));
     assert!(!is_user_input(""));
+}
+
+#[test]
+fn waiting_starts_at_a_transition_and_ends_with_input_or_new_work() {
+    let mut tracker = AttentionTracker::default();
+    assert!(!tracker.waiting());
+    let start = Instant::now();
+    let end = burst(&mut tracker, start, 3 * SECOND, 8 * 1024);
+    assert!(!tracker.waiting(), "busy is not waiting");
+    assert!(tracker.poll(end + IDLE_AFTER, || true));
+    assert!(tracker.waiting());
+    tracker.on_input(end + IDLE_AFTER + SECOND);
+    assert!(!tracker.waiting(), "the user typed");
+
+    let later = end + 3 * IDLE_AFTER;
+    let end = burst(&mut tracker, later, 3 * SECOND, 8 * 1024);
+    tracker.poll(end + IDLE_AFTER, || true);
+    assert!(tracker.waiting());
+    burst(&mut tracker, end + 2 * IDLE_AFTER, 3 * SECOND, 8 * 1024);
+    assert!(!tracker.waiting(), "a new busy stretch");
+}
+
+#[test]
+fn a_signal_marks_waiting_even_when_it_does_not_notify() {
+    let mut tracker = AttentionTracker::default();
+    let start = Instant::now();
+    assert!(tracker.on_signal(start, SignalKind::Osc9));
+    assert!(tracker.waiting());
+    tracker.clear_waiting();
+    assert!(!tracker.waiting());
+    assert!(!tracker.on_signal(start + SECOND, SignalKind::Osc9), "not re-armed");
+    assert!(tracker.waiting());
+}
+
+#[test]
+fn a_bare_prompt_without_a_program_is_not_waiting() {
+    let mut tracker = AttentionTracker::default();
+    let end = burst(&mut tracker, Instant::now(), 3 * SECOND, 8 * 1024);
+    assert!(!tracker.poll(end + IDLE_AFTER, || false));
+    assert!(!tracker.waiting());
+}
+
+#[test]
+fn a_program_that_only_drew_its_first_screen_waits_after_a_silence() {
+    let mut tracker = AttentionTracker::default();
+    let start = Instant::now();
+    tracker.settle_start(start + 2 * IDLE_AFTER);
+    assert!(!tracker.waiting(), "no output yet");
+    tracker.on_output(start, 500);
+    tracker.settle_start(start + IDLE_AFTER - SECOND);
+    assert!(!tracker.waiting());
+    assert!(!tracker.idle_due(start + IDLE_AFTER), "it does not notify");
+    tracker.settle_start(start + IDLE_AFTER);
+    assert!(tracker.waiting() && !tracker.starting());
+}
+
+#[test]
+fn only_the_first_silence_counts_as_the_start() {
+    let mut tracker = AttentionTracker::default();
+    let end = burst(&mut tracker, Instant::now(), 3 * SECOND, 8 * 1024);
+    assert!(!tracker.starting());
+    tracker.on_input(end);
+    tracker.settle_start(end + 2 * IDLE_AFTER);
+    assert!(!tracker.waiting());
 }

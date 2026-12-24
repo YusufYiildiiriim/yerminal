@@ -117,7 +117,7 @@ describe("global keyboard shortcuts", () => {
     await screen.findByRole("textbox", { name: "Mock terminal input" });
     await waitFor(() => expect(terminalCount()).toBe(1));
     fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
-    const quickOpen = await screen.findByPlaceholderText("Search files by name or path…");
+    const quickOpen = await screen.findByPlaceholderText("Search files and folders by name or path…");
     fireEvent.keyDown(quickOpen, { key: "g", ctrlKey: true, shiftKey: true });
     fireEvent.change(quickOpen, { target: { value: "notes" } });
     expect(quickOpen).toHaveValue("notes");
@@ -132,7 +132,7 @@ describe("global keyboard shortcuts", () => {
     const ctrlP = new KeyboardEvent("keydown", { key: "p", ctrlKey: true, bubbles: true, cancelable: true });
     renameInput.dispatchEvent(ctrlP);
     expect(ctrlP.defaultPrevented).toBe(true);
-    expect(screen.queryByPlaceholderText("Search files by name or path…")).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Search files and folders by name or path…")).not.toBeInTheDocument();
     fireEvent.keyDown(renameInput, { key: "g", ctrlKey: true, shiftKey: true });
     fireEvent.change(renameInput, { target: { value: "terminal draft" } });
 

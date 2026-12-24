@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBreakdown, formatPercentLeft, formatTokens, limitResetLabel, windowLabel } from "../../src/features/agent-usage/agentUsageFormat";
+import { formatBreakdown, formatPercentLeft, formatTokens, limitResetLabel, unavailableNote, windowLabel } from "../../src/features/agent-usage/agentUsageFormat";
 
 describe("agent usage formatting", () => {
   it("shortens token counts for the compact rows", () => {
@@ -36,6 +36,13 @@ describe("agent usage formatting", () => {
     const codex = { input: 600, output: 200, cacheRead: 400, cacheWrite: 0, total: 1200 };
     expect(formatBreakdown(codex)).toBe("in 600 · out 200 · cache 400");
     expect(codex.input + codex.output + codex.cacheRead + codex.cacheWrite).toBe(codex.total);
+  });
+
+  it("gives a reason for missing data that fits the agent", () => {
+    expect(unavailableNote({ id: "claude", supported: true }, "claude note")).toBe("claude note");
+    expect(unavailableNote({ id: "agy", supported: false }, "claude note")).toMatch(/^Not available: Antigravity/);
+    expect(unavailableNote({ id: "custom", supported: false }, "claude note")).toBe("Not available for this tool.");
+    expect(unavailableNote({ id: "codex", supported: true }, "claude note")).toMatch(/after the next run/);
   });
 
   it("states what a total covers: input, output and cache, with cache counted separately", () => {

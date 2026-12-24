@@ -26,6 +26,16 @@ pub(crate) struct AttentionTracker {
     /// Whether the next transition may notify; cleared by a notification.
     armed: bool,
     busy: bool,
+    /// The program is waiting for input: set by a busy-to-waiting transition (notified or not),
+    /// cleared by user input, by a new busy stretch, or once a line was typed for it.
+    waiting: bool,
+    /// The program was waiting when the user began to type, and nothing was submitted to it since.
+    paused: bool,
+    /// The user typed without submitting while the program was not known to wait. That restarts the
+    /// burst, so the end of the work is told by silence alone (see `settle_edit`).
+    edited: bool,
+    /// The program was neither busy nor waiting yet.
+    starting: bool,
     burst_start: Option<Instant>,
     burst_bytes: usize,
     last_output: Option<Instant>,
@@ -38,6 +48,10 @@ impl Default for AttentionTracker {
             explicit_seen: false,
             armed: true,
             busy: false,
+            waiting: false,
+            paused: false,
+            edited: false,
+            starting: true,
             burst_start: None,
             burst_bytes: 0,
             last_output: None,
@@ -50,10 +64,34 @@ impl AttentionTracker {
     /// The user typed into the session: whatever comes next is a new transition.
     pub(crate) fn on_input(&mut self, now: Instant) {
         self.last_input = Some(now);
+        self.waiting = false;
+        self.paused = false;
+        self.edited = false;
         self.armed = true;
         self.busy = false;
         self.burst_start = None;
         self.burst_bytes = 0;
+    }
+
+    /// The user pressed keys that submitted nothing: a program that waited has nothing to do yet.
+    pub(crate) fn on_edit(&mut self, now: Instant) {
+        let waited = self.waiting || self.paused;
+        self.on_input(now);
+        self.paused = waited;
+        self.edited = !waited;
+    }
+
+    /// The text the user typed is gone without being submitted: the program waits as before.
+    pub(crate) fn on_text_gone(&mut self) {
+        self.waiting |= std::mem::take(&mut self.paused);
+    }
+
+    /// The app typed a line for the program. A busy one takes it up when it can and stays busy, so
+    /// the end of its work is still noticed.
+    pub(crate) fn on_line(&mut self, now: Instant) {
+        if !self.busy {
+            self.on_input(now);
+        }
     }
 
     pub(crate) fn on_output(&mut self, now: Instant, bytes: usize) {
@@ -74,6 +112,10 @@ impl AttentionTracker {
             .map_or(Duration::ZERO, |start| now.saturating_duration_since(start));
         if !self.busy && self.burst_bytes >= BUSY_MIN_BYTES && span >= BUSY_MIN_SPAN {
             self.busy = true;
+            self.starting = false;
+            self.waiting = false;
+            self.paused = false;
+            self.edited = false;
             self.armed = true;
         }
     }
@@ -114,7 +156,59 @@ impl AttentionTracker {
         self.take_transition()
     }
 
+    pub(crate) fn starting(&self) -> bool {
+        self.starting
+    }
+
+    pub(crate) fn mark_started(&mut self) {
+        self.starting = false;
+    }
+
+    pub(crate) fn last_output(&self) -> Option<Instant> {
+        self.last_output
+    }
+
+    /// Whether there was output, and then neither output nor input for `silence`.
+    pub(crate) fn quiet_for(&self, now: Instant, silence: Duration) -> bool {
+        self.last_output.is_some_and(|output| {
+            let last = self.last_input.map_or(output, |input| input.max(output));
+            now.saturating_duration_since(last) >= silence
+        })
+    }
+
+    /// A program that never got busy and has been silent for [`IDLE_AFTER`] waits for input, too.
+    /// This does not notify.
+    pub(crate) fn settle_start(&mut self, now: Instant) {
+        if self.starting && !self.busy && self.quiet_for(now, IDLE_AFTER) {
+            self.waiting = true;
+            self.starting = false;
+        }
+    }
+
+    /// A program that fell silent after the user typed into it without submitting waits for input.
+    /// This does not notify: the user was just there.
+    pub(crate) fn settle_edit(&mut self, now: Instant) {
+        if self.edited && self.quiet_for(now, IDLE_AFTER) {
+            self.waiting = true;
+            self.edited = false;
+        }
+    }
+
+    /// Whether the program waits for input (see the `waiting` field).
+    pub(crate) fn waiting(&self) -> bool {
+        self.waiting
+    }
+
+    /// A line was typed for the waiting program; it is busy again until the next transition.
+    pub(crate) fn clear_waiting(&mut self) {
+        self.waiting = false;
+    }
+
     fn take_transition(&mut self) -> bool {
+        self.waiting = true;
+        self.paused = false;
+        self.edited = false;
+        self.starting = false;
         let notify = self.armed;
         self.armed = false;
         self.busy = false;

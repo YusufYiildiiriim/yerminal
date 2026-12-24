@@ -12,7 +12,17 @@
 //! Files are written through a temporary file and a rename; every read-modify-write runs under
 //! [`DESIGN_LOCK`]; a file that cannot be parsed is kept aside as `.corrupt`.
 
-pub mod caller;
+/// The caller lookup lives in [`crate::terminal::caller`]; design mode reaches it through its host.
+pub mod caller {
+    pub use crate::terminal::caller::*;
+
+    /// The terminal of the host that the process `pid` runs in.
+    pub fn terminal_of<H: super::DesignHost>(host: &H, pid: u32) -> Option<String> {
+        let caller = caller_for_pid(&host.terminal_roots(), pid)?;
+        host.remember_agent(&caller);
+        Some(caller.terminal)
+    }
+}
 pub mod commands;
 pub mod host;
 pub mod index;

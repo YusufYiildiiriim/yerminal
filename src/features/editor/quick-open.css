@@ -82,6 +82,8 @@
 .quick-open-result:hover,
 .quick-open-result.active { background: color-mix(in srgb, var(--theme-accent, #b39aff) 13%, var(--theme-raised, #191a22)); }
 .quick-open-file-icon { width: 24px; flex: 0 0 24px; color: var(--theme-accent, #b39aff); font: var(--fs-xs) var(--font-mono-ui); text-align: center; }
+.quick-open-file-icon.folder { display: inline-flex; justify-content: center; color: var(--text-muted); }
+.quick-open-file-icon.folder svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
 .quick-open-file-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .quick-open-file-name { overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
 .quick-open-file-path { overflow: hidden; color: var(--text-muted); font: var(--fs-xs) var(--font-mono-ui); text-overflow: ellipsis; white-space: nowrap; }

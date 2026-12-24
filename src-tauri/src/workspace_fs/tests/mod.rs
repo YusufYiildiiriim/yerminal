@@ -2,6 +2,8 @@ use std::fs;
 use std::path::Path;
 
 mod file_io;
+mod folders;
+mod image_io;
 mod index;
 mod links;
 mod search;

@@ -1,17 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { MAX_SKILL_KB, useDesignSkill } from "./useDesignSkill";
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 /** The "Skill" button of the design top bar and its popover: attach, replace or remove the UI design skill. */
-export function DesignSkillPanel({ project }: { project: string | null }) {
+export function DesignSkillPanel({ project, setupShown }: { project: string | null; setupShown: boolean }) {
   const { skill, error, busy, set, clear, setError } = useDesignSkill(project);
   const [shown, setShown] = useState(false);
   const [changing, setChanging] = useState(false);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const root = useRef<HTMLDivElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+
+  // The popover scrolls only when it is taller than the room between the header and the pane's bottom edge.
+  useLayoutEffect(() => {
+    const box = popover.current;
+    const pane = box?.closest(".design-pane");
+    if (!shown || !box || !pane) return;
+    const fit = () => { box.style.maxHeight = `${Math.max(0, pane.getBoundingClientRect().bottom - box.getBoundingClientRect().top - 8)}px`; };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(pane);
+    if (root.current?.parentElement) observer.observe(root.current.parentElement);
+    return () => observer.disconnect();
+  }, [shown]);
 
   useEffect(() => {
     if (!shown) return;
@@ -42,8 +57,14 @@ export function DesignSkillPanel({ project }: { project: string | null }) {
         {skill ? `Skill: ${skill.name}` : "Skill"}
       </button>
       {shown && (
-        <div className="design-drawer design-skill-popover" role="dialog" aria-label="Design skill">
-          {!project && <p className="design-message" role="status">No project yet. Ask the agent to open design mode first.</p>}
+        <div ref={popover} className="design-drawer design-skill-popover" role="dialog" aria-label="Design skill">
+          {!project && (
+            <p className="design-message" role="status">
+              {setupShown
+                ? 'No project yet. Copy the prompt from the "Design with AI" box below and paste it to your agent so it opens this project in design mode. Then add a .md file here.'
+                : "No project yet. Ask your agent to open this project in design mode. Then add a .md file here."}
+            </p>
+          )}
           {skill && !changing && (
             <>
               <p className="design-note">Attached: <strong>{skill.name}</strong>{skill.path ? ` (${skill.path})` : " (pasted text)"}</p>

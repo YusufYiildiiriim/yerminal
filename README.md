@@ -15,16 +15,15 @@ English | [Türkçe](README.tr.md)
 
 yerminal is a Windows desktop app for developers who run several AI coding agents, such as Claude Code and Codex CLI, at the same time. Each agent or shell gets its own PTY-backed terminal. They sit in one window next to a file explorer, a Monaco code editor, Git tools, and the web apps you keep open while you work. Open a folder, arrange your terminals, and keep the code and the diffs in view while the agents work.
 
-![yerminal with three agent terminals in a free layout and the Apps panel on the right](docs/images/hero.webp)
-
 ## Features
 
 - **Terminal workspace**: PowerShell, Bash, or Zsh sessions, each in its own pane. Tile them with the Split layout, or place them freely on a canvas with the Free layout. Closing a terminal also stops the processes it started.
 - **Terminal groups**: group terminals in the sidebar, for example agents in one group and dev servers or logs in another.
-- **Agent profiles**: Claude Code and Codex CLI are included. Add your own agents (command and arguments) in `agents.toml`.
+- **Agent profiles**: Claude Code, Codex CLI, Antigravity CLI, Kimi Code and OpenCode are included (see [Supported agents](#supported-agents)). Add your own agents (command and arguments) in `agents.toml`.
+- **Sub-agents**: an agent can open other agents in linked terminals, shown as a tree in the sidebar (see [Sub-agents](#sub-agents)).
 - **Resource usage**: CPU and memory for each session, shown in a strip at the bottom of the workspace.
-- **Agent usage**: an optional sidebar panel that shows local usage for Codex CLI and Claude Code.
-- **Editor**: Monaco editor with file tabs, autosave, a file explorer, and Ctrl+P quick open. Razor (`.razor`, `.cshtml`) is enabled by default, and XML (`.csproj`, `.props`, `.targets`) can be enabled in Settings.
+- **Agent usage**: an optional sidebar panel that shows local usage for Codex CLI and Claude Code, with their 5-hour and weekly limits.
+- **Editor**: Monaco editor with file tabs, autosave, a file explorer, Ctrl+P quick open for files and folders, and image preview. Razor (`.razor`, `.cshtml`) is enabled by default, and XML (`.csproj`, `.props`, `.targets`) can be enabled in Settings.
 - **Git**: stage, unstage, discard, and commit, including stage all, unstage all, and discard all or per folder; a side-by-side diff view; branch checkout, create, rename, delete, and merge with conflict resolution; fetch, pull, and push; publish a branch, optionally creating a GitHub repository with the GitHub CLI; a commit history graph with per-commit files, diffs, and read-only file snapshots.
 - **Apps panel**: a right-side dock that hosts YouTube Music, YouTube, and X as app windows, plus any local `.exe` you add.
 - **Workspace**: custom title bar, collapsible tool sidebar with optional auto-hide, in-app version notes, interface size settings, and dark themes.
@@ -33,35 +32,33 @@ yerminal is a Windows desktop app for developers who run several AI coding agent
 
 ### Terminals and groups
 
-Terminals live in groups in the sidebar. Use a group's `+` button to add a terminal to it. The **Split** layout tiles the terminals in the workspace, and a single terminal fills the whole area. The **Free** layout lets you drag and resize each terminal on a canvas. Use **Split right** in a pane's menu to create a new terminal beside it. When you open a terminal, you can pick a subfolder of a workspace folder as its working directory. Selecting a terminal in another group focuses that terminal.
+Terminals live in groups in the sidebar. Use a group's `+` button to add a terminal to it. The **Split** layout tiles the terminals in the workspace, and a single terminal fills the whole area. The **Free** layout lets you drag and resize each terminal on a canvas. Use **Split right** in a pane's menu to create a new terminal beside it. When you open a terminal, you can pick a subfolder of a workspace folder as its working directory, or search for it by name or path. Selecting a terminal in another group focuses that terminal.
 
-![Sidebar with the agents and runs terminal groups in the Free layout](docs/images/terminal-groups.webp)
+### Sub-agents
 
-![Split layout with one terminal filling the workspace](docs/images/split-focus.webp)
+With the [`@yerminal/agents-mcp`](https://github.com/yerminal-dev/agents-mcp) server installed, an agent in a yerminal terminal can start sub-agents, hand them tasks, read their screens, and wait for their reports. Each sub-agent runs in its own terminal that you can type into, nested under its parent in the sidebar. Sub-agents can start their own.
+
+The parent can choose a model and a permission level: `ask` (the default), `edits`, `auto`, or `full`. Which levels work depends on the agent profile, and a sub-agent cannot give its own sub-agents a higher level than it has. `full` turns off all permission prompts. The **Agents help** button in the Terminal panel lists each agent's models and the command for each level.
+
+### Agent usage
+
+Turn on **Agent usage** in Settings to see token use from local Codex CLI and Claude Code logs. To show Claude's 5-hour and weekly limits, yerminal asks first, then adds a status line command to Claude Code's `settings.json`. Turning off **Claude limits** or **Agent usage** removes it, and a status line of your own is never replaced. Claude Code reports these limits for Pro and Max subscriptions, after a reply.
 
 ### Quick open
 
-Press **Ctrl+P** to search for files by name and open one in the editor. The search covers the active workspace or all workspaces, depending on **Settings → Editor → Quick Open scope**.
-
-![Quick open popup searching for "readme"](docs/images/quick-open.webp)
+Press **Ctrl+P** to search for files and folders by name or path. A file opens in the editor, and a folder is revealed in the explorer. The search covers the active workspace or all workspaces, depending on **Settings → Editor → Quick Open scope**.
 
 ### Editor
 
-The file explorer on the left lists the folders of the workspace. Use the **Add folders** button in its header to add more. Long folder paths wrap onto several lines. **New File** and **New Folder** open a name field inside the explorer. Click a file to open it in an editor tab. In the Free layout, each editor pane can be moved and resized, and the **Move file…** menu moves a file to another pane. With **Auto Save** on, edits are saved one second after you stop typing. **Ctrl+S** saves immediately.
-
-![Explorer with three editor panes](docs/images/editor.webp)
+The file explorer on the left lists the folders of the workspace. Use the **Add folders** button in its header to add more. Long folder paths wrap onto several lines. **New File** and **New Folder** open a name field inside the explorer. Click a file to open it in an editor tab. Image files (PNG, JPG, GIF, WebP, SVG, ICO) open as a preview with zoom, and an SVG can also be edited as text. In the Free layout, each editor pane can be moved and resized, and the **Move file…** menu moves a file to another pane. With **Auto Save** on, edits are saved one second after you stop typing. **Ctrl+S** saves immediately.
 
 ### Git Changes
 
 The **Git Changes** tab shows the staged and unstaged changes of each repository. Stage or unstage files, or use the **+** and **−** buttons in a list header to stage or unstage all of them. Discard a file's changes, or use the **↶** button on a folder or list header to discard the changes in that folder or in all changes. Write a commit message, and commit the staged files. Select a file to see its diff side by side. For a branch without a remote, **Publish** opens a dialog that creates a GitHub repository with the GitHub CLI, or uses a remote URL you enter.
 
-![Git Changes with staged and unstaged files and a side-by-side diff](docs/images/git-changes.webp)
-
 ### Git Graph
 
 The **Git Graph** tab lists the commits of the selected branch with the author, date, and commit ID. Select a commit to see the files it changed and their diffs. You can also open a file as it was at that commit. Snapshots are read-only.
-
-![Git Graph with the commit list, commit details, and a diff](docs/images/git-graph.webp)
 
 ### Apps panel
 
@@ -69,13 +66,11 @@ The Apps panel is a dock on the right side of the window. It has one tab for eac
 
 By default, an app window is **locked to the dock** and fills it. Use the **Free window** button in the dock toolbar to switch the active app to a free window that you can move and resize inside the dock. yerminal remembers this choice for each app. An app that keeps its own aspect ratio is fitted into the dock with its ratio intact instead of being stretched.
 
-![Apps panel hosting Character Map next to a terminal](docs/images/app-panel.webp)
-
 ### Design mode
 
 Design mode turns the right side of the window into a design area for an app that is hosted in the Apps panel. Host an app in the design area, then mark elements on the stage, the window title bar, or a browser tab, and describe the change you want. Use **Redesign whole screen** to ask the agent for a full-interface redesign instead of a single fix. You can attach a UI design skill to each project, so redesigns follow the same guidelines every time. Marks are grouped into rounds, and the **Current** and **History** views show the rounds you sent and the changes that were applied.
 
-Agents reach the design area through the `yerminal-design-mcp` package (0.2.0). The design area lists the install commands for the supported agent CLIs.
+Agents reach the design area through the [`@yerminal/design-mcp`](https://www.npmjs.com/package/@yerminal/design-mcp) package. The design area lists the install commands for the supported agent CLIs. All install commands register the server at user scope (`claude mcp add -s user`), so it is available in every folder, not just one project.
 
 ### Settings
 
@@ -85,10 +80,24 @@ Open settings from the **Help & Settings** button at the bottom of the sidebar. 
 - **Editor**: editor font and size, minimap, Auto Save, and Quick Open scope.
 - **Languages**: the editor languages you enable.
 - **Explorer**: explorer settings.
-- **Terminal**: the default folder and group for new terminals, whether terminals are restored on startup, scrollback length, and GPU (WebGL) rendering. Turn GPU rendering off if text looks wrong on your graphics card.
+- **Terminal**: the default folder and group for new terminals, whether terminals are restored on startup, scrollback length, GPU (WebGL) rendering, Agent usage, and Claude limits. Turn GPU rendering off if text looks wrong on your graphics card.
 - **Keyboard shortcuts**: the list of shortcuts.
 
-![Settings dialog on the Appearance section](docs/images/settings.webp)
+## Supported agents
+
+Each agent is a profile in `agents.toml`. A profile runs as the main agent of a terminal, and as a sub-agent started by another agent (through the `agent_*` tools of the `@yerminal/agents-mcp` server).
+
+| Agent | Profile id | Command | Main agent | Sub-agent |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude` | `claude` | yes | yes |
+| Codex CLI | `codex` | `codex` | yes | yes |
+| Antigravity CLI | `antigravity` | `agy` | yes | yes |
+| Kimi Code CLI | `kimi` | `kimi` | not verified yet | not verified yet |
+| OpenCode | `opencode` | `opencode` | yes | yes |
+
+GLM and other models are not separate profiles: use them through OpenCode or Claude Code.
+
+A profile can also list its models (`models`, up to 128 names without whitespace) and the flag that selects one (`model_flag`, for example `--model`). `level_notes` (`ask`, `edits`, `auto`, `full`) describes what each permission level does. The bundled `models` lists are a starting point (Kimi Code CLI has none), and your account may not accept every name, so change them in your own `agents.toml`. A user profile without `model_flag` or `level_notes` takes them from the bundled profile with the same id or command, and one without `models` takes them from the profile with the same id.
 
 ## Install
 
@@ -151,15 +160,24 @@ src/                        React + TypeScript frontend
     git/                    Git Changes, Git Graph, branch picker, diff views
     app-panel/              right dock that hosts app windows
     agent-usage/            sidebar panel for local agent usage
+    agents/                 sub-agent tree and the Agents help dialog
+    ai-setup/               MCP install commands
+    bridge/                 app requests sent by agents
+    design/                 design mode
     settings/               settings dialog
     releaseNotes/           in-app version notes (releases.json)
     workspace/              layout shell, sidebar, menus
+  components/               shared UI parts
   shell/                    custom window title bar
   styles/                   themes and global CSS
 src-tauri/                  Rust backend (Tauri 2)
   src/lib.rs                app setup; Tauri commands are in src/commands/
-  src/commands/             Tauri command handlers (terminal, git, workspace)
+  src/commands/             Tauri command handlers
   src/terminal/             PTY sessions, shell detection, agent profiles, Job Object cleanup
+  src/agents/               sub-agent start, tracking, and permissions
+  src/bridge/               local pipe or socket that the MCP servers talk to
+  src/design/               design mode targets and rounds
+  src/settings_guard/       asks before accepting settings files changed outside yerminal
   src/git/                  Git reads and writes through libgit2
   src/git_remote/           fetch, pull, and push through the system git, and GitHub publish
   src/git_gate.rs           limits how many Git reads run at once
@@ -173,7 +191,8 @@ src-tauri/                  Rust backend (Tauri 2)
 tests/                      Vitest UI tests, grouped by feature
   e2e/                      Windows desktop smoke tests
   config/                   build and release checks
-scripts/                    Tauri CLI wrapper (tauri.mjs, tauri.ps1)
+docs/                       bridge protocol (mcp-bridge-protocol.md) and images
+scripts/                    Tauri CLI wrapper (tauri.mjs, tauri.ps1) and the English check
 .github/workflows/          CI (ci.yml) and release builds (release.yml)
 ```
 
@@ -181,6 +200,7 @@ scripts/                    Tauri CLI wrapper (tauri.mjs, tauri.ps1)
 
 - **Terminal behavior**: `src/features/terminal/TerminalPane.tsx` (xterm.js) and `src-tauri/src/terminal/` (sessions and shells).
 - **Agent profiles**: `src-tauri/agents.toml` and `load_agent_profiles` in `src-tauri/src/terminal/profiles.rs`.
+- **Sub-agents**: `src-tauri/src/agents/`, `src-tauri/src/bridge/agents.rs`, and `src/features/agents/`.
 - **Editor**: `src/features/editor/CodeWorkspace.tsx` and `MonacoCodeEditor.tsx`.
 - **Git**: `src/features/git/GitCard.tsx` for the UI, `src-tauri/src/git/` for local operations, and `src-tauri/src/git_remote/` for fetch, pull, and push.
 - **App panel**: `src/features/app-panel/AppPanelDock.tsx` for the UI, `src-tauri/src/app_panel/` for window hosting, and `src-tauri/src/app_panel_apps/` for the app catalog.

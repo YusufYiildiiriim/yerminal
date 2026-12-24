@@ -1,0 +1,27 @@
+/* Agents help dialog: extends the shared add-ai dialog styles. Tokens only. */
+.add-ai-dialog.agents-help-dialog { max-width: 960px; }
+.agents-help-body { min-height: 0; }
+.agents-help-unsupported { font: italic 400 12px/16px var(--font-code); color: var(--text-muted); }
+.agents-help-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.agents-help-footer { align-items: flex-end; }
+.agents-help-notes { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.agents-help-notes .add-ai-code { margin-top: 4px; }
+.agents-help-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.7fr); gap: 12px; height: 360px; }
+.agents-help-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--theme-border); border-radius: 8px; background: var(--theme-raised); }
+.agents-help-col-head { margin: 0; padding: 8px 12px 6px; border-bottom: 1px solid var(--theme-border); font: 500 12px/16px var(--font-text); color: var(--text-muted); }
+.agents-help-list { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; margin: 0; padding: 4px; list-style: none; overflow: auto; }
+.agents-help-item { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--theme-text); font: 400 13px/18px var(--font-text); text-align: left; cursor: pointer; transition: background-color .15s ease; }
+.agents-help-item:hover { background: color-mix(in srgb, var(--theme-text) 10%, var(--theme-raised)); }
+.agents-help-item[aria-pressed="true"] { background: color-mix(in srgb, var(--theme-text) 16%, var(--theme-raised)); }
+.agents-help-item:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
+.agents-help-provider-name { display: block; font-weight: 500; color: var(--theme-text); overflow-wrap: anywhere; }
+.agents-help-provider-meta { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.agents-help-model { display: block; overflow-wrap: anywhere; }
+.agents-help-perms { gap: 8px; padding: 8px; }
+.agents-help-command { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.agents-help-level { font: 500 13px/18px var(--font-text); color: var(--theme-text); }
+.agents-help-level-note { font-size: 12px; line-height: 16px; color: var(--text-muted); overflow-wrap: anywhere; }
+.agents-help-command .add-ai-code { min-width: 0; }
+@media (max-width: 700px) {
+  .agents-help-columns { grid-template-columns: minmax(0, 1fr); grid-template-rows: 120px 120px 280px; height: auto; }
+}

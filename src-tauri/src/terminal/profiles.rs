@@ -3,6 +3,16 @@ use std::fs;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::agents::permission::{Level, PermissionArgs, PermissionEnv, AUTO_AS_EDITS_NOTE, DEFAULT_MAX};
+
+mod inherit;
+mod limits;
+
+use inherit::{inherit_from_builtin, Written, PROFILE_ALIASES};
+pub use limits::load_agent_limits;
+#[cfg(test)]
+pub(crate) use limits::parse_limits;
+
 #[derive(Clone, Deserialize)]
 pub struct AgentProfile {
     pub id: String,
@@ -10,6 +20,49 @@ pub struct AgentProfile {
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
+    /// Arguments put first on the command line, only when a model is chosen (a subcommand).
+    #[serde(default)]
+    pub model_args: Vec<String>,
+    /// Flag that takes a sub-agent's task as its value (`--prompt`). Without it the task is the
+    /// last positional argument. Only sub-agent starts pass it; the profile's own start does not.
+    #[serde(default)]
+    pub prompt_flag: Option<String>,
+    /// Flags a sub-agent start adds per permission level (`edits`, `auto`, `full`). A user profile without
+    /// them inherits the bundled profile's flags of the same id.
+    #[serde(default)]
+    pub permission_args: Option<PermissionArgs>,
+    /// Environment variables a sub-agent start sets per permission level.
+    #[serde(default)]
+    pub permission_env: PermissionEnv,
+    /// CLI arguments that pre-approve the sub-agent tools. Empty when the file has none.
+    #[serde(default)]
+    pub approve_args: Vec<String>,
+    /// Highest permission level a sub-agent of this profile may get. Never
+    /// inherited from a bundled profile.
+    #[serde(default)]
+    pub max_permission: Option<Level>,
+    /// Model names the tool accepts. Inherited from the bundled profile when empty.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// Flag that selects a model (`--model`). Inherited from the bundled profile when absent.
+    #[serde(default)]
+    pub model_flag: Option<String>,
+    /// Short notes describing what each permission level does. Inherited when absent.
+    #[serde(default)]
+    pub level_notes: Option<LevelNotes>,
+    /// Which keys the user's entry holds, where an empty value and a missing one differ.
+    #[serde(skip)]
+    written: Written,
+}
+
+/// Human-readable notes per permission level, shown in the help panel.
+#[derive(Clone, Default, Deserialize, Serialize, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct LevelNotes {
+    pub ask: Option<String>,
+    pub edits: Option<String>,
+    pub auto: Option<String>,
+    pub full: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -22,6 +75,89 @@ struct AgentConfig {
 pub struct AgentProfileInfo {
     pub id: String,
     pub name: String,
+}
+
+/// Flags per permission level as shown to the UI (empty list = no flags).
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct PermissionFlags {
+    pub ask: Vec<String>,
+    pub edits: Vec<String>,
+    pub auto: Vec<String>,
+    pub full: Vec<String>,
+}
+
+/// Full description of a profile for the help panel.
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProfileDetail {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub prompt_flag: Option<String>,
+    pub max_permission: Level,
+    pub permission_args: PermissionFlags,
+    pub supported: Vec<Level>,
+    pub can_main: bool,
+    pub can_sub: bool,
+    pub config_path: String,
+    pub models: Vec<String>,
+    pub model_flag: Option<String>,
+    pub model_args: Vec<String>,
+    pub level_notes: Option<LevelNotes>,
+}
+
+/// Pure mapping of profiles to their details. `ask` needs no flags, so it is always supported;
+/// the other levels are supported only with non-empty flags. An `auto` that runs as `edits` shows
+/// those flags and says so in its note.
+pub fn details_from(profiles: &[AgentProfile], config_path: &str) -> Vec<AgentProfileDetail> {
+    profiles
+        .iter()
+        .map(|profile| {
+            let permission = profile.permission_args.clone().unwrap_or_default();
+            let flags = |level| permission.flags(level).cloned().unwrap_or_default();
+            let mut supported = vec![Level::Ask];
+            supported.extend(
+                [Level::Edits, Level::Auto, Level::Full].into_iter().filter(|level| permission.flags(*level).is_some()),
+            );
+            let mut level_notes = profile.level_notes.clone();
+            if supported.contains(&Level::Auto) && permission.effective(Level::Auto) != Level::Auto {
+                level_notes.get_or_insert_default().auto = Some(AUTO_AS_EDITS_NOTE.to_owned());
+            }
+            AgentProfileDetail {
+                id: profile.id.clone(),
+                name: profile.name.clone(),
+                command: profile.command.clone(),
+                args: profile.args.clone(),
+                prompt_flag: profile.prompt_flag.clone(),
+                max_permission: profile.max_permission.unwrap_or(DEFAULT_MAX),
+                can_sub: supported.len() > 1,
+                permission_args: PermissionFlags {
+                    ask: Vec::new(),
+                    edits: flags(Level::Edits),
+                    auto: flags(Level::Auto),
+                    full: flags(Level::Full),
+                },
+                supported,
+                can_main: true,
+                config_path: config_path.to_owned(),
+                models: profile.models.clone(),
+                model_flag: profile.model_flag.clone(),
+                model_args: profile.model_args.clone(),
+                level_notes,
+            }
+        })
+        .collect()
+}
+
+pub fn agent_profile_details(app: &AppHandle) -> Result<Vec<AgentProfileDetail>, String> {
+    let config_directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate app configuration folder: {error}"))?;
+    let profiles = load_agent_profiles_from(&config_directory)?;
+    let path = config_directory.join("agents.toml");
+    Ok(details_from(&profiles, &path.to_string_lossy()))
 }
 
 pub fn load_agent_profiles(app: &AppHandle) -> Result<Vec<AgentProfile>, String> {
@@ -37,6 +173,27 @@ pub fn load_agent_profiles(app: &AppHandle) -> Result<Vec<AgentProfile>, String>
 pub(crate) fn load_agent_profiles_from(
     config_directory: &std::path::Path,
 ) -> Result<Vec<AgentProfile>, String> {
+    let content = read_agents_content(config_directory)?;
+    let (mut profiles, warnings) = parse_user_profiles(&content);
+    for warning in &warnings {
+        eprintln!("[agent-profiles] {warning}");
+    }
+    // Built-in profiles that the user's file lacks are added (in memory; the file is not changed).
+    // A profile with the same id as the user's own is never replaced.
+    let builtin = toml::from_str::<AgentConfig>(include_str!("../../agents.toml"))
+        .map_err(|error| format!("Could not parse bundled agent profiles: {error}"))?
+        .agents;
+    inherit_from_builtin(&mut profiles, &builtin);
+    for profile in builtin {
+        if !profiles.iter().any(|known| known.id == profile.id) {
+            profiles.push(profile);
+        }
+    }
+    Ok(profiles)
+}
+
+/// The text of `agents.toml` (guarded; the bundled file is written when none exists).
+fn read_agents_content(config_directory: &std::path::Path) -> Result<String, String> {
     use crate::settings_guard::{guarded_write, last_good_if_changed};
     fs::create_dir_all(config_directory)
         .map_err(|error| format!("Could not create app configuration folder: {error}"))?;
@@ -58,22 +215,132 @@ pub(crate) fn load_agent_profiles_from(
                 .map_err(|error| format!("Could not read agent profiles: {error}"))?
         }
     };
-    let profiles = toml::from_str::<AgentConfig>(&content)
-        .map_err(|error| format!("Could not parse agent profiles: {error}"))?
-        .agents;
-    if profiles.len() > 20
-        || profiles.iter().any(|profile| {
-            profile.id.is_empty()
-                || profile.id.len() > 64
-                || profile.command.is_empty()
-                || profile.args.len() > 32
-        })
-    {
-        return Err(
-            "Agent profiles exceed the supported limits or contain an invalid profile".to_owned(),
-        );
+    Ok(content)
+}
+
+/// Maximum number of profiles accepted from the user's file.
+const MAX_PROFILES: usize = 64;
+
+/// Why a profile is unusable, or `None`. Only the id and command matter for starting an agent: the
+/// display `name` may hold any text (parentheses included).
+fn profile_problem(profile: &AgentProfile) -> Option<String> {
+    if profile.id.is_empty() || profile.id.len() > 64 {
+        return Some("`id` must be 1 to 64 bytes long".to_owned());
     }
-    Ok(profiles)
+    if profile.command.is_empty() {
+        return Some("`command` must not be empty".to_owned());
+    }
+    if profile.args.len() > 32 {
+        return Some("`args` may hold at most 32 items".to_owned());
+    }
+    if profile.prompt_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64) {
+        return Some("`prompt_flag` must be 1 to 64 bytes long".to_owned());
+    }
+    if let Some(permission) = &profile.permission_args {
+        let lists = [&permission.edits, &permission.auto, &permission.full];
+        if lists.iter().any(|list| list.as_ref().is_some_and(|list| list.len() > 32)) {
+            return Some("`permission_args` lists may hold at most 32 items".to_owned());
+        }
+    }
+    if profile.model_args.len() > 32 {
+        return Some("`model_args` may hold at most 32 items".to_owned());
+    }
+    if let Some(problem) = profile.permission_env.problem() {
+        return Some(problem);
+    }
+    if profile.approve_args.len() > 32 {
+        return Some("`approve_args` may hold at most 32 items".to_owned());
+    }
+    if profile.models.len() > 128 {
+        return Some("`models` may hold at most 128 items".to_owned());
+    }
+    if profile.models.iter().any(|model| {
+        model.is_empty() || model.len() > 64 || model.chars().any(char::is_whitespace)
+    }) {
+        return Some("each `models` entry must be 1 to 64 bytes long without whitespace".to_owned());
+    }
+    if profile.model_flag.as_deref().is_some_and(|flag| flag.is_empty() || flag.len() > 64) {
+        return Some("`model_flag` must be 1 to 64 bytes long".to_owned());
+    }
+    None
+}
+
+/// Parses `[[agents]]` entries one by one. Invalid entries are skipped and described in the
+/// returned warnings; a syntax error in the whole file yields no profiles and one warning.
+pub(crate) fn parse_user_profiles(content: &str) -> (Vec<AgentProfile>, Vec<String>) {
+    let mut warnings = Vec::new();
+    let table = match content.parse::<toml::Table>() {
+        Ok(table) => table,
+        Err(error) => {
+            warnings.push(format!(
+                "agents.toml could not be parsed, using built-in profiles only: {error}"
+            ));
+            return (Vec::new(), warnings);
+        }
+    };
+    let entries = match table.get("agents") {
+        None => return (Vec::new(), warnings),
+        Some(toml::Value::Array(entries)) => entries,
+        Some(_) => {
+            warnings.push(
+                "`agents` must be an array of [[agents]] tables; using built-in profiles only"
+                    .to_owned(),
+            );
+            return (Vec::new(), warnings);
+        }
+    };
+    let mut profiles: Vec<AgentProfile> = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let label = entry
+            .get("id")
+            .and_then(toml::Value::as_str)
+            .map_or_else(|| format!("#{index}"), |id| format!("#{index} (id \"{id}\")"));
+        let profile = match entry.clone().try_into::<AgentProfile>() {
+            Ok(profile) => AgentProfile { written: Written::of(entry), ..profile },
+            Err(error) => {
+                warnings.push(format!("skipped [[agents]] entry {label}: {}", error.message()));
+                continue;
+            }
+        };
+        if let Some(problem) = profile_problem(&profile) {
+            warnings.push(format!("skipped [[agents]] entry {label}: {problem}"));
+        } else if profiles.iter().any(|known| known.id == profile.id) {
+            warnings.push(format!("skipped [[agents]] entry {label}: duplicate id"));
+        } else if profiles.len() >= MAX_PROFILES {
+            warnings.push(format!(
+                "skipped [[agents]] entry {label}: more than {MAX_PROFILES} profiles"
+            ));
+        } else {
+            profiles.push(profile);
+        }
+    }
+    (profiles, warnings)
+}
+
+/// The profile named `tool` (built-ins merged), used by every start path. An exact id wins (so a
+/// user profile whose id is an alias is used as is); otherwise a known alias is followed.
+pub fn find_agent_profile(app: &AppHandle, tool: &str) -> Result<Option<AgentProfile>, String> {
+    let config_directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not locate app configuration folder: {error}"))?;
+    find_agent_profile_in(&config_directory, tool)
+}
+
+pub(crate) fn find_agent_profile_in(
+    config_directory: &std::path::Path,
+    tool: &str,
+) -> Result<Option<AgentProfile>, String> {
+    let profiles = load_agent_profiles_from(config_directory)?;
+    let target = if profiles.iter().any(|profile| profile.id == tool) {
+        tool
+    } else {
+        PROFILE_ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == tool)
+            .map_or(tool, |(_, id)| *id)
+    };
+    Ok(profiles.into_iter().find(|profile| profile.id == target))
 }
 
 pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, String> {
@@ -88,5 +355,9 @@ pub fn agent_profile_list(app: &AppHandle) -> Result<Vec<AgentProfileInfo>, Stri
     })
 }
 
+#[cfg(test)]
+mod env_tests;
+#[cfg(test)]
+mod inherit_tests;
 #[cfg(test)]
 mod tests;

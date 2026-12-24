@@ -1,5 +1,5 @@
 use tauri::State;
-use crate::workspace_fs::WorkspaceEntry;
+use crate::workspace_fs::{SearchInclude, WorkspaceEntry};
 
 #[tauri::command(async)]
 pub(crate) fn list_workspace_directory(root: String, path: String) -> Result<Vec<WorkspaceEntry>, String> {
@@ -11,8 +11,12 @@ pub(crate) async fn search_workspace_files(
     root: String,
     query: String,
     limit: usize,
+    include: Option<SearchInclude>,
 ) -> Result<Vec<WorkspaceEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::workspace_fs::search_files(&root, &query, limit))
+    let include = include.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::workspace_fs::search_entries(&root, &query, include, limit)
+    })
         .await
         .map_err(|error| format!("Workspace search failed: {error}"))?
 }
@@ -44,4 +48,10 @@ pub(crate) fn watch_workspace_roots(
     state: State<'_, crate::workspace_watch::WorkspaceWatchState>,
 ) -> Result<(), String> {
     crate::workspace_watch::sync_roots(&app, state.inner(), roots)
+}
+
+/// Answers with a raw binary body, so image bytes are not serialized as a JSON number array.
+#[tauri::command(async)]
+pub(crate) fn read_workspace_image_file(root: String, path: String) -> Result<tauri::ipc::Response, String> {
+    crate::workspace_fs::read_image_file(&root, &path).map(tauri::ipc::Response::new)
 }

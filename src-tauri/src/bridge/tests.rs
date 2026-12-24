@@ -21,7 +21,7 @@ fn custom_app() -> CustomApp {
     CustomApp {
         id: "custom-1".into(),
         name: "Notes".into(),
-        exe_path: r"C:\Tools\notes.exe".into(),
+        exe_path: "C:/Tools/notes.exe".into(),
         kind: "custom".into(),
         args: "--quiet".into(),
         url: String::new(),
@@ -272,7 +272,7 @@ fn list_apps_returns_ready_made_and_custom_apps_without_paths() {
         let own = apps.last().unwrap();
         assert_eq!(own["id"], "custom-1");
         assert_eq!(own["exe_name"], "notes.exe");
-        assert!(!reply.to_string().contains(r"C:\\Tools"), "no executable path is sent");
+        assert!(!reply.to_string().contains("Tools"), "no executable path is sent");
     });
 }
 
@@ -325,9 +325,30 @@ fn core_methods_are_list_apps() {
 
 #[test]
 fn pipe_name_is_per_user_and_safe() {
-    assert_eq!(server::pipe_name("alice"), r"\\.\pipe\yerminal-bridge-alice");
-    assert_eq!(server::pipe_name(r"dom\a b"), r"\\.\pipe\yerminal-bridge-dom_a_b");
-    assert_eq!(server::pipe_name(""), r"\\.\pipe\yerminal-bridge-user");
+    assert_eq!(server::pipe_name("alice", false), r"\\.\pipe\yerminal-bridge-alice");
+    assert_eq!(server::pipe_name(r"dom\a b", false), r"\\.\pipe\yerminal-bridge-dom_a_b");
+    assert_eq!(server::pipe_name("", false), r"\\.\pipe\yerminal-bridge-user");
+}
+
+#[test]
+fn dev_channel_pipe_name_is_separate_from_the_release_one() {
+    assert_eq!(server::pipe_name("alice", true), r"\\.\pipe\yerminal-bridge-alice-dev");
+    assert_eq!(server::pipe_name("", true), r"\\.\pipe\yerminal-bridge-user-dev");
+    assert_ne!(server::pipe_name("alice", true), server::pipe_name("alice", false));
+}
+
+#[test]
+fn retry_bind_keeps_trying_until_the_endpoint_is_free() {
+    let tries = std::cell::Cell::new(0);
+    block_on(server::retry_bind("test-endpoint", std::time::Duration::from_millis(1), || {
+        tries.set(tries.get() + 1);
+        if tries.get() < 4 {
+            Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "taken"))
+        } else {
+            Ok(())
+        }
+    }));
+    assert_eq!(tries.get(), 4);
 }
 
 #[cfg(windows)]
@@ -366,10 +387,12 @@ fn named_pipe_end_to_end_with_two_clients_and_a_single_owner() {
 fn unix_socket_end_to_end_with_stale_file_cleanup() {
     use std::os::unix::fs::PermissionsExt;
     let base = tempfile::tempdir().expect("temp dir");
-    let path = server::socket_path(Some(base.path().as_os_str().to_owned())).expect("a socket path");
+    let runtime = Some(base.path().as_os_str().to_owned());
+    let path = server::socket_path(runtime.clone(), false).expect("a socket path");
     assert_eq!(path, base.path().join("yerminal").join("bridge.sock"));
-    assert!(server::socket_path(None).is_none());
-    assert!(server::socket_path(Some(std::ffi::OsString::new())).is_none());
+    assert_eq!(server::socket_path(runtime.clone(), true).expect("a dev socket path"), base.path().join("yerminal").join("bridge-dev.sock"));
+    assert!(server::socket_path(None, false).is_none());
+    assert!(server::socket_path(Some(std::ffi::OsString::new()), true).is_none());
 
     // A socket file left by a dead yerminal.
     std::fs::create_dir(path.parent().unwrap()).unwrap();

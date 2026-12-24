@@ -9,7 +9,8 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const TOOL: &str = r"C:\Tools\notes.exe";
+// Forward slashes: a drive path, as the validation asks, whose file name every platform can split off.
+const TOOL: &str = "C:/Tools/notes.exe";
 
 fn exists(path: &Path) -> bool {
     path == Path::new(TOOL)
@@ -303,6 +304,7 @@ async fn call(host: &Host, client: &str, request: Value) -> Value {
 }
 
 /// Waits until a request is shown.
+#[cfg(windows)]
 async fn shown(host: &Host) -> ApprovalRequest {
     for _ in 0..400 {
         if let Some(request) = host.approvals().current() {

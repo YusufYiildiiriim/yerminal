@@ -78,6 +78,7 @@ pub(crate) fn scan_dir_diff(
 }
 
 /// Checks the tracked files in a folder; returns the newly queued ones.
+#[cfg(test)]
 pub(crate) fn scan_dir(dir: &Path, files: &[&str], pending: &Mutex<Vec<String>>) -> Vec<String> {
     scan_dir_diff(dir, files, pending).0
 }

@@ -1,5 +1,6 @@
 //! Background check for the idle heuristic: once a second, sessions whose busy
-//! output went silent are asked whether a program still runs in them.
+//! output went silent are asked whether a program still runs in them. Before that the screens
+//! that changed are checked for a menu, after it the queued lines are typed.
 
 use std::{
     collections::HashSet,
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::{detect_idle, AttentionNotice};
 use crate::terminal::resources::{roots_with_descendants, TerminalProcessRoot};
+use crate::terminal::session::TerminalInput;
 use crate::terminal::SessionManager;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -24,14 +26,30 @@ pub fn spawn_attention_monitor(app: AppHandle) {
             let mut system: Option<System> = None;
             loop {
                 thread::sleep(TICK);
-                if detect_idle() {
-                    check_idle_sessions(&app, &mut system);
-                }
+                // Always run: queued sub-agent lines need the waiting state even when the user
+                // turned idle notifications off; only the notice itself follows the setting.
+                // The screens that changed are checked for a menu.
+                each_input(&app, |manager| manager.menu_checks(Instant::now()), TerminalInput::check_menu);
+                check_idle_sessions(&app, &mut system);
+                each_input(&app, |manager| manager.draft_checks(Instant::now()), TerminalInput::check_draft);
+                each_input(&app, SessionManager::deliverable, TerminalInput::deliver_queued);
             }
         });
     if let Err(error) = spawned {
         eprintln!("Could not start terminal attention monitor: {error}");
     }
+}
+
+/// Runs `act` on the sessions `select` picks, outside the manager lock.
+fn each_input(app: &AppHandle, select: impl Fn(&SessionManager) -> Vec<TerminalInput>, act: impl Fn(&TerminalInput)) {
+    let Some(manager) = app.try_state::<Mutex<SessionManager>>() else {
+        return;
+    };
+    let due = match manager.lock() {
+        Ok(manager) => select(&manager),
+        Err(_) => return,
+    };
+    due.iter().for_each(act);
 }
 
 fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
@@ -74,7 +92,7 @@ fn check_idle_sessions(app: &AppHandle, system: &mut Option<System>) {
         } else {
             busy_shells.contains(&session_id)
         };
-        if candidate.attention.poll_idle(now, has_process) {
+        if candidate.attention.poll_idle(now, has_process) && detect_idle() {
             let notice = AttentionNotice { session_id, source: "idle", title: None, body: None };
             candidate.gate.emit_if_active(|| {
                 let _ = app.emit("terminal-attention", notice);

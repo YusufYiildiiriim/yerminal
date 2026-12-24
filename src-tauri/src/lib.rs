@@ -1,4 +1,5 @@
 pub mod agent_usage;
+pub mod agents;
 pub mod app_panel;
 pub mod app_panel_apps;
 pub mod app_panel_rescue;
@@ -35,11 +36,13 @@ pub fn run() {
         .manage(workspace_watch::WorkspaceWatchState::default())
         .manage(settings_guard::watch::PendingState::default())
         .manage(Arc::new(Mutex::new(agent_usage::AgentUsageCache::default())))
+        .manage(Arc::new(agents::registry::AgentRegistry::new()))
         .invoke_handler(tauri::generate_handler![
             check_terminal_directory,
             create_terminal,
             create_agent_terminal,
             list_agent_profiles,
+            list_agent_profile_details,
             write_terminal,
             resize_terminal,
             close_terminal,
@@ -47,6 +50,7 @@ pub fn run() {
             configure_terminal_attention,
             show_terminal_attention_toast,
             agent_usage_snapshot,
+            configure_claude_status_line,
             app_panel::app_panel_open,
             app_panel_apps::app_panel_apps_list,
             app_panel_apps::app_panel_app_pick,
@@ -119,6 +123,7 @@ pub fn run() {
             list_workspace_directory,
             search_workspace_files,
             read_workspace_text_file,
+            read_workspace_image_file,
             write_workspace_text_file,
             create_workspace_directory,
             watch_workspace_roots,
@@ -132,6 +137,8 @@ pub fn run() {
             // Toast clicks are only reported for toasts shown after a handler exists.
             terminal::register_attention_actions(_app.handle());
             terminal::spawn_attention_monitor(_app.handle().clone());
+            // Follows the sub-agent terminals (status events, exit notices for their parents).
+            agents::watcher::spawn_watcher(_app.handle().clone());
             // Local IPC bridge for the MCP helpers; runs without it when the endpoint is taken.
             bridge::start(_app.handle().clone());
             // Settings guard: questions for files changed outside the app, then watch the settings folders.

@@ -95,6 +95,7 @@ pub(super) fn cpu_sample_ready<P: Eq + Hash>(
 }
 
 impl TerminalResourceMonitor {
+    #[cfg(test)]
     pub(crate) fn collect(&mut self, roots: Vec<TerminalProcessRoot>) -> Vec<TerminalResourceUsage> {
         self.collect_report(roots, Vec::new()).sessions
     }

@@ -20,6 +20,7 @@ export function readAppSettings(): AppSettings {
       rootFolderExpansion: raw.rootFolderExpansion === "independent" ? "independent" : "single",
       autoSave: raw.autoSave === true,
       agentUsageEnabled: raw.agentUsageEnabled === true,
+      claudeStatusLine: raw.claudeStatusLine === "allowed" || raw.claudeStatusLine === "denied" ? raw.claudeStatusLine : undefined,
       editorMinimap: raw.editorMinimap !== false,
       enabledLanguages: normalizeEnabledLanguages(raw.enabledLanguages),
       languageSetupComplete: raw.languageSetupComplete === true,
