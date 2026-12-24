@@ -50,7 +50,7 @@ pub fn run() {
             configure_terminal_attention,
             show_terminal_attention_toast,
             agent_usage_snapshot,
-            configure_agent_usage,
+            configure_claude_status_line,
             app_panel::app_panel_open,
             app_panel_apps::app_panel_apps_list,
             app_panel_apps::app_panel_app_pick,

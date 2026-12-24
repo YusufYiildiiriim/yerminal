@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import { AgentUsagePopover } from "./AgentUsagePopover";
 import { useAgentUsagePoll } from "./useAgentUsagePoll";
 import { busiestFiveHourLimit } from "./busiestLimit";
@@ -28,12 +27,6 @@ export function AgentUsageIndicator({ enabled }: { enabled: boolean }) {
   const openSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const busiest = busiestFiveHourLimit(snapshot);
-
-  // The backend adds a status line to the Claude sessions it starts only while the setting is on.
-  useEffect(() => {
-    if (!isTauri()) return;
-    invoke("configure_agent_usage", { enabled }).catch(() => undefined);
-  }, [enabled]);
 
   const releaseHold = () => {
     const release = releaseHoldRef.current;

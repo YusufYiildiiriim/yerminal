@@ -123,7 +123,7 @@ describe("AgentUsagePanel", () => {
     await flush();
 
     const claude = screen.getByRole("region", { name: "Claude Code usage" });
-    expect(within(claude).getByText(/^Not available yet\. Limits appear after the first reply/)).toBeInTheDocument();
+    expect(within(claude).getByText(/^Not available yet\. Limits appear after the next reply/)).toBeInTheDocument();
     expect(within(claude).getByText("Today")).toBeInTheDocument();
     expect(claude.querySelector(".agent-usage-stat dd")).toHaveTextContent("15");
     expect(within(claude).getByText("opus")).toBeInTheDocument();

@@ -11,6 +11,7 @@ import { useWorkspaceApps } from "./features/app-panel/useWorkspaceApps";
 import { useRepositoryEntries } from "./features/git/repositoryEntries";
 import { LeftActivityRail } from "./shell/LeftActivityRail";
 import { AgentUsageIndicator } from "./features/agent-usage/AgentUsageIndicator";
+import { ClaudeStatusLineConsent } from "./features/agent-usage/ClaudeStatusLineConsent";
 import { CloseAppsDialog } from "./features/app-panel/CloseAppsDialog";
 import { ExternalChangeDialog } from "./features/settings/ExternalChangeDialog";
 import { useExternalSettingsChange } from "./features/settings/useExternalSettingsChange";
@@ -407,6 +408,7 @@ function App() {
       {externalChange.current && <ExternalChangeDialog file={externalChange.current} onResolve={externalChange.resolve} />}
       {releaseNotesOpen && <ReleaseNotesDialog onClose={() => setReleaseNotesOpen(false)} />}
       {settingsOpen && <SettingsDialog initialSection={settingsInitialSection} settings={settings} shortcuts={HELP_SHORTCUTS} onSettingsChange={setSettings} onClose={closeSettings} />}
+      <ClaudeStatusLineConsent settings={settings} onSettingsChange={setSettings} blocked={closePrompt !== null || externalChange.current !== null || releaseNotesOpen} />
       {toast && <ToastNotice toast={toast} onDismiss={dismissToast} />}
     </main>
   );

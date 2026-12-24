@@ -10,6 +10,7 @@ import {
   type LimitSnapshot,
   type LimitWindow,
 } from "./agentUsageFormat";
+import { claudeLimitsNote, useClaudeStatusLineReport } from "./claudeStatusLine";
 import { useAgentUsagePoll, type UsageState } from "./useAgentUsagePoll";
 import "./agent-usage.css";
 
@@ -34,14 +35,15 @@ export function AgentUsagePanel({ enabled, usage }: { enabled: boolean; usage?: 
 
 function AgentRow({ agent }: { agent: AgentUsage }) {
   const hasData = agent.supported && agent.available;
+  const note = unavailableNote(agent, claudeLimitsNote(useClaudeStatusLineReport()));
   return <div className="agent-usage-row" role="region" aria-label={`${agent.name} usage`}>
     <div className="agent-usage-head">
       <span className="agent-usage-name">{agent.name}</span>
       {agent.planType && <span className="agent-usage-plan">{agent.planType}</span>}
     </div>
-    {!hasData ? <div className="agent-usage-empty">{unavailableNote(agent)}</div> : <>
+    {!hasData ? <div className="agent-usage-empty">{note}</div> : <>
       {agent.limitsSupported
-        ? agent.limits ? <LimitBars limits={agent.limits} /> : <div className="agent-usage-empty">{unavailableNote(agent)}</div>
+        ? agent.limits ? <LimitBars limits={agent.limits} /> : <div className="agent-usage-empty">{note}</div>
         : <div className="agent-usage-note">Limit percentage can&apos;t be read locally for this tool.</div>}
       <div className="agent-usage-group">
         <div className="agent-usage-group-title">Tokens</div>

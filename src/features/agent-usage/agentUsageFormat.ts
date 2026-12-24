@@ -18,11 +18,14 @@ export type AgentUsage = {
 };
 export type AgentUsageSnapshot = { status: "ok" | "disabled"; generatedAtMs: number; agents: AgentUsage[] };
 
-/** Why an agent, or its limits, shows no data. Nothing is guessed: the text says where the data would come from. */
-export function unavailableNote(agent: Pick<AgentUsage, "id" | "supported">): string {
+/**
+ * Why an agent, or its limits, shows no data. Nothing is guessed: the text says where the data would come from.
+ * `claudeNote` is the text for Claude, which depends on the status line (see claudeStatusLine.ts).
+ */
+export function unavailableNote(agent: Pick<AgentUsage, "id" | "supported">, claudeNote: string): string {
   if (agent.id === "agy") return "Not available: Antigravity keeps no usage data that yerminal can read.";
   if (!agent.supported) return "Not available for this tool.";
-  if (agent.id === "claude") return "Not available yet. Limits appear after the first reply in a Claude session started from yerminal (Pro or Max plan, no status line of your own).";
+  if (agent.id === "claude") return claudeNote;
   return "Not available yet. Data appears after the next run.";
 }
 
