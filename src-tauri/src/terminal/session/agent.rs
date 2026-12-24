@@ -2,7 +2,11 @@
 
 use std::sync::Arc;
 
-use super::{validate_terminal_input, SessionManager, TerminalInput};
+use tauri::AppHandle;
+
+use super::{validate_terminal_input, SessionManager, SpawnOptions, TerminalInfo, TerminalInput};
+use crate::terminal::launch::{resolve_program, resolve_working_directory};
+use crate::terminal::profiles::find_agent_profile;
 
 /// The output history of a session and its terminal size, to render what it shows.
 pub struct ScreenSource {
@@ -22,6 +26,27 @@ impl TerminalInput {
 }
 
 impl SessionManager {
+    /// Starts a sub-agent terminal of the profile `profile_id`. `options.args` is the complete
+    /// argument list: the caller already placed the profile's own arguments in it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_sub_agent(
+        &mut self,
+        app: AppHandle,
+        id: String,
+        profile_id: &str,
+        working_directory: &str,
+        cols: u16,
+        rows: u16,
+        options: SpawnOptions,
+    ) -> Result<TerminalInfo, String> {
+        let profile = find_agent_profile(&app, profile_id)?
+            .ok_or_else(|| format!("Unknown agent profile: {profile_id}"))?;
+        self.reserve_start(&id)?;
+        let cwd = resolve_working_directory(Some(working_directory.to_owned()))?;
+        let executable = resolve_program(&profile.command)?;
+        self.spawn_process(app, id, executable, options, profile.name, true, cwd, cols, rows)
+    }
+
     /// The folder the session started in.
     pub fn working_directory(&self, id: &str) -> Option<String> {
         self.sessions.get(id).map(|session| session.working_directory.clone())
@@ -79,11 +104,11 @@ impl SessionManager {
 
 /// The executable an agent profile's `command` starts (searched on `PATH`, with `PATHEXT`).
 pub fn resolve_agent_program(command: &str) -> Result<String, String> {
-    crate::terminal::launch::resolve_program(command)
+    resolve_program(command)
 }
 
 /// `path` as an existing, canonical folder.
 pub fn resolve_agent_directory(path: &str) -> Result<String, String> {
-    crate::terminal::launch::resolve_working_directory(Some(path.to_owned()))
+    resolve_working_directory(Some(path.to_owned()))
         .map(|path| path.to_string_lossy().into_owned())
 }

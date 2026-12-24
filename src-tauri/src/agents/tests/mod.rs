@@ -2,6 +2,7 @@
 
 mod access;
 mod closing;
+mod commands;
 mod limits;
 mod notices;
 mod permissions;

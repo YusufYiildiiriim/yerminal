@@ -22,7 +22,7 @@ fn spawn_starts_the_profile_with_the_task_and_emits_the_event() {
     let start = host.state().starts[0].clone();
     assert_eq!(start.id, record.id);
     assert_eq!(start.profile_id, "claude");
-    assert_eq!(start.args, vec![format!("Fix the login 'bug' {REPORT_NOTE}")]);
+    assert_eq!(start.args, vec!["--flag".to_owned(), format!("Fix the login 'bug' {REPORT_NOTE}")]);
     assert_eq!(start.env, vec![(PARENT_ENV.to_owned(), PARENT.to_owned())]);
     let events = host.events_named(SPAWNED_EVENT);
     assert_eq!(
@@ -68,7 +68,8 @@ fn a_prompt_flag_passes_the_task_as_its_value_after_the_profile_arguments() {
     service::spawn(&host, PARENT, request).expect("spawn");
     let start = host.state().starts[0].clone();
     assert_eq!(start.profile_id, "flagged");
-    assert_eq!(start.args, vec!["--prompt".to_owned(), format!("Fix 'it' 100 percent {REPORT_NOTE}")]);
+    let task = format!("Fix 'it' 100 percent {REPORT_NOTE}");
+    assert_eq!(start.args, vec!["--model".to_owned(), "x".to_owned(), "--prompt".to_owned(), task]);
 }
 
 #[test]

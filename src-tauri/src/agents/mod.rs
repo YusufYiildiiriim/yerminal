@@ -2,6 +2,7 @@
 //! through the bridge (`agent_*` methods), follows them and reads their reports. Sub-agents may
 //! start their own, up to the `[limits]` of `agents.toml`.
 
+pub mod command;
 pub mod host;
 pub mod notices;
 pub mod permission;

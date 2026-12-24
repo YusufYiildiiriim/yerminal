@@ -7,12 +7,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use super::host::{AgentHost, ResolvedProfile, StartSpec};
+use super::command;
+use super::host::{AgentHost, StartSpec};
 use super::notices;
-use super::permission::{self, Level, NotAllowed, PermissionError};
+use super::permission::{Level, NotAllowed};
 use super::registry::{AgentRecord, AgentStatus, RegistryError, Report, ReportStatus};
 use super::screen::{last_lines, DEFAULT_LINES, MAX_LINES};
-use super::spawn::{display_name, task_args, TaskError};
+use super::spawn::display_name;
 use super::AgentError;
 
 /// Event: a sub-agent terminal was started; the page lists it under its parent terminal.
@@ -86,37 +87,6 @@ fn check_parent_level<H: AgentHost>(host: &H, parent: &str, level: Level) -> Res
     }
 }
 
-/// The flags that give a sub-agent of `profile` in `cwd` the level `level`; refused, never
-/// lowered, when the profile cannot or may not.
-fn permission_args<H: AgentHost>(
-    host: &H,
-    profile: &ResolvedProfile,
-    level: Level,
-    cwd: &str,
-) -> Result<Vec<String>, AgentError> {
-    let name = level.as_str();
-    permission::args_for(level, &profile.permission_args, profile.max_permission, || host.is_isolated_dir(cwd)).map_err(
-        |error| match error {
-            PermissionError::Unsupported => AgentError::PermissionUnsupported(format!(
-                "The agent profile `{}` has no flags for the permission level `{name}`",
-                profile.id
-            )),
-            PermissionError::NotAllowed(NotAllowed::Ceiling) => AgentError::PermissionNotAllowed(
-                NotAllowed::Ceiling,
-                format!(
-                    "The agent profile `{}` allows at most the permission level `{}`; set `max_permission` to raise it",
-                    profile.id,
-                    profile.max_permission.as_str()
-                ),
-            ),
-            PermissionError::NotAllowed(reason) => AgentError::PermissionNotAllowed(
-                reason,
-                format!("The permission level `{name}` needs a folder under `.temp` or a linked Git worktree; `{cwd}` is neither"),
-            ),
-        },
-    )
-}
-
 /// Starts a sub-agent of `parent` running `request.task`; emits `agent-spawned`.
 pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Result<AgentRecord, AgentError> {
     let registry = host.registry();
@@ -133,18 +103,10 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         None => base,
     };
     let cwd = host.resolve_directory(&wanted).map_err(AgentError::BadRequest)?;
-    let permission_args = permission_args(host, &profile, request.permission, &cwd)?;
-    // Permission flags, then the prompt flag (when the profile has one), then the task; all of
-    // them count toward the length.
-    let flag: Vec<String> = permission_args.into_iter().chain(profile.prompt_flag.iter().cloned()).collect();
-    let checked: Vec<String> = profile.args.iter().chain(&flag).cloned().collect();
-    let task_arg = task_args(&profile.executable, &checked, &request.task).map_err(|error| match error {
-        TaskError::Empty => AgentError::BadRequest("The task is empty".to_owned()),
-        TaskError::TooLong { length, limit } => {
-            AgentError::TaskTooLong(format!("The command line would be {length} characters; at most {limit} fit"))
-        }
-    })?;
-    let args: Vec<String> = flag.into_iter().chain(task_arg).collect();
+    let flags = command::permission_flags(host, &profile, request.permission, &cwd)?;
+    let args = command::arguments(&profile, None, flags, &request.task)?;
+    let mut env = command::permission_env(&profile, request.permission);
+    env.push((PARENT_ENV.to_owned(), parent.to_owned()));
     let record = AgentRecord {
         id: new_id(),
         parent: parent.to_owned(),
@@ -162,7 +124,7 @@ pub fn spawn<H: AgentHost>(host: &H, parent: &str, request: SpawnRequest) -> Res
         id: record.id.clone(),
         profile_id: profile.id,
         cwd,
-        env: vec![(PARENT_ENV.to_owned(), parent.to_owned())],
+        env,
         args,
     };
     if let Err(error) = host.start(&spec) {

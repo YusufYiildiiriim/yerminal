@@ -44,7 +44,7 @@ pub struct StartSpec {
     pub profile_id: String,
     pub cwd: String,
     pub env: Vec<(String, String)>,
-    /// Added after the profile's own arguments.
+    /// Every argument after the executable, the profile's own included.
     pub args: Vec<String>,
 }
 
@@ -141,7 +141,7 @@ impl AgentHost for tauri::AppHandle {
         let options = SpawnOptions { env: spec.env.clone(), args: spec.args.clone() };
         let app = self.clone();
         with_manager(self, move |m| {
-            m.create_agent_with(app, spec.id.clone(), &spec.profile_id, Some(spec.cwd.clone()), START_COLS, START_ROWS, options)
+            m.create_sub_agent(app, spec.id.clone(), &spec.profile_id, &spec.cwd, START_COLS, START_ROWS, options)
         })
         .ok_or_else(|| "Terminal manager is unavailable".to_owned())?
         .map(|_| ())
