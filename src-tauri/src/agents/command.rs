@@ -9,7 +9,7 @@
 //! value must not hold `%VAR%`, nor `& | < > ^` between embedded double quotes: `cmd.exe` reads
 //! `\"` as the end of the quoting.
 
-use super::host::{AgentHost, ResolvedProfile};
+use super::host::ResolvedProfile;
 use super::permission::{self, Level, NotAllowed, PermissionError};
 use super::spawn::{task_args, TaskError};
 use super::AgentError;
@@ -50,35 +50,24 @@ pub fn check_model(profile: &ResolvedProfile, model: &str) -> Result<(), AgentEr
     Ok(())
 }
 
-/// The flags that give a sub-agent of `profile` in `cwd` the level `level`; refused, never
-/// lowered, when the profile cannot or may not.
-pub fn permission_flags<H: AgentHost>(
-    host: &H,
-    profile: &ResolvedProfile,
-    level: Level,
-    cwd: &str,
-) -> Result<Vec<String>, AgentError> {
-    let name = level.as_str();
-    permission::args_for(level, &profile.permission_args, profile.max_permission, || host.is_isolated_dir(cwd)).map_err(
-        |error| match error {
-            PermissionError::Unsupported => AgentError::PermissionUnsupported(format!(
-                "The agent profile `{}` has no flags for the permission level `{name}`",
-                profile.id
-            )),
-            PermissionError::NotAllowed(NotAllowed::Ceiling) => AgentError::PermissionNotAllowed(
-                NotAllowed::Ceiling,
-                format!(
-                    "The agent profile `{}` allows at most the permission level `{}`; set `max_permission` to raise it",
-                    profile.id,
-                    profile.max_permission.as_str()
-                ),
+/// The flags that give a sub-agent of `profile` the level `level`; refused, never lowered, when the
+/// profile cannot or may not.
+pub fn permission_flags(profile: &ResolvedProfile, level: Level) -> Result<Vec<String>, AgentError> {
+    permission::args_for(level, &profile.permission_args, profile.max_permission).map_err(|error| match error {
+        PermissionError::Unsupported => AgentError::PermissionUnsupported(format!(
+            "The agent profile `{}` has no flags for the permission level `{}`",
+            profile.id,
+            level.as_str()
+        )),
+        PermissionError::AboveCeiling => AgentError::PermissionNotAllowed(
+            NotAllowed::Ceiling,
+            format!(
+                "The agent profile `{}` allows at most the permission level `{}`; set `max_permission` to raise it",
+                profile.id,
+                profile.max_permission.as_str()
             ),
-            PermissionError::NotAllowed(reason) => AgentError::PermissionNotAllowed(
-                reason,
-                format!("The permission level `{name}` needs a folder under `.temp` or a linked Git worktree; `{cwd}` is neither"),
-            ),
-        },
-    )
+        ),
+    })
 }
 
 /// The variables `profile` sets for `level`; `ask` has none.

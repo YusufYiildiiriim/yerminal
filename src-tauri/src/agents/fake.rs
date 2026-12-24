@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde_json::Value;
 
 use super::host::{AgentHost, ResolvedProfile, StartSpec};
-use super::permission::{is_isolated, PermissionArgs, DEFAULT_MAX};
+use super::permission::{PermissionArgs, DEFAULT_MAX};
 use super::registry::{AgentRegistry, Limits};
 use crate::terminal::{LineError, ScreenSource};
 
@@ -33,8 +33,6 @@ pub struct State {
     pub waiting: HashSet<String>,
     pub confirming: HashSet<String>,
     pub events: Vec<(String, Value)>,
-    /// Folders that count as isolated besides those the real rule accepts (a `.temp` component).
-    pub isolated: HashSet<String>,
     /// Agent-tree limits; the defaults unless a test sets them.
     pub limits: Limits,
 }
@@ -166,10 +164,6 @@ impl AgentHost for FakeHost {
             return Err(format!("Folder not found: {path}"));
         }
         Ok(path.replace('\\', "/"))
-    }
-
-    fn is_isolated_dir(&self, dir: &str) -> bool {
-        self.state().isolated.contains(dir) || is_isolated(std::path::Path::new(dir))
     }
 
     fn start(&self, spec: &StartSpec) -> Result<(), String> {

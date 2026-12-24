@@ -185,9 +185,9 @@ fn bundled_profiles_map_each_permission_level_to_their_flags() {
     for (id, edits, full) in expected {
         let profile = profiles.iter().find(|p| p.id == id).unwrap_or_else(|| panic!("missing {id}"));
         let args = profile.permission_args.clone().unwrap_or_default();
-        assert_eq!(args_for(Level::Ask, &args, Level::Full, || true), Ok(vec![]), "{id} ask");
-        assert_eq!(args_for(Level::Edits, &args, Level::Full, || true), edits, "{id} edits");
-        assert_eq!(args_for(Level::Full, &args, Level::Full, || true), full, "{id} full");
+        assert_eq!(args_for(Level::Ask, &args, Level::Full), Ok(vec![]), "{id} ask");
+        assert_eq!(args_for(Level::Edits, &args, Level::Full), edits, "{id} edits");
+        assert_eq!(args_for(Level::Full, &args, Level::Full), full, "{id} full");
         assert_eq!(profile.max_permission, None, "{id}: bundled profiles keep the default ceiling");
     }
 }

@@ -196,8 +196,8 @@ terminal and grows by one per level, `parent` is the id of the terminal that sta
   `reason` `above_parent`; a terminal the user opened has no such bound. A level the
   profile has no flags for fails with `permission_unsupported`.
   A level above the profile's `max_permission` (default `full`) fails with
-  `permission_not_allowed` and `reason` `ceiling`; `full` in a folder that is neither under a
-  `.temp` folder nor a linked Git worktree fails with `reason` `not_isolated`. The level is never
+  `permission_not_allowed` and `reason` `ceiling`. The level does not depend on the folder: every
+  level opens in the caller's folder unless `cwd` names another. The level is never
   lowered silently; the result echoes the level the sub-agent got. A user profile without
   `permission_args` uses those of the bundled profile with the same id; `max_permission` is
   never taken from the bundled profile.
@@ -300,7 +300,7 @@ approval, and a late click after the timeout cannot approve the request.
 | `depth_limit` | `agent_spawn` from a sub-agent already at `max_depth` (`[limits]` of `agents.toml`). | |
 | `unknown_profile` | `agent_spawn` names a `tool` with no agent profile. | |
 | `permission_unsupported` | The `agent_spawn` profile has no flags for the asked `permission`. | |
-| `permission_not_allowed` | The asked `permission` is above the level of the sub-agent that asks, above the profile's `max_permission`, or is `full` outside an isolated folder. | `reason`: `above_parent`, `ceiling` or `not_isolated` |
+| `permission_not_allowed` | The asked `permission` is above the level of the sub-agent that asks or above the profile's `max_permission`. | `reason`: `above_parent` or `ceiling` |
 
 Clients should treat an unknown `code` as a generic failure.
 

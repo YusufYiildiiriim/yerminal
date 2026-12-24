@@ -12,8 +12,8 @@
 //!   `unknown_profile`, `task_too_long`, `limit_reached` (too many running, see `[limits]`),
 //!   `depth_limit` (the caller's agent tree is already `max_depth` deep), `permission_unsupported`
 //!   (the profile has no flags for the level), `permission_not_allowed` with `reason`
-//!   `above_parent` (above the level of the sub-agent that asks), `ceiling` (above the profile's `max_permission`) or `not_isolated` (`full` outside `.temp` or a linked
-//!   worktree).
+//!   `above_parent` (above the level of the sub-agent that asks) or `ceiling` (above the profile's
+//!   `max_permission`).
 //! - `agent_list {recursive?: true}` -> `{agents: [agent]}`: every descendant of the caller, or only
 //!   the direct sub-agents when `recursive` is false.
 //! - `agent_status {id}` -> agent.

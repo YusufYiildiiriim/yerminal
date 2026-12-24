@@ -91,7 +91,7 @@ fn approve_arguments_go_to_every_level_and_the_environment_follows_the_level() {
     host.state().profiles.push(full_profile("all.exe"));
     let expected = [(Level::Ask, None), (Level::Edits, Some(r#"{"edit":"allow"}"#)), (Level::Full, Some(r#"{"*":"allow"}"#))];
     for (level, config) in expected {
-        service::spawn(&host, PARENT, with_level(level, "all", "/work/.temp/a")).unwrap();
+        service::spawn(&host, PARENT, with_level(level, "all", "/work/repo")).unwrap();
         let start = host.state().starts.last().unwrap().clone();
         assert!(start.args.contains(&"--allow".to_owned()), "{level:?}: {:?}", start.args);
         let mut env: Vec<(String, String)> =

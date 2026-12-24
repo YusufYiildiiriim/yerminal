@@ -1,7 +1,7 @@
 # `permission_args` are the flags a sub-agent start adds for a permission level (`edits`, `full`);
 # a level without flags is unsupported for that tool. `permission_env` sets environment variables
 # per level. `max_permission` is the highest level a sub-agent of the profile may get (default
-# "full" when not given); "full" also needs an isolated folder.
+# "full" when not given).
 #
 # `models` lists the model names the tool accepts (max 128, each 1 to 64 bytes, no whitespace).
 # `model_flag` is the flag that selects one (max 64 bytes), e.g. "--model". `model_args` go first on
