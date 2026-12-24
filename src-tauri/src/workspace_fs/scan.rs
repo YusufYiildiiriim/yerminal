@@ -27,34 +27,45 @@ pub(super) fn is_ignored_relative(root: &Path, path: &Path) -> bool {
         .any(|component| ignored_search_directory(&component.as_os_str().to_string_lossy()))
 }
 
-pub(super) fn indexed_file(root: &Path, path: PathBuf, name: String, size: u64) -> IndexedFile {
+/// `size` is the file size, or `None` for a folder.
+pub(super) fn indexed_entry(root: &Path, path: PathBuf, name: String, size: Option<u64>) -> IndexedEntry {
     let path_string = path.to_string_lossy().into_owned();
     let relative = path
         .strip_prefix(root)
         .unwrap_or(&path)
         .to_string_lossy()
         .replace('\\', "/");
-    IndexedFile {
+    let is_dir = size.is_none();
+    IndexedEntry {
         key: path_key(&path_string),
         name_lower: name.to_lowercase(),
         relative_lower: relative.to_lowercase(),
         extension: path
             .extension()
+            .filter(|_| !is_dir)
             .map(|value| value.to_string_lossy().to_ascii_lowercase()),
+        is_dir,
         path: path_string,
         name,
         size,
     }
 }
 
-/// Collects the files below `start` (a folder inside `root`). Returns false when the
-/// search was superseded before the walk finished.
-pub(super) fn collect_files(
+fn entry_name(path: &Path) -> String {
+    path.file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Collects `start` (a folder inside `root`) and everything below it; `root` itself is
+/// not an entry. Returns false when the search was superseded before the walk finished.
+pub(super) fn collect_entries(
     root: &Path,
     start: &Path,
-    out: &mut Vec<IndexedFile>,
+    out: &mut Vec<IndexedEntry>,
     superseded: &dyn Fn() -> bool,
 ) -> bool {
+    let root_key = path_key(&root.to_string_lossy());
     let mut pending = vec![(start.to_path_buf(), 0usize)];
     let mut visited = HashSet::new();
     let mut directories = 0usize;
@@ -66,10 +77,15 @@ pub(super) fn collect_files(
         if depth > SEARCH_MAX_DEPTH || directories >= SEARCH_MAX_DIRECTORIES || entries >= SEARCH_MAX_ENTRIES {
             break;
         }
-        if !visited.insert(path_key(&directory.to_string_lossy())) {
+        let directory_key = path_key(&directory.to_string_lossy());
+        let is_root = directory_key == root_key;
+        if !visited.insert(directory_key) {
             continue;
         }
         directories += 1;
+        if !is_root {
+            out.push(indexed_entry(root, directory.clone(), entry_name(&directory), None));
+        }
         let Ok(items) = fs::read_dir(&directory) else {
             continue;
         };
@@ -97,7 +113,7 @@ pub(super) fn collect_files(
                 continue;
             }
             if metadata.is_file() {
-                out.push(indexed_file(root, path, name, metadata.len()));
+                out.push(indexed_entry(root, path, name, Some(metadata.len())));
             }
         }
     }
@@ -131,7 +147,7 @@ pub(super) fn resolve_changed_path(raw: &Path) -> Option<PathBuf> {
 pub(super) fn apply_changes(
     root: &Path,
     root_key: &str,
-    files: &mut Vec<IndexedFile>,
+    entries: &mut Vec<IndexedEntry>,
     changed: &[String],
     superseded: &dyn Fn() -> bool,
 ) -> Result<(), usize> {
@@ -148,11 +164,11 @@ pub(super) fn apply_changes(
         let resolved_key = resolved
             .as_ref()
             .map(|path| path_key(&path.to_string_lossy()));
-        files.retain(|file| {
-            !key_is_within(&file.key, &raw_key)
+        entries.retain(|entry| {
+            !key_is_within(&entry.key, &raw_key)
                 && !resolved_key
                     .as_ref()
-                    .is_some_and(|key| key_is_within(&file.key, key))
+                    .is_some_and(|key| key_is_within(&entry.key, key))
         });
         let Some(path) = resolved else {
             continue;
@@ -164,7 +180,7 @@ pub(super) fn apply_changes(
             continue;
         };
         if metadata.is_dir() {
-            if !is_ignored_relative(root, &path) && !collect_files(root, &path, files, superseded) {
+            if !is_ignored_relative(root, &path) && !collect_entries(root, &path, entries, superseded) {
                 return Err(index);
             }
         } else if metadata.is_file()
@@ -172,11 +188,8 @@ pub(super) fn apply_changes(
                 .parent()
                 .is_some_and(|parent| is_ignored_relative(root, parent))
         {
-            let name = path
-                .file_name()
-                .map(|value| value.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            files.push(indexed_file(root, path, name, metadata.len()));
+            let name = entry_name(&path);
+            entries.push(indexed_entry(root, path, name, Some(metadata.len())));
         }
     }
     Ok(())

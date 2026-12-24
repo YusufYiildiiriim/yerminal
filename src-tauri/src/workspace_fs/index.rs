@@ -17,14 +17,17 @@ pub(super) const INDEX_MAX_AGE: Duration = Duration::from_secs(60);
 pub(super) const MAX_INDEXED_ROOTS: usize = 4;
 pub(super) const SUPERSEDED_MESSAGE: &str = "Workspace search was superseded";
 
-pub(super) struct IndexedFile {
+/// A file or folder below an indexed root. The root itself is not an entry.
+pub(super) struct IndexedEntry {
     pub(super) key: String,
     pub(super) name: String,
     pub(super) name_lower: String,
     pub(super) relative_lower: String,
     pub(super) path: String,
     pub(super) extension: Option<String>,
-    pub(super) size: u64,
+    pub(super) is_dir: bool,
+    /// Missing for folders.
+    pub(super) size: Option<u64>,
 }
 
 #[derive(Default)]
@@ -35,7 +38,7 @@ pub(super) struct PendingChanges {
 
 #[derive(Default)]
 pub(super) struct RootIndex {
-    pub(super) files: Vec<IndexedFile>,
+    pub(super) entries: Vec<IndexedEntry>,
     pub(super) built_at: Option<Instant>,
 }
 
@@ -51,7 +54,23 @@ pub(super) struct IndexHandle {
     pub(super) state: Mutex<RootIndex>,
 }
 
-pub(super) static ROOT_INDEXES: OnceLock<Mutex<HashMap<String, Arc<IndexHandle>>>> = OnceLock::new();
+type RootIndexes = OnceLock<Mutex<HashMap<String, Arc<IndexHandle>>>>;
+
+#[cfg(not(test))]
+fn root_indexes() -> &'static RootIndexes {
+    static ROOT_INDEXES: RootIndexes = OnceLock::new();
+    &ROOT_INDEXES
+}
+
+/// Each test thread gets its own registry, so parallel tests cannot evict each other's roots.
+#[cfg(test)]
+fn root_indexes() -> &'static RootIndexes {
+    thread_local! {
+        static ROOT_INDEXES: &'static RootIndexes = Box::leak(Box::new(OnceLock::new()));
+    }
+    ROOT_INDEXES.with(|indexes| *indexes)
+}
+
 pub(super) static LRU_CLOCK: AtomicU64 = AtomicU64::new(1);
 
 /// Case-insensitive, separator-normalized key used to match watcher paths against
@@ -75,7 +94,7 @@ pub(super) fn key_is_within(key: &str, root_key: &str) -> bool {
 pub(super) fn index_handle(root: &str) -> Result<Arc<IndexHandle>, String> {
     let canonical = canonical_root(root)?;
     let key = path_key(&canonical.to_string_lossy());
-    let indexes = ROOT_INDEXES.get_or_init(|| Mutex::new(HashMap::new()));
+    let indexes = root_indexes().get_or_init(|| Mutex::new(HashMap::new()));
     let mut indexes = indexes
         .lock()
         .map_err(|_| "Workspace index is unavailable".to_owned())?;
@@ -109,7 +128,7 @@ pub(super) fn index_handle(root: &str) -> Result<Arc<IndexHandle>, String> {
 
 #[cfg(test)]
 pub(super) fn indexed_root_count() -> usize {
-    ROOT_INDEXES
+    root_indexes()
         .get()
         .and_then(|indexes| indexes.lock().ok().map(|indexes| indexes.len()))
         .unwrap_or(0)
@@ -133,7 +152,7 @@ pub struct SearchTicket {
 /// Queues changed paths from a watcher batch for every indexed root they touch.
 /// Cheap: no disk access; the next search applies the changes.
 pub fn record_changed_paths(paths: &[String]) {
-    let Some(indexes) = ROOT_INDEXES.get() else {
+    let Some(indexes) = root_indexes().get() else {
         return;
     };
     let Ok(indexes) = indexes.lock() else {
